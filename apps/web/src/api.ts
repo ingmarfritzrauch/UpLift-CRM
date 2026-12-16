@@ -87,3 +87,50 @@ export type Aktivitaet = {
   rechte: { bearbeiten: boolean; loeschen: boolean };
 };
 export type Belegung = { benutzer_id: string; datum: string; beginn: string | null; dauer_min: number | null; mandant_kurz: string };
+
+// ---------------------------------------------------------------- Projekte, Kosten, Marketing-Budgets
+// Beträge kommen aus PostgreSQL (numeric) als Text; mit Number() umrechnen.
+
+export type Geld = string | number;
+export type ProjektStatus = 'planung' | 'laufend' | 'abgeschlossen';
+export type KostenTyp = 'rechnung' | 'auftrag' | 'plan';
+export type AuftragStatus = 'freigegeben' | 'abgeschlossen' | 'storniert';
+export type Projektart = { id: string; name: string; phasen: string[]; kosten: boolean };
+
+export type Projekt = {
+  id: string; mandant_id: string; mandant_kurz: string; mandant_farbe: string; name: string;
+  projektart_id: string | null; projektart: string | null; phasen: string[] | null; phase: string | null; status: ProjektStatus;
+  start: string | null; ende: string | null; verantwortlich_id: string | null; verantwortlich: string | null;
+  budget: Geld | null; notiz: string | null; marketing_budget_id: string | null; marketing_budget: string | null; marketing_jahr: number | null;
+  ist: Geld; offen: Geld; geplant: Geld; prognose: Geld; frei: Geld | null;
+  erstellt_am: string; erstellt_von_name: string | null; geaendert_am: string | null; geaendert_von_name: string | null;
+  rechte: { bearbeiten: boolean; loeschen: boolean };
+};
+
+export type Kosten = {
+  id: string; typ: KostenTyp; datum: string; beschreibung: string | null; kostenart: string | null;
+  betrag: Geld; mwst_satz: Geld | null; brutto: Geld | null; lieferant_id: string | null; lieferant: string | null;
+  rechnungsnr: string | null; faellig: string | null; auftrag_id: string | null; auftrag: string | null;
+  erwartet: string | null; status: AuftragStatus | null; datei_name: string | null; erstellt_von_name: string | null;
+  abgerechnet: Geld | null; loeschen: boolean;
+};
+export type ProjektDetail = Projekt & { kosten: Kosten[] };
+
+export type MarketingBudget = {
+  id: string; mandant_id: string; jahr: number; name: string; budget: Geld; projektbudgets: Geld;
+  ist: Geld; offen: Geld; geplant: Geld; ausgaben: Geld; prognose: Geld; verfuegbar: Geld; projekte: number;
+  verantwortlich_id: string | null; verantwortlich: string | null; notiz: string | null;
+};
+export type MarketingSumme = Record<'budget' | 'projektbudgets' | 'ist' | 'offen' | 'geplant' | 'ausgaben' | 'prognose' | 'verfuegbar', number>;
+export type MarketingUebersicht = {
+  jahr: number; jahre: number[]; budgets: MarketingBudget[]; summe: MarketingSumme;
+  ohne_budget: { projekte: number; ausgaben: Geld }; rechte: { vergeben: boolean };
+};
+
+const EUR = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+const EUR2 = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+/** Betrag ohne Cent, für Kacheln und Summen. */
+export const eur = (v: Geld | null | undefined) => (v == null || v === '' ? '–' : EUR.format(Number(v)));
+/** Betrag mit Cent, für Rechnungen und Aufträge. */
+export const eur2 = (v: Geld | null | undefined) => (v == null || v === '' ? '–' : EUR2.format(Number(v)));
+export const tag = (s: string | null) => (s ? new Date(s + 'T12:00').toLocaleDateString('de-DE') : '');

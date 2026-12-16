@@ -2,6 +2,8 @@ import { Controller, Get, Module } from '@nestjs/common';
 import { AuthGuard } from './auth';
 import { DbService } from './db.service';
 import { FirmenController } from './firmen.controller';
+import { MarketingController } from './marketing.controller';
+import { ProjekteController } from './projekte.controller';
 import { StammController } from './stamm.controller';
 import { TagebuchController } from './tagebuch.controller';
 
@@ -14,7 +16,7 @@ class GesundheitController {
 }
 
 @Module({
-  controllers: [GesundheitController, StammController, FirmenController, TagebuchController],
+  controllers: [GesundheitController, StammController, FirmenController, TagebuchController, ProjekteController, MarketingController],
   providers: [DbService, AuthGuard],
 })
 export class AppModule {}

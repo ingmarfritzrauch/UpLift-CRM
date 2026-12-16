@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiFehler, Ich, Mandant, setzeTestbenutzer, testbenutzer, TESTBENUTZER, Treffer } from './api';
 import { Firmenkarte } from './Firmenkarte';
+import { Dashboard } from './Dashboard';
 import { Firmenliste, NeueFirma } from './Firmenliste';
+import { Projektkarte, Projektliste } from './Projekte';
 import { Tagebuch } from './Tagebuch';
 
-type Ansicht = { art: 'liste' } | { art: 'tagebuch' } | { art: 'firma'; id: string; personId?: string };
+type Ansicht = { art: 'liste' } | { art: 'tagebuch' } | { art: 'firma'; id: string; personId?: string }
+  | { art: 'dashboard' } | { art: 'projekte' } | { art: 'projekt'; id: string };
 
 const NAVIGATOR: [string, string, boolean][] = [
+  ['dashboard', 'Dashboard', true],
   ['firma', 'Firma', true],
   ['kontakt', 'Kontakt', false],
   ['tagebuch', 'Tagebuch', true],
   ['verkauf', 'Verkauf', false],
-  ['projekt', 'Projekt', false],
+  ['projekt', 'Projekt', true],
   ['anfragen', 'Anfragen', false],
   ['auswahl', 'Auswahl', false],
 ];
@@ -49,11 +53,14 @@ export function App() {
 
   const mandant = ich?.mandanten.find((m) => m.id === mandantId) ?? null;
   const darfAnlegen = mandant?.rolle && mandant.rolle !== 'leser';
-  const bereich = ansicht.art === 'tagebuch' ? 'tagebuch' : 'firma';
+  const bereich = ansicht.art === 'tagebuch' ? 'tagebuch' : ansicht.art === 'dashboard' ? 'dashboard'
+    : ansicht.art === 'projekte' || ansicht.art === 'projekt' ? 'projekt' : 'firma';
+  /** Beim Wechsel von Benutzer oder Mandant: Listenansichten bleiben, Datensätze schließen. */
+  const behalten = (a: Ansicht): Ansicht => (a.art === 'firma' ? { art: 'liste' } : a.art === 'projekt' ? { art: 'projekte' } : a);
 
   function benutzerWechseln(email: string) {
     setzeTestbenutzer(email);
-    setAnsicht((a) => (a.art === 'tagebuch' ? a : { art: 'liste' }));
+    setAnsicht(behalten);
     void laden();
   }
 
@@ -70,7 +77,7 @@ export function App() {
           {ich?.mandanten.map((m) => (
             <button key={m.id} className="mandant" aria-pressed={m.id === mandantId} title={`${m.name} (${m.rolle})`}
               style={{ '--c': m.farbe } as React.CSSProperties}
-              onClick={() => { setMandantId(m.id); setAnsicht((a) => (a.art === 'tagebuch' ? a : { art: 'liste' })); }}>
+              onClick={() => { setMandantId(m.id); setAnsicht(behalten); }}>
               <i />{m.kurz}
             </button>
           ))}
@@ -90,7 +97,8 @@ export function App() {
           {NAVIGATOR.map(([k, label, aktiv]) => (
             <button key={k} disabled={!aktiv} className={k === bereich ? 'an' : ''} aria-current={k === bereich ? 'page' : undefined}
               title={aktiv ? undefined : 'Kommt in einem späteren Schritt'}
-              onClick={() => aktiv && setAnsicht(k === 'tagebuch' ? { art: 'tagebuch' } : { art: 'liste' })}>
+              onClick={() => aktiv && setAnsicht(k === 'tagebuch' ? { art: 'tagebuch' } : k === 'dashboard' ? { art: 'dashboard' }
+                : k === 'projekt' ? { art: 'projekte' } : { art: 'liste' })}>
               {label}
             </button>
           ))}
@@ -105,6 +113,19 @@ export function App() {
           {mandant && ansicht.art === 'tagebuch' && (
             <Tagebuch key={`${ich!.id}-${mandant.id}`} ich={ich!} mandant={mandant} melden={melden}
               onFirma={(id) => setAnsicht({ art: 'firma', id })} />
+          )}
+          {mandant && ansicht.art === 'dashboard' && (
+            <Dashboard key={`${ich!.id}-${mandant.id}`} mandant={mandant} melden={melden}
+              onProjekt={(id) => setAnsicht({ art: 'projekt', id })} />
+          )}
+          {mandant && ansicht.art === 'projekte' && (
+            <Projektliste key={`${ich!.id}-${mandant.id}`} mandant={mandant} melden={melden}
+              onOeffnen={(id) => setAnsicht({ art: 'projekt', id })} />
+          )}
+          {mandant && ansicht.art === 'projekt' && (
+            <Projektkarte key={ansicht.id} id={ansicht.id} mandant={mandant} melden={melden}
+              onZurueck={() => setAnsicht({ art: 'projekte' })}
+              onGeloescht={() => { melden('Projekt gelöscht'); setAnsicht({ art: 'projekte' }); }} />
           )}
           {mandant && ansicht.art === 'firma' && (
             <Firmenkarte key={`${ansicht.id}-${stand}`} id={ansicht.id} ich={ich!} mandant={mandant}

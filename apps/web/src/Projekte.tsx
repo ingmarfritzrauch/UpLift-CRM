@@ -1,0 +1,377 @@
+import { FormEvent, useCallback, useEffect, useState } from 'react';
+import {
+  api, ApiFehler, Benutzer, eur, eur2, FirmaZeile, Kosten, KostenTyp, Mandant, MarketingUebersicht, Projekt, Projektart,
+  ProjektDetail, ProjektStatus, tag,
+} from './api';
+import { Kennzahl, Kostenbalken, KostenLegende } from './Kostenbalken';
+
+const STATUS: Record<ProjektStatus, string> = { planung: 'Planung', laufend: 'Laufend', abgeschlossen: 'Abgeschlossen' };
+const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion fehlgeschlagen');
+const leerZuNull = (o: Record<string, FormDataEntryValue>) =>
+  Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'string' && v.trim() === '' ? null : v]));
+
+type Stamm = { projektarten: Projektart[]; kostenarten: string[] };
+function useStamm(mandant: Mandant) {
+  const [stamm, setStamm] = useState<Stamm>({ projektarten: [], kostenarten: [] });
+  const [benutzer, setBenutzer] = useState<Benutzer[]>([]);
+  const [budgets, setBudgets] = useState<{ id: string; name: string; jahr: number }[]>([]);
+  useEffect(() => {
+    api<Stamm>('GET', '/projektarten').then(setStamm).catch(() => undefined);
+    api<Benutzer[]>('GET', '/benutzer').then(setBenutzer).catch(() => undefined);
+    const j = new Date().getFullYear();
+    Promise.all([j - 1, j, j + 1].map((x) => api<MarketingUebersicht>('GET', `/marketing?mandant=${mandant.id}&jahr=${x}`)))
+      .then((r) => setBudgets(r.flatMap((u) => u.budgets.map((b) => ({ id: b.id, name: b.name, jahr: b.jahr })))))
+      .catch(() => undefined);
+  }, [mandant.id]);
+  return { ...stamm, benutzer, budgets };
+}
+
+// ---------------------------------------------------------------- Liste
+
+export function Projektliste({ mandant, onOeffnen, melden }: {
+  mandant: Mandant; onOeffnen: (id: string) => void; melden: (s: string) => void;
+}) {
+  const [zeilen, setZeilen] = useState<Projekt[] | null>(null);
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [neu, setNeu] = useState(false);
+  const darf = mandant.rolle && mandant.rolle !== 'leser';
+
+  useEffect(() => {
+    api<Projekt[]>('GET', `/projekte?mandant=${mandant.id}`).then(setZeilen).catch((e) => setFehler(fehlertext(e)));
+  }, [mandant.id]);
+
+  return (
+    <section>
+      <div className="kopfzeile">
+        <div><h1>Projekte</h1><p className="mu">{mandant.name}</p></div>
+        {darf && <button className="btn pri" onClick={() => setNeu(true)}>+ Projekt</button>}
+      </div>
+      {fehler && <p className="fehler">{fehler}</p>}
+      {zeilen && !zeilen.length && <p className="leer">Noch keine Projekte.</p>}
+      {zeilen && zeilen.length > 0 && (
+        <div className="karte liste tabellenrahmen">
+          <table>
+            <thead><tr><th>Name</th><th>Art</th><th>Status</th><th>Zeitraum</th><th>Marketing-Budget</th>
+              <th className="rechts">Budget</th><th className="rechts">Ist + offen</th><th style={{ minWidth: 140 }}>Verbrauch</th></tr></thead>
+            <tbody>
+              {zeilen.map((p) => (
+                <tr key={p.id} onClick={() => onOeffnen(p.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOeffnen(p.id)}
+                  className={p.status === 'abgeschlossen' ? 'aus' : ''}>
+                  <td><b>{p.name}</b>{p.phase && <div className="mu klein">{p.phase}</div>}</td>
+                  <td>{p.projektart}</td>
+                  <td>{STATUS[p.status]}</td>
+                  <td>{[tag(p.start), tag(p.ende)].filter(Boolean).join(' – ')}</td>
+                  <td>{p.marketing_budget ? `${p.marketing_budget} ${p.marketing_jahr}` : <span className="mu">–</span>}</td>
+                  <td className="rechts">{eur(p.budget)}</td>
+                  <td className="rechts">{eur(Number(p.ist) + Number(p.offen))}</td>
+                  <td><Kostenbalken klein budget={p.budget} ist={p.ist} offen={p.offen} geplant={p.geplant} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {neu && <NeuesProjekt mandant={mandant} onAbbrechen={() => setNeu(false)}
+        onAngelegt={(id) => { setNeu(false); melden('Projekt angelegt'); onOeffnen(id); }} />}
+    </section>
+  );
+}
+
+function NeuesProjekt({ mandant, onAbbrechen, onAngelegt, vorgabe }: {
+  mandant: Mandant; onAbbrechen: () => void; onAngelegt: (id: string) => void; vorgabe?: { marketing_budget_id?: string };
+}) {
+  const { projektarten, benutzer, budgets } = useStamm(mandant);
+  const [fehler, setFehler] = useState<string | null>(null);
+  async function absenden(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    try {
+      const r = await api<{ id: string }>('POST', '/projekte', { ...leerZuNull(Object.fromEntries(new FormData(e.currentTarget))), mandant_id: mandant.id });
+      onAngelegt(r.id);
+    } catch (err) { setFehler(fehlertext(err)); }
+  }
+  return (
+    <div className="dialog-hg" onMouseDown={(e) => e.target === e.currentTarget && onAbbrechen()}>
+      <form className="dialog" onSubmit={absenden}>
+        <h2>Neues Projekt in {mandant.kurz}</h2>
+        <label>Name *<input name="name" required autoFocus /></label>
+        <div className="zwei">
+          <label>Projektart<select name="projektart_id" defaultValue="">
+            <option value="">–</option>{projektarten.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+          <label>Verantwortlich<select name="verantwortlich_id" defaultValue="">
+            <option value="">–</option>{benutzer.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+        </div>
+        <div className="zwei">
+          <label>Start<input name="start" type="date" /></label>
+          <label>Ende<input name="ende" type="date" /></label>
+        </div>
+        <div className="zwei">
+          <label>Budget (EUR)<input name="budget" type="number" min="0" step="100" inputMode="decimal" /></label>
+          <label>Marketing-Budget<select name="marketing_budget_id" defaultValue={vorgabe?.marketing_budget_id ?? ''}>
+            <option value="">– keines –</option>{budgets.map((b) => <option key={b.id} value={b.id}>{b.name} {b.jahr}</option>)}</select></label>
+        </div>
+        {fehler && <p className="fehler">{fehler}</p>}
+        <footer>
+          <button type="button" className="btn" onClick={onAbbrechen}>Abbrechen</button>
+          <button className="btn pri">Anlegen</button>
+        </footer>
+      </form>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Karte
+
+export function Projektkarte({ id, mandant, onZurueck, onGeloescht, melden }: {
+  id: string; mandant: Mandant; onZurueck: () => void; onGeloescht: () => void; melden: (s: string) => void;
+}) {
+  const [p, setP] = useState<ProjektDetail | null>(null);
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [bearbeiten, setBearbeiten] = useState(false);
+  const [dialog, setDialog] = useState<KostenTyp | null>(null);
+  const stamm = useStamm(mandant);
+
+  const laden = useCallback(async () => {
+    try { setP(await api<ProjektDetail>('GET', `/projekte/${id}`)); setFehler(null); } catch (e) {
+      setFehler(e instanceof ApiFehler && e.status === 404 ? 'Dieses Projekt gibt es nicht oder du darfst es nicht sehen.' : fehlertext(e));
+    }
+  }, [id]);
+  useEffect(() => { void laden(); }, [laden]);
+
+  async function aktion(fn: () => Promise<unknown>, ok: string) {
+    try { await fn(); melden(ok); await laden(); return true; } catch (e) { melden(fehlertext(e)); return false; }
+  }
+  async function speichern(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const w = leerZuNull(Object.fromEntries(new FormData(e.currentTarget)));
+    if (await aktion(() => api('PATCH', `/projekte/${id}`, w), 'Gespeichert')) setBearbeiten(false);
+  }
+  async function loeschen() {
+    if (!p || !confirm(`Projekt „${p.name}“ mit allen Kosten löschen?`)) return;
+    try { await api('DELETE', `/projekte/${id}`); onGeloescht(); } catch (e) { melden(fehlertext(e)); }
+  }
+
+  if (fehler) return <section><button className="lnk" onClick={onZurueck}>‹ Zurück zur Liste</button><p className="fehler">{fehler}</p></section>;
+  if (!p) return <p className="leer">Lädt …</p>;
+
+  const r = p.rechte;
+  const budget = p.budget == null ? null : Number(p.budget);
+  const prognose = Number(p.prognose);
+  const ueber = budget != null && prognose > budget;
+  const rechnungen = p.kosten.filter((k) => k.typ === 'rechnung');
+  const auftraege = p.kosten.filter((k) => k.typ === 'auftrag' && k.status !== 'storniert');
+  const plan = p.kosten.filter((k) => k.typ === 'plan');
+  const art = stamm.projektarten.find((a) => a.id === p.projektart_id);
+  const entfernen = (k: Kosten) => async () => {
+    if (confirm('Diesen Eintrag löschen?')) await aktion(() => api('DELETE', `/projektkosten/${k.id}`), 'Gelöscht');
+  };
+
+  return (
+    <section>
+      <button className="lnk" onClick={onZurueck}>‹ Zurück zur Liste</button>
+      <form className="karte" onSubmit={speichern}>
+        <div className="kartenkopf">
+          <div>
+            <div className="mu klein">{p.projektart ?? 'Projekt'}</div>
+            {bearbeiten ? <input className="titel" name="name" defaultValue={p.name} required aria-label="Name" /> : <h1>{p.name}</h1>}
+            <div className="chips">
+              <span className="mk" style={{ '--c': p.mandant_farbe } as React.CSSProperties}>{p.mandant_kurz}</span>
+              <span className="chip">{STATUS[p.status]}</span>
+              {p.phase && <span className="chip">{p.phase}</span>}
+              {p.marketing_budget && <span className="chip">Marketing-Budget {p.marketing_budget} {p.marketing_jahr}</span>}
+            </div>
+          </div>
+          <div className="aktionen">
+            {bearbeiten ? (<>
+              <button type="button" className="btn" onClick={() => setBearbeiten(false)}>Abbrechen</button>
+              <button className="btn pri">Speichern</button>
+            </>) : (<>
+              {r.bearbeiten && <button type="button" className="btn" onClick={() => setBearbeiten(true)}>Bearbeiten</button>}
+              {r.loeschen && <button type="button" className="btn gefahr" onClick={loeschen}>Löschen</button>}
+            </>)}
+          </div>
+        </div>
+        {bearbeiten ? (
+          <dl className="felder">
+            <div><dt>Projektart</dt><dd><select name="projektart_id" defaultValue={p.projektart_id ?? ''}>
+              <option value="">–</option>{stamm.projektarten.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></dd></div>
+            <div><dt>Phase</dt><dd><select name="phase" defaultValue={p.phase ?? ''}>
+              <option value="">–</option>{(art?.phasen ?? (p.phase ? [p.phase] : [])).map((x) => <option key={x}>{x}</option>)}</select></dd></div>
+            <div><dt>Status</dt><dd><select name="status" defaultValue={p.status}>
+              {Object.entries(STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></dd></div>
+            <div><dt>Verantwortlich</dt><dd><select name="verantwortlich_id" defaultValue={p.verantwortlich_id ?? ''}>
+              <option value="">–</option>{stamm.benutzer.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></dd></div>
+            <div><dt>Start</dt><dd><input type="date" name="start" defaultValue={p.start ?? ''} /></dd></div>
+            <div><dt>Ende</dt><dd><input type="date" name="ende" defaultValue={p.ende ?? ''} /></dd></div>
+            <div><dt>Budget (EUR)</dt><dd><input type="number" min="0" step="100" name="budget" defaultValue={p.budget ?? ''} /></dd></div>
+            <div><dt>Marketing-Budget</dt><dd><select name="marketing_budget_id" defaultValue={p.marketing_budget_id ?? ''}>
+              <option value="">– keines –</option>{stamm.budgets.map((b) => <option key={b.id} value={b.id}>{b.name} {b.jahr}</option>)}</select></dd></div>
+          </dl>
+        ) : (
+          <dl className="felder">
+            <div><dt>Verantwortlich</dt><dd>{p.verantwortlich || '–'}</dd></div>
+            <div><dt>Zeitraum</dt><dd>{[tag(p.start), tag(p.ende)].filter(Boolean).join(' – ') || '–'}</dd></div>
+            <div><dt>Budget</dt><dd>{eur(p.budget)}</dd></div>
+          </dl>
+        )}
+        {bearbeiten ? <label className="notizfeld">Beschreibung<textarea name="notiz" rows={3} defaultValue={p.notiz ?? ''} /></label>
+          : p.notiz && <p className="notiz">{p.notiz}</p>}
+      </form>
+
+      <div className="reiter" role="tablist"><button role="tab" aria-selected="true">Kosten &amp; Budget<b>{p.kosten.length}</b></button></div>
+      <div className="reiterinhalt">
+        {r.bearbeiten && (
+          <div className="knopfzeile">
+            <button className="btn pri" onClick={() => setDialog('rechnung')}>+ Rechnung erfassen</button>
+            <button className="btn" onClick={() => setDialog('auftrag')}>+ Auftrag freigeben</button>
+            <button className="btn" onClick={() => setDialog('plan')}>+ Geplante Kosten</button>
+          </div>
+        )}
+        <div className="kennzahlen">
+          <Kennzahl label="Budget" wert={eur(p.budget)} sub={budget == null ? 'noch nicht festgelegt' : undefined} />
+          <Kennzahl label="Ist-Kosten" wert={eur(p.ist)} sub={`${rechnungen.length} Rechnung${rechnungen.length === 1 ? '' : 'en'}`} />
+          <Kennzahl label="Offene Aufträge" wert={eur(p.offen)} sub="freigegeben, noch nicht abgerechnet" />
+          <Kennzahl label="Geplant" wert={eur(p.geplant)} sub={`${plan.length} Posten`} />
+          <Kennzahl label="Prognose" wert={eur(prognose)} warn={ueber}
+            sub={budget ? `${Math.round((prognose / budget) * 100)} % des Budgets` : 'Ist + Aufträge + Planung'} />
+          <Kennzahl label={ueber ? 'Voraussichtlich überschritten' : 'Voraussichtlich frei'}
+            wert={budget == null ? '–' : eur(Math.abs(budget - prognose))} warn={ueber} gut={!ueber && budget != null} sub="Budget − Prognose" />
+        </div>
+        <Kostenbalken budget={p.budget} ist={p.ist} offen={p.offen} geplant={p.geplant} />
+        <KostenLegende />
+
+        <h3 className="kh">Rechnungen (Ist-Kosten)</h3>
+        {!rechnungen.length ? <p className="leer">Noch keine Rechnungen.</p> : (
+          <div className="tabellenrahmen"><table>
+            <thead><tr><th>Datum</th><th>Lieferant</th><th>Rechnungsnr.</th><th>Leistung</th><th>Auftrag</th><th className="rechts">Netto</th><th className="rechts">Brutto</th><th /></tr></thead>
+            <tbody>{rechnungen.map((k) => (
+              <tr key={k.id}>
+                <td>{tag(k.datum)}</td><td>{k.lieferant}</td><td>{k.rechnungsnr}</td>
+                <td>{k.beschreibung}{k.kostenart && <div className="mu klein">{k.kostenart}</div>}</td>
+                <td>{k.auftrag ?? <span className="mu">–</span>}</td>
+                <td className="rechts">{eur2(k.betrag)}</td><td className="rechts">{eur2(k.brutto)}</td>
+                <td>{k.loeschen && <button className="lnk" onClick={entfernen(k)} aria-label="Rechnung löschen">×</button>}</td>
+              </tr>))}</tbody>
+          </table></div>
+        )}
+
+        <h3 className="kh">Freigegebene Aufträge (künftige Kosten)</h3>
+        {!auftraege.length ? <p className="leer">Noch keine Aufträge. Freigegebene Bestellungen zählen als künftige Kosten, bis die Rechnung kommt.</p> : (
+          <div className="tabellenrahmen"><table>
+            <thead><tr><th>Freigegeben</th><th>Lieferant</th><th>Auftrag</th><th>Rechnung erwartet</th><th className="rechts">Auftragswert</th>
+              <th className="rechts">Abgerechnet</th><th className="rechts">Offen</th><th>Status</th><th /></tr></thead>
+            <tbody>{auftraege.map((k) => {
+              const offen = k.status === 'freigegeben' ? Math.max(0, Number(k.betrag) - Number(k.abgerechnet ?? 0)) : 0;
+              return (
+                <tr key={k.id}>
+                  <td>{tag(k.datum)}<div className="mu klein">{k.erstellt_von_name}</div></td><td>{k.lieferant}</td><td>{k.beschreibung}</td>
+                  <td>{tag(k.erwartet)}</td><td className="rechts">{eur2(k.betrag)}</td><td className="rechts">{eur2(k.abgerechnet)}</td>
+                  <td className="rechts"><b>{eur2(offen)}</b></td>
+                  <td>{r.bearbeiten ? (
+                    <select value={k.status ?? 'freigegeben'} aria-label="Status des Auftrags"
+                      onChange={(e) => aktion(() => api('PATCH', `/projektkosten/${k.id}`, { status: e.target.value }), 'Status geändert')}>
+                      <option value="freigegeben">freigegeben</option><option value="abgeschlossen">abgeschlossen</option><option value="storniert">storniert</option>
+                    </select>) : k.status}</td>
+                  <td>{k.loeschen && <button className="lnk" onClick={entfernen(k)} aria-label="Auftrag löschen">×</button>}</td>
+                </tr>);
+            })}</tbody>
+          </table></div>
+        )}
+
+        <h3 className="kh">Geplante Kosten</h3>
+        {!plan.length ? <p className="leer">Noch nichts geplant. Für Kosten ohne Auftrag (z. B. Reisen) eine Schätzung eintragen.</p> : (
+          <div className="tabellenrahmen"><table>
+            <thead><tr><th>Erwartet</th><th>Beschreibung</th><th className="rechts">Betrag</th><th /></tr></thead>
+            <tbody>{plan.map((k) => (
+              <tr key={k.id}><td>{tag(k.erwartet)}</td><td>{k.beschreibung}</td><td className="rechts">{eur2(k.betrag)}</td>
+                <td>{k.loeschen && <button className="lnk" onClick={entfernen(k)} aria-label="Eintrag löschen">×</button>}</td></tr>))}</tbody>
+          </table></div>
+        )}
+      </div>
+
+      {dialog && <KostenDialog typ={dialog} projekt={p} kostenarten={stamm.kostenarten} mandant={mandant}
+        onAbbrechen={() => setDialog(null)}
+        onGespeichert={(neu) => { setDialog(null); setP(neu); melden('Gespeichert'); }} />}
+    </section>
+  );
+}
+
+const TITEL: Record<KostenTyp, string> = { rechnung: 'Rechnung erfassen', auftrag: 'Auftrag freigeben', plan: 'Geplante Kosten' };
+
+function KostenDialog({ typ, projekt, kostenarten, mandant, onAbbrechen, onGespeichert }: {
+  typ: KostenTyp; projekt: ProjektDetail; kostenarten: string[]; mandant: Mandant;
+  onAbbrechen: () => void; onGespeichert: (p: ProjektDetail) => void;
+}) {
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [firmen, setFirmen] = useState<FirmaZeile[]>([]);
+  const [netto, setNetto] = useState('');
+  const [mwst, setMwst] = useState('19');
+  const heute = new Date().toISOString().slice(0, 10);
+  const offeneAuftraege = projekt.kosten.filter((k) => k.typ === 'auftrag' && k.status === 'freigegeben');
+  useEffect(() => { if (typ !== 'plan') api<FirmaZeile[]>('GET', `/firmen?mandant=${mandant.id}`).then(setFirmen).catch(() => undefined); }, [typ, mandant.id]);
+  const brutto = netto ? (Number(netto.replace(',', '.')) * (1 + Number(mwst || 0) / 100)).toFixed(2) : '';
+
+  async function absenden(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const w = leerZuNull(Object.fromEntries(new FormData(e.currentTarget)));
+    try { onGespeichert(await api<ProjektDetail>('POST', `/projekte/${projekt.id}/kosten`, { ...w, typ })); } catch (err) { setFehler(fehlertext(err)); }
+  }
+
+  return (
+    <div className="dialog-hg" onMouseDown={(e) => e.target === e.currentTarget && onAbbrechen()}>
+      <form className="dialog breit" onSubmit={absenden}>
+        <h2>{TITEL[typ]}</h2>
+        <p className="mu" style={{ margin: 0 }}>{projekt.name}</p>
+        {typ !== 'plan' && (
+          <div className="zwei">
+            <label>Lieferant (Firma)<select name="lieferant_id" defaultValue="">
+              <option value="">– nicht im CRM, rechts eintragen –</option>{firmen.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
+            <label>Lieferant (Name)<input name="lieferant_name" /></label>
+          </div>
+        )}
+        <label>{typ === 'rechnung' ? 'Leistung' : typ === 'auftrag' ? 'Auftrag *' : 'Beschreibung *'}
+          <input name="beschreibung" required={typ !== 'rechnung'} autoFocus /></label>
+        {typ === 'rechnung' && (<>
+          <div className="drei">
+            <label>Rechnungsnummer<input name="rechnungsnr" /></label>
+            <label>Rechnungsdatum<input type="date" name="datum" defaultValue={heute} /></label>
+            <label>Fällig am<input type="date" name="faellig" /></label>
+          </div>
+          <div className="drei">
+            <label>Netto (EUR) *<input name="betrag" type="number" step="0.01" min="0.01" required inputMode="decimal" value={netto} onChange={(e) => setNetto(e.target.value)} /></label>
+            <label>MwSt %<input name="mwst_satz" type="number" step="0.1" min="0" max="100" value={mwst} onChange={(e) => setMwst(e.target.value)} /></label>
+            <label>Brutto (EUR)<input name="brutto" type="number" step="0.01" min="0" defaultValue={brutto} key={brutto} /></label>
+          </div>
+          <div className="zwei">
+            <label>Kostenart<select name="kostenart" defaultValue="">
+              <option value="">–</option>{kostenarten.map((a) => <option key={a}>{a}</option>)}</select></label>
+            <label>Zu freigegebenem Auftrag<select name="auftrag_id" defaultValue="">
+              <option value="">– kein Auftrag –</option>
+              {offeneAuftraege.map((a) => <option key={a.id} value={a.id}>
+                {a.beschreibung} · offen {eur(Math.max(0, Number(a.betrag) - Number(a.abgerechnet ?? 0)))}</option>)}</select></label>
+          </div>
+        </>)}
+        {typ === 'auftrag' && (<>
+          <div className="drei">
+            <label>Auftragswert netto (EUR) *<input name="betrag" type="number" step="0.01" min="0.01" required inputMode="decimal" /></label>
+            <label>Freigegeben am<input type="date" name="datum" defaultValue={heute} /></label>
+            <label>Rechnung erwartet<input type="date" name="erwartet" /></label>
+          </div>
+          <label>Kostenart<select name="kostenart" defaultValue="">
+            <option value="">–</option>{kostenarten.map((a) => <option key={a}>{a}</option>)}</select></label>
+        </>)}
+        {typ === 'plan' && (
+          <div className="zwei">
+            <label>Betrag (EUR) *<input name="betrag" type="number" step="0.01" min="0.01" required inputMode="decimal" /></label>
+            <label>Erwartet am<input type="date" name="erwartet" /></label>
+          </div>
+        )}
+        {fehler && <p className="fehler">{fehler}</p>}
+        <footer>
+          <button type="button" className="btn" onClick={onAbbrechen}>Abbrechen</button>
+          <button className="btn pri">Speichern</button>
+        </footer>
+      </form>
+    </div>
+  );
+}
+

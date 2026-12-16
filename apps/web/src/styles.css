@@ -174,3 +174,44 @@ td.spaet { color: var(--rot); }
 .teilnehmer { border: 1px solid var(--ln); border-radius: 8px; padding: 4px 10px 8px; margin: 0; display: grid; gap: 2px; font-size: 13px; color: var(--mu); }
 .felder.eng { margin: 4px 0; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
 @media (max-width: 560px) { .dialog .zwei, .dialog .drei { grid-template-columns: 1fr; } }
+
+/* Projekte, Kosten und Marketing-Budgets */
+:root {
+  --k-ist: light-dark(#257de0, #338ced);
+  --k-offen: light-dark(#f47230, #e76624);
+  --k-plan: light-dark(#00b894, #00a888);
+  --gut: light-dark(#17803d, #3ccf6e);
+}
+.klein { font-size: 12.5px; }
+h2 { font-size: 22px; }
+.kennzahlen { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; margin: 12px 0 14px; }
+.kennzahl { background: var(--pn); border-radius: 12px; padding: 10px 12px; display: grid; gap: 2px; }
+.kennzahl > span { font-size: 12.5px; color: var(--mu); }
+.kennzahl b { font-size: 21px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kennzahl b.warn, td.warn { color: var(--rot); }
+.kennzahl b.gut { color: var(--gut); }
+.kennzahl small { font-size: 12px; color: var(--mu); }
+.kbalken { position: relative; display: flex; gap: 2px; height: 12px; border-radius: 999px; background: var(--pn); overflow: visible; margin: 6px 0; }
+.kbalken.klein { height: 8px; margin: 4px 0; }
+.kbalken i { display: block; height: 100%; }
+.kbalken i:first-child { border-radius: 999px 0 0 999px; }
+.kbalken i:last-of-type { border-radius: 0 999px 999px 0; }
+.kbalken i:only-of-type { border-radius: 999px; }
+.k-ist { background: var(--k-ist); }
+.k-offen { background: var(--k-offen); }
+.k-plan { background: repeating-linear-gradient(135deg, var(--k-plan) 0 3px, color-mix(in srgb, var(--k-plan) 45%, transparent) 3px 6px); }
+.kmarke { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--rot); border-radius: 1px; }
+.klegende { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--mu); margin: 4px 0 8px; }
+.klegende span { display: inline-flex; align-items: center; gap: 6px; }
+.klegende i { width: 12px; height: 8px; border-radius: 4px; display: inline-block; }
+.klegende i.k-marke { width: 2px; height: 12px; border-radius: 1px; background: var(--rot); }
+.kh { font: 600 15px Inter, system-ui, sans-serif; margin: 20px 0 6px; }
+td.rechts, th.rechts { text-align: end; font-variant-numeric: tabular-nums; }
+tr.klickbar { cursor: pointer; }
+tr.klickbar:hover td { background: var(--pn); }
+tr.unterzeile > td { background: var(--pn); padding: 10px 16px 14px; }
+.budgetprojekte ul { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+.budgetprojekte li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto minmax(120px, 1.2fr); gap: 4px 12px; align-items: center; }
+.budgetprojekte li .rechts { text-align: end; font-size: 13px; }
+@media (max-width: 760px) { .budgetprojekte li { grid-template-columns: 1fr auto; } }
+.budgetprojekte li > .lnk { justify-self: start; text-align: start; }
