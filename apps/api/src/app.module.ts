@@ -6,7 +6,9 @@ import { DbService } from './db.service';
 import { FirmenController } from './firmen.controller';
 import { MarketingController } from './marketing.controller';
 import { ProjekteController } from './projekte.controller';
+import { SchnittstelleController, ApiSchluesselGuard } from './schnittstelle.controller';
 import { StammController } from './stamm.controller';
+import { StudioController } from './studio.controller';
 import { TagebuchController } from './tagebuch.controller';
 
 @Controller('api')
@@ -19,7 +21,7 @@ class GesundheitController {
 
 @Module({
   controllers: [GesundheitController, StammController, FirmenController, TagebuchController, ProjekteController, MarketingController, BelegeController,
-    BudgetController],
-  providers: [DbService, AuthGuard],
+    BudgetController, StudioController, SchnittstelleController],
+  providers: [DbService, AuthGuard, ApiSchluesselGuard],
 })
 export class AppModule {}
