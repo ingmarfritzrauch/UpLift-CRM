@@ -1,11 +1,18 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import {
-  api, ApiFehler, Benutzer, eur, eur2, FirmaZeile, Kosten, KostenTyp, Mandant, MarketingUebersicht, Projekt, Projektart,
-  ProjektDetail, ProjektStatus, tag,
+  api, ApiFehler, AuftragStatus, Benutzer, belegAnsehen, belegHochladen, eur, eur2, FirmaZeile, Kosten, KostenTyp, Mandant,
+  MarketingUebersicht, Projekt, Projektart, ProjektDetail, ProjektStatus, tag, Zahlweg, ZAHLWEGE,
 } from './api';
 import { Kennzahl, Kostenbalken, KostenLegende } from './Kostenbalken';
 
 const STATUS: Record<ProjektStatus, string> = { planung: 'Planung', laufend: 'Laufend', abgeschlossen: 'Abgeschlossen' };
+const AUFTRAG_STATUS: Record<AuftragStatus, string> = {
+  beantragt: 'wartet auf Freigabe', freigegeben: 'freigegeben', abgeschlossen: 'abgeschlossen', storniert: 'storniert', abgelehnt: 'abgelehnt',
+};
+/** Offen: freigegeben und noch nicht abgerechnet; abgeschlossen ohne Rechnung zählt mit dem Auftragswert. */
+export const auftragOffen = (k: Kosten) =>
+  k.status === 'freigegeben' || (k.status === 'abgeschlossen' && !Number(k.abgerechnet))
+    ? Math.max(0, Number(k.betrag) - Number(k.abgerechnet ?? 0)) : 0;
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion fehlgeschlagen');
 const leerZuNull = (o: Record<string, FormDataEntryValue>) =>
   Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'string' && v.trim() === '' ? null : v]));
@@ -158,7 +165,10 @@ export function Projektkarte({ id, mandant, onZurueck, onGeloescht, melden }: {
   const prognose = Number(p.prognose);
   const ueber = budget != null && prognose > budget;
   const rechnungen = p.kosten.filter((k) => k.typ === 'rechnung');
-  const auftraege = p.kosten.filter((k) => k.typ === 'auftrag' && k.status !== 'storniert');
+  const auftraege = p.kosten.filter((k) => k.typ === 'auftrag')
+    .sort((a, b) => Number(b.status === 'beantragt') - Number(a.status === 'beantragt') || b.datum.localeCompare(a.datum));
+  const fehlen = auftraege.filter((k) => k.beleg_fehlt).length;
+  const grenze = Number(p.freigabegrenze);
   const plan = p.kosten.filter((k) => k.typ === 'plan');
   const art = stamm.projektarten.find((a) => a.id === p.projektart_id);
   const entfernen = (k: Kosten) => async () => {
@@ -222,14 +232,17 @@ export function Projektkarte({ id, mandant, onZurueck, onGeloescht, melden }: {
         {r.bearbeiten && (
           <div className="knopfzeile">
             <button className="btn pri" onClick={() => setDialog('rechnung')}>+ Rechnung erfassen</button>
-            <button className="btn" onClick={() => setDialog('auftrag')}>+ Auftrag freigeben</button>
+            <button className="btn" onClick={() => setDialog('auftrag')}>+ Auftrag</button>
             <button className="btn" onClick={() => setDialog('plan')}>+ Geplante Kosten</button>
+            <span className="mu klein">Aufträge über {eur(grenze)} netto gibt {p.verantwortlich ?? 'die Projektleitung'} frei</span>
           </div>
         )}
         <div className="kennzahlen">
           <Kennzahl label="Budget" wert={eur(p.budget)} sub={budget == null ? 'noch nicht festgelegt' : undefined} />
           <Kennzahl label="Ist-Kosten" wert={eur(p.ist)} sub={`${rechnungen.length} Rechnung${rechnungen.length === 1 ? '' : 'en'}`} />
-          <Kennzahl label="Offene Aufträge" wert={eur(p.offen)} sub="freigegeben, noch nicht abgerechnet" />
+          <Kennzahl label="Offene Aufträge" wert={eur(p.offen)}
+            sub={['freigegeben, noch nicht abgerechnet', p.auftraege_beantragt ? `${p.auftraege_beantragt} wartet auf Freigabe` : '',
+              fehlen ? `${fehlen} ohne Beleg` : ''].filter(Boolean).join(' · ')} />
           <Kennzahl label="Geplant" wert={eur(p.geplant)} sub={`${plan.length} Posten`} />
           <Kennzahl label="Prognose" wert={eur(prognose)} warn={ueber}
             sub={budget ? `${Math.round((prognose / budget) * 100)} % des Budgets` : 'Ist + Aufträge + Planung'} />
@@ -242,36 +255,58 @@ export function Projektkarte({ id, mandant, onZurueck, onGeloescht, melden }: {
         <h3 className="kh">Rechnungen (Ist-Kosten)</h3>
         {!rechnungen.length ? <p className="leer">Noch keine Rechnungen.</p> : (
           <div className="tabellenrahmen"><table>
-            <thead><tr><th>Datum</th><th>Lieferant</th><th>Rechnungsnr.</th><th>Leistung</th><th>Auftrag</th><th className="rechts">Netto</th><th className="rechts">Brutto</th><th /></tr></thead>
+            <thead><tr><th>Datum</th><th>Lieferant</th><th>Rechnungsnr.</th><th>Leistung</th><th>Auftrag</th><th className="rechts">Netto</th><th className="rechts">Brutto</th><th>Beleg</th><th /></tr></thead>
             <tbody>{rechnungen.map((k) => (
               <tr key={k.id}>
                 <td>{tag(k.datum)}</td><td>{k.lieferant}</td><td>{k.rechnungsnr}</td>
                 <td>{k.beschreibung}{k.kostenart && <div className="mu klein">{k.kostenart}</div>}</td>
-                <td>{k.auftrag ?? <span className="mu">–</span>}</td>
+                <td>{k.auftrag ? <>{k.auftrag_nr && <b>{k.auftrag_nr} </b>}{k.auftrag}</> : <span className="mu">–</span>}</td>
                 <td className="rechts">{eur2(k.betrag)}</td><td className="rechts">{eur2(k.brutto)}</td>
+                <td>{k.beleg_id ? <button className="lnk" onClick={() => belegAnsehen(k.beleg_id!).catch((e) => melden(fehlertext(e)))}
+                  title={k.datei_name ?? undefined} style={{ whiteSpace: 'nowrap' }}>📎 ansehen</button> : <span className="mu">–</span>}</td>
                 <td>{k.loeschen && <button className="lnk" onClick={entfernen(k)} aria-label="Rechnung löschen">×</button>}</td>
               </tr>))}</tbody>
           </table></div>
         )}
 
-        <h3 className="kh">Freigegebene Aufträge (künftige Kosten)</h3>
-        {!auftraege.length ? <p className="leer">Noch keine Aufträge. Freigegebene Bestellungen zählen als künftige Kosten, bis die Rechnung kommt.</p> : (
+        <h3 className="kh">Aufträge (gebundene Kosten)</h3>
+        {!auftraege.length ? <p className="leer">Noch keine Aufträge. Bestellungen zählen als gebundene Kosten, bis die Rechnung kommt.</p> : (
           <div className="tabellenrahmen"><table>
-            <thead><tr><th>Freigegeben</th><th>Lieferant</th><th>Auftrag</th><th>Rechnung erwartet</th><th className="rechts">Auftragswert</th>
-              <th className="rechts">Abgerechnet</th><th className="rechts">Offen</th><th>Status</th><th /></tr></thead>
+            <thead><tr><th>Nr.</th><th>Angelegt</th><th>Ausführung</th><th>Auftrag</th><th>Zahlweg</th><th>Beleg bis</th>
+              <th className="rechts">Wert netto</th><th className="rechts">Abgerechnet</th><th className="rechts">Offen</th><th>Status</th><th /></tr></thead>
             <tbody>{auftraege.map((k) => {
-              const offen = k.status === 'freigegeben' ? Math.max(0, Number(k.betrag) - Number(k.abgerechnet ?? 0)) : 0;
+              const ohneRechnung = k.status === 'abgeschlossen' && !Number(k.abgerechnet);
               return (
-                <tr key={k.id}>
-                  <td>{tag(k.datum)}<div className="mu klein">{k.erstellt_von_name}</div></td><td>{k.lieferant}</td><td>{k.beschreibung}</td>
-                  <td>{tag(k.erwartet)}</td><td className="rechts">{eur2(k.betrag)}</td><td className="rechts">{eur2(k.abgerechnet)}</td>
-                  <td className="rechts"><b>{eur2(offen)}</b></td>
-                  <td>{r.bearbeiten ? (
-                    <select value={k.status ?? 'freigegeben'} aria-label="Status des Auftrags"
-                      onChange={(e) => aktion(() => api('PATCH', `/projektkosten/${k.id}`, { status: e.target.value }), 'Status geändert')}>
-                      <option value="freigegeben">freigegeben</option><option value="abgeschlossen">abgeschlossen</option><option value="storniert">storniert</option>
-                    </select>) : k.status}</td>
-                  <td>{k.loeschen && <button className="lnk" onClick={entfernen(k)} aria-label="Auftrag löschen">×</button>}</td>
+                <tr key={k.id} className={k.status === 'abgelehnt' || k.status === 'storniert' ? 'aus' : k.status === 'beantragt' ? 'wartet' : ''}>
+                  <td className="nr"><b>{k.auftragsnr}</b></td>
+                  <td>{tag(k.datum)}<div className="mu klein">{k.erstellt_von_name}</div></td>
+                  <td>{k.ausfuehrend ?? <span className="mu">–</span>}</td>
+                  <td>{k.beschreibung}<div className="mu klein">{k.lieferant}</div></td>
+                  <td>{ZAHLWEGE[k.zahlweg ?? 'rechnung']}</td>
+                  <td>{tag(k.erwartet)}{k.beleg_fehlt && <div><span className="chip warn">Beleg fehlt</span></div>}</td>
+                  <td className="rechts">{eur2(k.betrag)}</td><td className="rechts">{eur2(k.abgerechnet)}</td>
+                  <td className="rechts"><b>{eur2(auftragOffen(k))}</b></td>
+                  <td>
+                    {k.status === 'beantragt' ? (r.kosten_freigeben ? (
+                      <div className="entscheiden">
+                        <button className="btn klein pri" onClick={() => aktion(() => api('POST', `/projektkosten/${k.id}/entscheidung`, { freigeben: true }), 'Auftrag freigegeben')}>Freigeben</button>
+                        <button className="btn klein" onClick={() => aktion(() => api('POST', `/projektkosten/${k.id}/entscheidung`, { freigeben: false }), 'Auftrag abgelehnt')}>Ablehnen</button>
+                      </div>
+                    ) : <span className="chip wartet">wartet auf Freigabe</span>)
+                      : r.bearbeiten && k.status !== 'abgelehnt' ? (
+                        <select value={k.status ?? 'freigegeben'} aria-label="Status des Auftrags"
+                          onChange={(e) => aktion(() => api('PATCH', `/projektkosten/${k.id}`, { status: e.target.value }), 'Status geändert')}>
+                          <option value="freigegeben">freigegeben</option><option value="abgeschlossen">abgeschlossen</option><option value="storniert">storniert</option>
+                        </select>) : <span className="chip">{AUFTRAG_STATUS[k.status ?? 'freigegeben']}</span>}
+                    {ohneRechnung && <div><span className="chip warn" title="Es kam keine Rechnung. Der Auftragswert zählt als Kosten im Budget.">ohne Rechnung · Wert zählt</span></div>}
+                    {k.entschieden_von_name && k.status !== 'beantragt' && (
+                      <div className="mu klein">{k.status === 'abgelehnt' ? 'abgelehnt' : 'freigegeben'} von {k.entschieden_von_name}</div>)}
+                  </td>
+                  <td>
+                    {k.status === 'beantragt' && r.bearbeiten && !r.kosten_freigeben && (
+                      <button className="lnk klein" onClick={() => aktion(() => api('PATCH', `/projektkosten/${k.id}`, { status: 'storniert' }), 'Antrag zurückgezogen')}>Zurückziehen</button>)}
+                    {k.loeschen && <button className="lnk" onClick={entfernen(k)} aria-label="Auftrag löschen">×</button>}
+                  </td>
                 </tr>);
             })}</tbody>
           </table></div>
@@ -288,19 +323,24 @@ export function Projektkarte({ id, mandant, onZurueck, onGeloescht, melden }: {
         )}
       </div>
 
-      {dialog && <KostenDialog typ={dialog} projekt={p} kostenarten={stamm.kostenarten} mandant={mandant}
+      {dialog && <KostenDialog typ={dialog} projekt={p} kostenarten={stamm.kostenarten} mandant={mandant} benutzer={stamm.benutzer}
         onAbbrechen={() => setDialog(null)}
         onGespeichert={(neu) => { setDialog(null); setP(neu); melden('Gespeichert'); }} />}
     </section>
   );
 }
 
-const TITEL: Record<KostenTyp, string> = { rechnung: 'Rechnung erfassen', auftrag: 'Auftrag freigeben', plan: 'Geplante Kosten' };
+const TITEL: Record<KostenTyp, string> = { rechnung: 'Rechnung erfassen', auftrag: 'Neuer Auftrag', plan: 'Geplante Kosten' };
 
-function KostenDialog({ typ, projekt, kostenarten, mandant, onAbbrechen, onGespeichert }: {
-  typ: KostenTyp; projekt: ProjektDetail; kostenarten: string[]; mandant: Mandant;
+function KostenDialog({ typ, projekt, kostenarten, mandant, benutzer, onAbbrechen, onGespeichert }: {
+  typ: KostenTyp; projekt: ProjektDetail; kostenarten: string[]; mandant: Mandant; benutzer: Benutzer[];
   onAbbrechen: () => void; onGespeichert: (p: ProjektDetail) => void;
 }) {
+  const [wert, setWert] = useState('');
+  const [datei, setDatei] = useState<File | null>(null);
+  const [laeuft, setLaeuft] = useState(false);
+  const grenze = Number(projekt.freigabegrenze);
+  const beantragen = typ === 'auftrag' && !projekt.rechte.kosten_freigeben && Number(wert.replace(',', '.')) > grenze;
   const [fehler, setFehler] = useState<string | null>(null);
   const [firmen, setFirmen] = useState<FirmaZeile[]>([]);
   const [netto, setNetto] = useState('');
@@ -313,7 +353,20 @@ function KostenDialog({ typ, projekt, kostenarten, mandant, onAbbrechen, onGespe
   async function absenden(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const w = leerZuNull(Object.fromEntries(new FormData(e.currentTarget)));
-    try { onGespeichert(await api<ProjektDetail>('POST', `/projekte/${projekt.id}/kosten`, { ...w, typ })); } catch (err) { setFehler(fehlertext(err)); }
+    delete w.beleg;
+    setLaeuft(true);
+    try {
+      if (typ === 'rechnung' && datei) {
+        // Mit Beleg: Datei in den Belegeingang, dann diesem Projekt zuordnen (es entsteht die Rechnung).
+        const b = await belegHochladen(mandant.id, datei);
+        const { betrag: netto, faellig, ...rest } = w;
+        const z = await api<{ kosten_id: string }>('POST', `/belege/${b.id}/zuordnen`, { ...rest, netto, projekt_id: projekt.id });
+        if (faellig) await api('PATCH', `/projektkosten/${z.kosten_id}`, { faellig });
+        onGespeichert(await api<ProjektDetail>('GET', `/projekte/${projekt.id}`));
+      } else {
+        onGespeichert(await api<ProjektDetail>('POST', `/projekte/${projekt.id}/kosten`, { ...w, typ }));
+      }
+    } catch (err) { setFehler(fehlertext(err)); } finally { setLaeuft(false); }
   }
 
   return (
@@ -347,17 +400,33 @@ function KostenDialog({ typ, projekt, kostenarten, mandant, onAbbrechen, onGespe
             <label>Zu freigegebenem Auftrag<select name="auftrag_id" defaultValue="">
               <option value="">– kein Auftrag –</option>
               {offeneAuftraege.map((a) => <option key={a.id} value={a.id}>
-                {a.beschreibung} · offen {eur(Math.max(0, Number(a.betrag) - Number(a.abgerechnet ?? 0)))}</option>)}</select></label>
+                {a.auftragsnr} · {a.beschreibung} · offen {eur(Math.max(0, Number(a.betrag) - Number(a.abgerechnet ?? 0)))}</option>)}</select></label>
           </div>
+          <label>Beleg (PDF oder Bild, höchstens 10 MB)
+            <input type="file" name="beleg" accept="application/pdf,image/jpeg,image/png,image/webp"
+              onChange={(e) => setDatei(e.target.files?.[0] ?? null)} /></label>
+          {datei && <p className="mu klein" style={{ margin: 0 }}>Der Beleg landet im Belegeingang und ist dort dieser Rechnung zugeordnet.</p>}
         </>)}
         {typ === 'auftrag' && (<>
           <div className="drei">
-            <label>Auftragswert netto (EUR) *<input name="betrag" type="number" step="0.01" min="0.01" required inputMode="decimal" /></label>
-            <label>Freigegeben am<input type="date" name="datum" defaultValue={heute} /></label>
-            <label>Rechnung erwartet<input type="date" name="erwartet" /></label>
+            <label>Wert netto (EUR) *<input name="betrag" type="number" step="0.01" min="0.01" required inputMode="decimal"
+              value={wert} onChange={(e) => setWert(e.target.value)} /></label>
+            <label>Angelegt am<input type="date" name="datum" defaultValue={heute} /></label>
+            <label>Beleg bis<input type="date" name="erwartet" /></label>
           </div>
-          <label>Kostenart<select name="kostenart" defaultValue="">
-            <option value="">–</option>{kostenarten.map((a) => <option key={a}>{a}</option>)}</select></label>
+          <div className="drei">
+            <label>Zahlweg<select name="zahlweg" defaultValue="rechnung">
+              {(Object.entries(ZAHLWEGE) as [Zahlweg, string][]).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+            <label>Ausführung<select name="ausfuehrend_id" defaultValue="">
+              <option value="">–</option>{benutzer.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+            <label>Kostenart<select name="kostenart" defaultValue="">
+              <option value="">–</option>{kostenarten.map((a) => <option key={a}>{a}</option>)}</select></label>
+          </div>
+          <p className={`klein ${beantragen ? 'hinweis' : 'mu'}`} style={{ margin: 0 }}>
+            {beantragen
+              ? `Über ${eur(grenze)} netto: Der Auftrag wird beantragt. ${projekt.verantwortlich ?? 'Die Projektleitung'} bekommt eine Aufgabe und gibt ihn frei oder lehnt ab.`
+              : `Bis ${eur(grenze)} netto ist der Auftrag sofort freigegeben${projekt.rechte.kosten_freigeben ? ', als Projektleitung gibst du auch größere Aufträge direkt frei' : ''}. Er erhält eine Auftragsnummer, die der Lieferant auf der Rechnung angeben soll.`}
+          </p>
         </>)}
         {typ === 'plan' && (
           <div className="zwei">
@@ -368,7 +437,7 @@ function KostenDialog({ typ, projekt, kostenarten, mandant, onAbbrechen, onGespe
         {fehler && <p className="fehler">{fehler}</p>}
         <footer>
           <button type="button" className="btn" onClick={onAbbrechen}>Abbrechen</button>
-          <button className="btn pri">Speichern</button>
+          <button className="btn pri" disabled={laeuft}>{beantragen ? 'Beantragen' : laeuft ? 'Speichert …' : 'Speichern'}</button>
         </footer>
       </form>
     </div>

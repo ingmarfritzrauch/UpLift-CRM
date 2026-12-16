@@ -12,6 +12,7 @@ const KOELN = '00000000-0000-4000-f200-000000000001';
 const SOCIAL = '00000000-0000-4000-f200-000000000003';
 const STUTTGART = '00000000-0000-4000-f200-000000000004';
 const AUFTRAG_STANDBAU = '00000000-0000-4000-f300-000000000001';
+const ANNA = '00000000-0000-4000-b000-000000000003';
 const JAHR = new Date().getFullYear();
 const n = (x) => Number(x);
 
@@ -70,6 +71,7 @@ describe('Projekte und Marketing-Budgets', { skip: !url && 'DATABASE_URL nicht g
   it('Vertrieb legt Projekt an, gibt Auftrag frei und erfasst Rechnung dazu', async () => {
     const p = await api('ap@uplift.example', 'POST', '/api/projekte', {
       mandant_id: MS, name: 'Testprojekt Kosten', budget: 10000, marketing_budget_id: MESSEN_MS, status: 'laufend',
+      verantwortlich_id: ANNA, // als Projektleitung gibt sie auch über der Freigabegrenze selbst frei
     });
     assert.equal(p.status, 201);
     aufraeumen.push(`/api/projekte/${p.body.id}`);

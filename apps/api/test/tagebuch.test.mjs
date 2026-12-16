@@ -63,7 +63,7 @@ describe('Tagebuch-API', { skip: !url && 'DATABASE_URL nicht gesetzt' }, () => {
     const ms = await api('ap@uplift.example', 'GET', `/api/aktivitaeten?mandant=${MS}&von=${VON}&bis=${BIS}`);
     assert.equal(ms.status, 200);
     assert.ok(ms.body.every((a) => a.mandant_kurz === 'MS'));
-    assert.equal(ms.body.length, 6);
+    assert.equal(ms.body.length, 7, '6 aus dem Tagebuch und die Freigabe-Aufgabe aus db/seed/004');
 
     const alle = await api('ap@uplift.example', 'GET', `/api/aktivitaeten?alle=1&von=${VON}&bis=${BIS}`);
     const ar = alle.body.filter((a) => a.mandant_kurz === 'AR');

@@ -94,7 +94,9 @@ export type Belegung = { benutzer_id: string; datum: string; beginn: string | nu
 export type Geld = string | number;
 export type ProjektStatus = 'planung' | 'laufend' | 'abgeschlossen';
 export type KostenTyp = 'rechnung' | 'auftrag' | 'plan';
-export type AuftragStatus = 'freigegeben' | 'abgeschlossen' | 'storniert';
+export type AuftragStatus = 'beantragt' | 'freigegeben' | 'abgeschlossen' | 'storniert' | 'abgelehnt';
+export type Zahlweg = 'rechnung' | 'kreditkarte' | 'auslage';
+export const ZAHLWEGE: Record<Zahlweg, string> = { rechnung: 'Rechnung an uns', kreditkarte: 'Firmenkreditkarte', auslage: 'Auslage, privat bezahlt' };
 export type Projektart = { id: string; name: string; phasen: string[]; kosten: boolean };
 
 export type Projekt = {
@@ -103,8 +105,9 @@ export type Projekt = {
   start: string | null; ende: string | null; verantwortlich_id: string | null; verantwortlich: string | null;
   budget: Geld | null; notiz: string | null; marketing_budget_id: string | null; marketing_budget: string | null; marketing_jahr: number | null;
   ist: Geld; offen: Geld; geplant: Geld; prognose: Geld; frei: Geld | null;
+  beantragt: Geld; auftraege_beantragt: number; belege_fehlen: number; freigabegrenze: Geld;
   erstellt_am: string; erstellt_von_name: string | null; geaendert_am: string | null; geaendert_von_name: string | null;
-  rechte: { bearbeiten: boolean; loeschen: boolean };
+  rechte: { bearbeiten: boolean; loeschen: boolean; kosten_freigeben: boolean };
 };
 
 export type Kosten = {
@@ -113,6 +116,9 @@ export type Kosten = {
   rechnungsnr: string | null; faellig: string | null; auftrag_id: string | null; auftrag: string | null;
   erwartet: string | null; status: AuftragStatus | null; datei_name: string | null; erstellt_von_name: string | null;
   abgerechnet: Geld | null; loeschen: boolean;
+  auftragsnr: string | null; zahlweg: Zahlweg | null; ausfuehrend_id: string | null; ausfuehrend: string | null;
+  entschieden_am: string | null; entschieden_von_name: string | null; beleg_id: string | null; auftrag_nr: string | null;
+  beleg_fehlt: boolean; erstellt_von: string | null;
 };
 export type ProjektDetail = Projekt & { kosten: Kosten[] };
 
@@ -134,3 +140,53 @@ export const eur = (v: Geld | null | undefined) => (v == null || v === '' ? '–
 /** Betrag mit Cent, für Rechnungen und Aufträge. */
 export const eur2 = (v: Geld | null | undefined) => (v == null || v === '' ? '–' : EUR2.format(Number(v)));
 export const tag = (s: string | null) => (s ? new Date(s + 'T12:00').toLocaleDateString('de-DE') : '');
+
+// ---------------------------------------------------------------- Belegeingang und Budget-Seite
+
+export type BelegStatus = 'offen' | 'zugeordnet' | 'verworfen';
+export type Beleg = {
+  id: string; mandant_id: string; datei_name: string; mime_typ: string; groesse: number; verworfen: boolean; status: BelegStatus;
+  lieferant_id: string | null; lieferant: string | null; lieferant_name: string | null; rechnungsnr: string | null; datum: string | null;
+  netto: Geld | null; mwst_satz: Geld | null; brutto: Geld | null; projekt_id: string | null; projekt: string | null;
+  auftrag_id: string | null; auftragsnr: string | null; auftrag: string | null; notiz: string | null;
+  erstellt_am: string; erstellt_von_name: string | null;
+  kosten_id: string | null; zugeordnet_projekt_id: string | null; zugeordnet_projekt: string | null; zugeordnet_auftragsnr: string | null;
+  zugeordnet_am: string | null; zugeordnet_von_name: string | null; doppelt_in: string | null;
+};
+export type Belegeingang = { belege: Beleg[]; kostenarten: string[]; rechte: { zuordnen: boolean } };
+export type FehlenderBeleg = {
+  id: string; auftragsnr: string; beschreibung: string | null; projekt_id: string; projekt: string; lieferant: string | null;
+  zahlweg: Zahlweg; ausfuehrend: string | null; erwartet: string; betrag: Geld; tage: number;
+};
+export type BudgetSeite = {
+  projekte: Projekt[];
+  summe: {
+    budget: number; ist: number; offen: number; geplant: number; prognose: number; ohne_budget: number; ueber_budget: number;
+    beantragt: number; belege_fehlen: number; belege_offen: number;
+  };
+  monate: { monat: string; betrag: Geld; rechnungen: number }[];
+  kostenarten: { kostenart: string; betrag: Geld; rechnungen: number }[];
+  jahre: number[]; projektarten: { id: string; name: string }[]; freigabegrenze: Geld; rechte: { grenze_aendern: boolean };
+};
+
+/** Datei in den Belegeingang hochladen (Inhalt als Anfragekörper). */
+export async function belegHochladen(mandantId: string, datei: File): Promise<Beleg> {
+  const res = await fetch(`/api/belege?mandant=${mandantId}`, {
+    method: 'POST',
+    headers: { 'content-type': datei.type || 'application/octet-stream', 'x-benutzer': benutzer, 'x-dateiname': encodeURIComponent(datei.name) },
+    body: datei,
+  });
+  const daten = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiFehler(res.status, daten?.message ?? `Fehler ${res.status}`);
+  return daten as Beleg;
+}
+
+/** Beleg in neuem Tab zeigen (die Datei wird mit Anmeldung geladen). */
+export async function belegAnsehen(id: string) {
+  const fenster = window.open('', '_blank');
+  const res = await fetch(`/api/belege/${id}/datei`, { headers: { 'x-benutzer': benutzer } });
+  if (!res.ok) { fenster?.close(); throw new ApiFehler(res.status, 'Beleg konnte nicht geladen werden.'); }
+  const url = URL.createObjectURL(await res.blob());
+  if (fenster) fenster.location.href = url; else window.location.href = url;
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}

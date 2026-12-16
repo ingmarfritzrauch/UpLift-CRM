@@ -9,13 +9,13 @@ Eigenes CRM für mehrere Mandanten mit Mandantenwechsel per Klick, gezielter Fre
 
 | Bereich | Stand |
 | --- | --- |
-| Datenbank | Mandanten, Benutzer mit Rolle je Mandant, Firma, Kontaktperson, Kundenkonto (NAV-Debitor), Freigaben, Tagebuch, Projekte mit Kosten, Marketing-Budgets, Änderungsprotokoll |
+| Datenbank | Mandanten, Benutzer mit Rolle je Mandant, Firma, Kontaktperson, Kundenkonto (NAV-Debitor), Freigaben, Tagebuch, Projekte mit Kosten und Kostenfreigaben, Belegeingang, Marketing-Budgets, Änderungsprotokoll |
 | Rechte | In PostgreSQL per Row-Level-Security erzwungen; die Anwendung kann sie nicht umgehen |
-| Server | REST-API für Firmen, Personen, Kundenkonten, Suche, Freigaben, Tagebuch, Projekte mit Kosten und Marketing-Budgets |
-| Oberfläche | Mandantenwahl, Suche (auch über alle Mandanten), Firmenliste, Firmenkarte mit Reitern Tagebuch, Kontaktpersonen, Kundenkonten, Freigaben, Notiz; Tagebuch mit Woche, Gruppe und Liste; Projektliste und Projektkarte mit „Kosten & Budget“; Dashboard mit Marketing-Budgets |
+| Server | REST-API für Firmen, Personen, Kundenkonten, Suche, Freigaben, Tagebuch, Projekte mit Kosten, Kostenfreigaben, Belegeingang, Budget-Auswertung und Marketing-Budgets |
+| Oberfläche | Mandantenwahl, Suche (auch über alle Mandanten), Firmenliste, Firmenkarte mit Reitern Tagebuch, Kontaktpersonen, Kundenkonten, Freigaben, Notiz; Tagebuch mit Woche, Gruppe und Liste; Projektliste und Projektkarte mit „Kosten & Budget“ (Aufträge beantragen, freigeben, ablehnen); Belegeingang; Budget-Seite mit Ist je Monat und Kostenart; Dashboard mit Marketing-Budgets |
 | Anmeldung | Nur Entwicklungsmodus mit Testbenutzern; Microsoft 365 (Entra ID) folgt |
 | Betrieb | Ein Container (Dockerfile) für Server und Oberfläche, Passwortschutz für den Testzugang; Anleitung in [docs/betrieb.md](docs/betrieb.md). Eigener Server bei IONOS vorbereitet, automatisches Ausrollen per GitHub Actions: [deploy/ionos](deploy/ionos/README.md) |
-| Noch nicht umgesetzt | Kontakt-Navigator, Verkauf und Angebote, bei Projekten Ablauf, beteiligte Firmen, Verkäufe und automatisches Auslesen hochgeladener Rechnungen, Anfragen, Auswahlen, Marketing (Mailings, Formulare), NAV-Schnittstelle, Migration aus SuperOffice |
+| Noch nicht umgesetzt | Kontakt-Navigator, Verkauf und Angebote, bei Projekten Ablauf, beteiligte Firmen, Verkäufe, automatisches Auslesen hochgeladener Rechnungen (KI) und Rechnungen per E-Mail, Anfragen, Auswahlen, Marketing (Mailings, Formulare), NAV-Schnittstelle, Migration aus SuperOffice |
 
 ### Rollen
 
@@ -43,10 +43,20 @@ Termine, Telefonate, Aufgaben und Notizen. Ein Eintrag gehört dem Mandanten, in
 Übernommen aus dem Prototyp (Reiter „Kosten & Budget“). Ein Projekt hat ein Budget und drei Arten von Kosten:
 
 - **Rechnungen** sind Ist-Kosten (netto). Eine Rechnung kann einem freigegebenen Auftrag zugeordnet werden.
-- **Freigegebene Aufträge** sind künftige Kosten. Offen ist der Auftragswert abzüglich der schon zugeordneten Rechnungen. Ein abgeschlossener oder stornierter Auftrag zählt nicht mehr.
+- **Aufträge** sind gebundene Kosten. Jeder bekommt eine Auftragsnummer (A-1001 …), die der Lieferant auf der Rechnung angeben soll. Offen ist der Auftragswert abzüglich der schon zugeordneten Rechnungen. Ein abgeschlossener Auftrag ohne Rechnung zählt weiter mit seinem Wert; ein stornierter oder abgelehnter zählt nicht.
 - **Geplante Kosten** sind Schätzungen ohne Auftrag.
 
 Prognose = Ist + offene Aufträge + geplant. Sehen dürfen alle Benutzer des Mandanten, erfassen alle, die dort schreiben dürfen.
+
+**Kostenfreigabe:** Jeder Mandant hat eine Freigabegrenze (Standard 500 € netto, ändern auf der Budget-Seite durch Mandantenleiter und Administratoren). Aufträge bis zur Grenze sind sofort freigegeben. Darüber werden sie beantragt: Die Projektleitung (verantwortlich im Projekt) bekommt eine Aufgabe im Tagebuch und gibt frei oder lehnt ab; das dürfen auch Mandantenleiter und Administratoren. Beantragte und abgelehnte Aufträge zählen nicht im Budget. Die Regeln prüft die Datenbank selbst (Trigger `app.auftrag_freigabe`).
+
+### Belegeingang
+
+Rechnungen als PDF oder Bild (höchstens 10 MB) hochladen, Angaben ergänzen und einem Projekt und Auftrag zuordnen; dabei entsteht die Rechnung im Projekt. Eine Rechnung lässt sich auch direkt im Projekt mit Beleg erfassen. Dateien liegen in der Datenbank (Tabelle `app.beleg`), dieselbe Datei kann je Mandant nur einmal hochgeladen werden. Bei Aufträgen mit Firmenkreditkarte oder Auslage schließt der zugeordnete Beleg den Auftrag ab. „Fehlende Belege“ listet freigegebene Aufträge, deren „Beleg bis“-Datum vorbei ist.
+
+### Budget-Seite
+
+Alle Projekte eines Mandanten mit Budget oder Kosten, gefiltert nach Jahr, Status und Projektart: Summen, Hinweise (über Budget, wartende Freigaben, fehlende Belege, Belege im Eingang), Ist-Kosten je Monat und je Kostenart.
 
 ### Marketing-Budgets im Dashboard
 

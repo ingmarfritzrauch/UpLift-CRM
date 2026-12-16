@@ -1,6 +1,6 @@
 import {
   ArgumentsHost, BadRequestException, Catch, ConflictException, ExceptionFilter,
-  ForbiddenException, HttpException, InternalServerErrorException, Logger,
+  ForbiddenException, HttpException, InternalServerErrorException, Logger, PayloadTooLargeException,
 } from '@nestjs/common';
 import type { Response } from 'express';
 
@@ -16,6 +16,7 @@ export class FehlerFilter implements ExceptionFilter {
   }
 
   private ausDatenbank(err: unknown): HttpException {
+    if ((err as { type?: string })?.type === 'entity.too.large') return new PayloadTooLargeException('Die Datei ist zu groß (höchstens 10 MB).');
     const code = (err as { code?: string })?.code;
     switch (code) {
       case '42501': return new ForbiddenException('Keine Berechtigung für diese Aktion.');

@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module';
+import { BELEG_MAX, BELEG_TYPEN } from './belege.controller';
 import { FehlerFilter } from './fehler';
 
 const MIN_PASSWORT = 16;
@@ -83,6 +84,8 @@ export async function erstelleApp(env = process.env) {
   const web = resolve(env.WEB_DIST ?? join(__dirname, '../../web/dist'));
   if (existsSync(join(web, 'index.html'))) oberflaeche(app, web);
 
+  // Belege kommen als Datei im Anfragekörper (PDF oder Bild).
+  app.useBodyParser('raw', { type: Object.keys(BELEG_TYPEN), limit: BELEG_MAX });
   app.useGlobalFilters(new FehlerFilter());
   app.enableShutdownHooks();
   return app;

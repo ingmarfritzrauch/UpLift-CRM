@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiFehler, Ich, Mandant, setzeTestbenutzer, testbenutzer, TESTBENUTZER, Treffer } from './api';
 import { Firmenkarte } from './Firmenkarte';
+import { Belege } from './Belege';
+import { Budget } from './Budget';
 import { Dashboard } from './Dashboard';
 import { Firmenliste, NeueFirma } from './Firmenliste';
 import { Projektkarte, Projektliste } from './Projekte';
 import { Tagebuch } from './Tagebuch';
 
 type Ansicht = { art: 'liste' } | { art: 'tagebuch' } | { art: 'firma'; id: string; personId?: string }
-  | { art: 'dashboard' } | { art: 'projekte' } | { art: 'projekt'; id: string };
+  | { art: 'dashboard' } | { art: 'projekte' } | { art: 'projekt'; id: string }
+  | { art: 'belege'; reiter?: 'offen' | 'fehlt' } | { art: 'budget' };
 
 const NAVIGATOR: [string, string, boolean][] = [
   ['dashboard', 'Dashboard', true],
@@ -16,6 +19,8 @@ const NAVIGATOR: [string, string, boolean][] = [
   ['tagebuch', 'Tagebuch', true],
   ['verkauf', 'Verkauf', false],
   ['projekt', 'Projekt', true],
+  ['belege', 'Belege', true],
+  ['budget', 'Budget', true],
   ['anfragen', 'Anfragen', false],
   ['auswahl', 'Auswahl', false],
 ];
@@ -54,7 +59,8 @@ export function App() {
   const mandant = ich?.mandanten.find((m) => m.id === mandantId) ?? null;
   const darfAnlegen = mandant?.rolle && mandant.rolle !== 'leser';
   const bereich = ansicht.art === 'tagebuch' ? 'tagebuch' : ansicht.art === 'dashboard' ? 'dashboard'
-    : ansicht.art === 'projekte' || ansicht.art === 'projekt' ? 'projekt' : 'firma';
+    : ansicht.art === 'projekte' || ansicht.art === 'projekt' ? 'projekt' : ansicht.art === 'belege' ? 'belege'
+    : ansicht.art === 'budget' ? 'budget' : 'firma';
   /** Beim Wechsel von Benutzer oder Mandant: Listenansichten bleiben, Datensätze schließen. */
   const behalten = (a: Ansicht): Ansicht => (a.art === 'firma' ? { art: 'liste' } : a.art === 'projekt' ? { art: 'projekte' } : a);
 
@@ -98,7 +104,7 @@ export function App() {
             <button key={k} disabled={!aktiv} className={k === bereich ? 'an' : ''} aria-current={k === bereich ? 'page' : undefined}
               title={aktiv ? undefined : 'Kommt in einem späteren Schritt'}
               onClick={() => aktiv && setAnsicht(k === 'tagebuch' ? { art: 'tagebuch' } : k === 'dashboard' ? { art: 'dashboard' }
-                : k === 'projekt' ? { art: 'projekte' } : { art: 'liste' })}>
+                : k === 'projekt' ? { art: 'projekte' } : k === 'belege' ? { art: 'belege' } : k === 'budget' ? { art: 'budget' } : { art: 'liste' })}>
               {label}
             </button>
           ))}
@@ -121,6 +127,14 @@ export function App() {
           {mandant && ansicht.art === 'projekte' && (
             <Projektliste key={`${ich!.id}-${mandant.id}`} mandant={mandant} melden={melden}
               onOeffnen={(id) => setAnsicht({ art: 'projekt', id })} />
+          )}
+          {mandant && ansicht.art === 'belege' && (
+            <Belege key={`${ich!.id}-${mandant.id}-${ansicht.reiter ?? ''}`} mandant={mandant} melden={melden} start={ansicht.reiter}
+              onProjekt={(id) => setAnsicht({ art: 'projekt', id })} />
+          )}
+          {mandant && ansicht.art === 'budget' && (
+            <Budget key={`${ich!.id}-${mandant.id}`} mandant={mandant} melden={melden}
+              onProjekt={(id) => setAnsicht({ art: 'projekt', id })} onBelege={(reiter) => setAnsicht({ art: 'belege', reiter })} />
           )}
           {mandant && ansicht.art === 'projekt' && (
             <Projektkarte key={ansicht.id} id={ansicht.id} mandant={mandant} melden={melden}

@@ -47,7 +47,7 @@ describe('Tagebuch: Sichtbarkeit', { skip: !url && 'DATABASE_URL nicht gesetzt' 
     assert.ok(t.includes('Messevorbereitung Gourmet 2027'));
     assert.ok(!t.includes('Interne Planung AR'));
     assert.ok(!t.includes('Besuch Delikatessen Vogt'));
-    assert.equal(t.length, 7);
+    assert.equal(t.length, 8, '7 aus dem Tagebuch und die Freigabe-Aufgabe für Lena (db/seed/004)');
   }));
 
   it('Markus sieht nur AR-Einträge', () => als(U.markus, async (c) => {
