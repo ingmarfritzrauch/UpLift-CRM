@@ -1,7 +1,8 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
-import { api, ApiFehler, Benutzer, Firma, Mandant } from './api';
+import { api, ApiFehler, Benutzer, Firma, Ich, Mandant } from './api';
+import { FirmenTagebuch } from './Tagebuch';
 
-type Reiter = 'personen' | 'konten' | 'freigaben' | 'notiz';
+type Reiter = 'tagebuch' | 'personen' | 'konten' | 'freigaben' | 'notiz';
 
 const FELDER: [keyof Firma, string][] = [
   ['kategorie', 'Kategorie'], ['strasse', 'Straße'], ['plz', 'PLZ'], ['ort', 'Ort'], ['land', 'Land'],
@@ -11,13 +12,15 @@ const FELDER: [keyof Firma, string][] = [
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion fehlgeschlagen');
 const datum = (s: string | null) => (s ? new Date(s).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) : '');
 
-export function Firmenkarte({ id, mandanten, onZurueck, onGeloescht, melden }: {
-  id: string; mandanten: Mandant[]; onZurueck: () => void; onGeloescht: () => void; melden: (s: string) => void;
+export function Firmenkarte({ id, ich, mandant, onZurueck, onGeloescht, melden }: {
+  id: string; ich: Ich; mandant: Mandant | null; onZurueck: () => void; onGeloescht: () => void; melden: (s: string) => void;
 }) {
   const [firma, setFirma] = useState<Firma | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
   const [bearbeiten, setBearbeiten] = useState(false);
-  const [reiter, setReiter] = useState<Reiter>('personen');
+  const mandanten = ich.mandanten;
+  const [reiter, setReiter] = useState<Reiter>('tagebuch');
+  const [anzahlTagebuch, setAnzahlTagebuch] = useState<number | null>(null);
   const [benutzer, setBenutzer] = useState<Benutzer[]>([]);
 
   const laden = useCallback(async () => {
@@ -125,7 +128,7 @@ export function Firmenkarte({ id, mandanten, onZurueck, onGeloescht, melden }: {
       </form>
 
       <div className="reiter" role="tablist">
-        {([['personen', 'Kontaktpersonen', firma.personen.length], ['konten', 'Kundenkonten', firma.kundenkonten.length],
+        {([['tagebuch', 'Tagebuch', anzahlTagebuch ?? 0], ['personen', 'Kontaktpersonen', firma.personen.length], ['konten', 'Kundenkonten', firma.kundenkonten.length],
           ['freigaben', 'Freigaben', firma.freigaben.length], ['notiz', 'Notiz', firma.notiz ? 1 : 0]] as [Reiter, string, number][])
           .map(([k, l, n]) => (
             <button key={k} role="tab" aria-selected={reiter === k} onClick={() => setReiter(k)}>
@@ -134,6 +137,9 @@ export function Firmenkarte({ id, mandanten, onZurueck, onGeloescht, melden }: {
           ))}
       </div>
       <div className="reiterinhalt">
+        {reiter === 'tagebuch' && (
+          <FirmenTagebuch firmaId={firma.id} personen={firma.personen} ich={ich} mandant={mandant} melden={melden} onAnzahl={setAnzahlTagebuch} />
+        )}
         {reiter === 'personen' && <Personen firma={firma} aktion={aktion} />}
         {reiter === 'konten' && <Konten firma={firma} aktion={aktion} />}
         {reiter === 'freigaben' && <Freigaben firma={firma} mandanten={mandanten} aktion={aktion} />}

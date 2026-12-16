@@ -75,3 +75,15 @@ export async function api<T>(methode: string, pfad: string, body?: unknown): Pro
   }
   return daten as T;
 }
+
+export type AktivitaetTyp = 'termin' | 'telefonat' | 'aufgabe' | 'notiz';
+export type Aktivitaet = {
+  id: string; mandant_id: string; mandant_kurz: string; mandant_farbe: string; typ: AktivitaetTyp;
+  titel: string; beschreibung: string | null; datum: string; beginn: string | null; dauer_min: number | null; ort: string | null;
+  erledigt: boolean; erledigt_am: string | null; zustaendig_id: string; zustaendig: string; zustaendig_kuerzel: string | null;
+  teilnehmer: string[]; teilnehmer_namen: Benutzer[];
+  firma_id: string | null; firma: string | null; person_id: string | null; person: string | null;
+  erstellt_am: string; erstellt_von_name: string | null; geaendert_am: string | null; geaendert_von_name: string | null;
+  rechte: { bearbeiten: boolean; loeschen: boolean };
+};
+export type Belegung = { benutzer_id: string; datum: string; beginn: string | null; dauer_min: number | null; mandant_kurz: string };

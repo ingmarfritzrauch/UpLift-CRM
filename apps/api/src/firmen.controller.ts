@@ -11,7 +11,7 @@ const PERSON_FELDER = ['anrede', 'vorname', 'nachname', 'funktion', 'telefon', '
 const KONTO_FELDER = ['nummer', 'gesellschaft', 'bereich', 'preisliste'] as const;
 
 /** Wenn ein Update oder Delete nichts traf: 403, falls der Datensatz sichtbar ist, sonst 404. */
-async function nichtsGetroffen(c: PoolClient, tabelle: string, id: string): Promise<never> {
+export async function nichtsGetroffen(c: PoolClient, tabelle: string, id: string): Promise<never> {
   const { rowCount } = await c.query(`select 1 from app.${tabelle} where id = $1`, [id]);
   if (rowCount) throw new ForbiddenException('Keine Berechtigung für diese Aktion.');
   throw new NotFoundException('Datensatz nicht gefunden.');

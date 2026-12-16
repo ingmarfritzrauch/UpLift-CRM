@@ -9,12 +9,12 @@ Eigenes CRM für mehrere Mandanten mit Mandantenwechsel per Klick, gezielter Fre
 
 | Bereich | Stand |
 | --- | --- |
-| Datenbank | Mandanten, Benutzer mit Rolle je Mandant, Firma, Kontaktperson, Kundenkonto (NAV-Debitor), Freigaben, Änderungsprotokoll |
+| Datenbank | Mandanten, Benutzer mit Rolle je Mandant, Firma, Kontaktperson, Kundenkonto (NAV-Debitor), Freigaben, Tagebuch, Änderungsprotokoll |
 | Rechte | In PostgreSQL per Row-Level-Security erzwungen; die Anwendung kann sie nicht umgehen |
-| Server | REST-API für Firmen, Personen, Kundenkonten, Suche und Freigaben |
-| Oberfläche | Mandantenwahl, Suche (auch über alle Mandanten), Firmenliste, Firmenkarte mit Reitern Kontaktpersonen, Kundenkonten, Freigaben, Notiz |
+| Server | REST-API für Firmen, Personen, Kundenkonten, Suche, Freigaben und Tagebuch |
+| Oberfläche | Mandantenwahl, Suche (auch über alle Mandanten), Firmenliste, Firmenkarte mit Reitern Tagebuch, Kontaktpersonen, Kundenkonten, Freigaben, Notiz; Tagebuch mit Woche, Gruppe und Liste |
 | Anmeldung | Nur Entwicklungsmodus mit Testbenutzern; Microsoft 365 (Entra ID) folgt |
-| Noch nicht umgesetzt | Tagebuch, Verkauf und Angebote, Projekte, Anfragen, Auswahlen, Marketing, Dashboards, NAV-Schnittstelle, Migration aus SuperOffice |
+| Noch nicht umgesetzt | Kontakt-Navigator, Verkauf und Angebote, Projekte, Anfragen, Auswahlen, Marketing, Dashboards, NAV-Schnittstelle, Migration aus SuperOffice |
 
 ### Rollen
 
@@ -26,6 +26,16 @@ Eigenes CRM für mehrere Mandanten mit Mandantenwechsel per Klick, gezielter Fre
 | Leser | lesen | lesen | nein | nein |
 
 Eine Freigabe „bearbeiten“ erlaubt Änderungen, aber kein Löschen; sie gilt nur für Benutzer, die im Ziel-Mandanten schreiben dürfen.
+
+### Tagebuch
+
+Termine, Telefonate, Aufgaben und Notizen. Ein Eintrag gehört dem Mandanten, in dem er angelegt wurde, und darf auf eine Firma oder Person zeigen, die der Benutzer sieht – auch auf eine freigegebene Firma eines anderen Mandanten.
+
+- **Sehen:** alle Leser des Mandanten sowie Zuständige und Teilnehmer, auch aus anderen Mandanten.
+- **Ändern:** wer im Mandanten schreiben darf, und der Zuständige (etwa um eine Aufgabe zu erledigen). Teilnehmer sehen nur.
+- **Löschen:** Mandantenleiter und Administratoren; Vertrieb nur selbst angelegte Einträge.
+- **Ansichten:** *Woche* zeigt die eigenen Einträge, *Gruppe* die Mitarbeiter des Mandanten nebeneinander, *Liste* alle Einträge der Woche samt überfälliger Aufgaben. Der Schalter „Termine aller Mandanten“ blendet Einträge aus anderen Mandanten ein.
+- **Belegt:** Termine, die man nicht sehen darf, zeigt die Gruppenansicht nur als grauen Block mit Uhrzeit und Mandantenkürzel – ohne Titel und Firma.
 
 ## Aufbau
 

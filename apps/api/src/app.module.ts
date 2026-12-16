@@ -3,6 +3,7 @@ import { AuthGuard } from './auth';
 import { DbService } from './db.service';
 import { FirmenController } from './firmen.controller';
 import { StammController } from './stamm.controller';
+import { TagebuchController } from './tagebuch.controller';
 
 @Controller('api')
 class GesundheitController {
@@ -13,7 +14,7 @@ class GesundheitController {
 }
 
 @Module({
-  controllers: [GesundheitController, StammController, FirmenController],
+  controllers: [GesundheitController, StammController, FirmenController, TagebuchController],
   providers: [DbService, AuthGuard],
 })
 export class AppModule {}

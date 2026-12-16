@@ -42,13 +42,24 @@ try {
   }
 
   if (process.argv.includes('--seed')) {
-    const { rows } = await client.query('select count(*)::int as n from app.mandant');
-    if (rows[0].n > 0) {
-      console.log('Beispieldaten übersprungen: Es gibt schon Mandanten.');
-    } else {
-      for (const f of (await readdir(dir('./seed/'))).filter((x) => x.endsWith('.sql')).sort()) {
+    // Jede Beispieldaten-Datei wird genau einmal eingespielt, vermerkt als "seed/<datei>".
+    const erledigt = new Set((await client.query('select datei from public.schema_migrationen')).rows.map((r) => r.datei));
+    // Ältere Fassungen vermerkten die Stammdaten nicht; vorhandene Mandanten heißen: schon geladen.
+    if (!erledigt.has('seed/001_stammdaten.sql') && (await client.query('select 1 from app.mandant limit 1')).rowCount) {
+      await client.query('insert into public.schema_migrationen (datei) values ($1)', ['seed/001_stammdaten.sql']);
+      erledigt.add('seed/001_stammdaten.sql');
+    }
+    for (const f of (await readdir(dir('./seed/'))).filter((x) => x.endsWith('.sql')).sort()) {
+      if (erledigt.has('seed/' + f)) continue;
+      await client.query('begin');
+      try {
         await client.query(await readFile(dir('./seed/' + f), 'utf8'));
+        await client.query('insert into public.schema_migrationen (datei) values ($1)', ['seed/' + f]);
+        await client.query('commit');
         console.log('Beispieldaten geladen:', f);
+      } catch (e) {
+        await client.query('rollback');
+        throw new Error(`Beispieldaten ${f} fehlgeschlagen: ${e.message}`);
       }
     }
   }

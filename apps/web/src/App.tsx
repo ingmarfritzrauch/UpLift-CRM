@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiFehler, Ich, Mandant, setzeTestbenutzer, testbenutzer, TESTBENUTZER, Treffer } from './api';
 import { Firmenkarte } from './Firmenkarte';
 import { Firmenliste, NeueFirma } from './Firmenliste';
+import { Tagebuch } from './Tagebuch';
 
-type Ansicht = { art: 'liste' } | { art: 'firma'; id: string; personId?: string };
+type Ansicht = { art: 'liste' } | { art: 'tagebuch' } | { art: 'firma'; id: string; personId?: string };
 
 const NAVIGATOR: [string, string, boolean][] = [
   ['firma', 'Firma', true],
   ['kontakt', 'Kontakt', false],
-  ['tagebuch', 'Tagebuch', false],
+  ['tagebuch', 'Tagebuch', true],
   ['verkauf', 'Verkauf', false],
   ['projekt', 'Projekt', false],
   ['anfragen', 'Anfragen', false],
@@ -34,7 +35,9 @@ export function App() {
       const d = await api<Ich>('GET', '/ich');
       setIch(d);
       setFehler(null);
-      setMandantId((m) => (d.mandanten.some((x) => x.id === m) ? m : d.mandanten[0]?.id ?? null));
+      const RANG = ['leser', 'vertrieb', 'mandantenleiter', 'administrator'];
+      const start = [...d.mandanten].sort((x, y) => RANG.indexOf(y.rolle ?? '') - RANG.indexOf(x.rolle ?? ''))[0];
+      setMandantId((m) => (d.mandanten.some((x) => x.id === m) ? m : start?.id ?? null));
     } catch (e) {
       setIch(null);
       setFehler(e instanceof ApiFehler && e.status === 401 ? 'Anmeldung fehlgeschlagen.' : 'Server nicht erreichbar. Läuft die API?');
@@ -46,10 +49,11 @@ export function App() {
 
   const mandant = ich?.mandanten.find((m) => m.id === mandantId) ?? null;
   const darfAnlegen = mandant?.rolle && mandant.rolle !== 'leser';
+  const bereich = ansicht.art === 'tagebuch' ? 'tagebuch' : 'firma';
 
   function benutzerWechseln(email: string) {
     setzeTestbenutzer(email);
-    setAnsicht({ art: 'liste' });
+    setAnsicht((a) => (a.art === 'tagebuch' ? a : { art: 'liste' }));
     void laden();
   }
 
@@ -66,7 +70,7 @@ export function App() {
           {ich?.mandanten.map((m) => (
             <button key={m.id} className="mandant" aria-pressed={m.id === mandantId} title={`${m.name} (${m.rolle})`}
               style={{ '--c': m.farbe } as React.CSSProperties}
-              onClick={() => { setMandantId(m.id); setAnsicht({ art: 'liste' }); }}>
+              onClick={() => { setMandantId(m.id); setAnsicht((a) => (a.art === 'tagebuch' ? a : { art: 'liste' })); }}>
               <i />{m.kurz}
             </button>
           ))}
@@ -84,9 +88,9 @@ export function App() {
       <div className="rumpf">
         <nav className="navigator" aria-label="Bereiche">
           {NAVIGATOR.map(([k, label, aktiv]) => (
-            <button key={k} disabled={!aktiv} className={k === 'firma' ? 'an' : ''}
+            <button key={k} disabled={!aktiv} className={k === bereich ? 'an' : ''} aria-current={k === bereich ? 'page' : undefined}
               title={aktiv ? undefined : 'Kommt in einem späteren Schritt'}
-              onClick={() => aktiv && setAnsicht({ art: 'liste' })}>
+              onClick={() => aktiv && setAnsicht(k === 'tagebuch' ? { art: 'tagebuch' } : { art: 'liste' })}>
               {label}
             </button>
           ))}
@@ -98,8 +102,12 @@ export function App() {
             <Firmenliste key={`${mandant.id}-${stand}`} mandant={mandant}
               onOeffnen={(id) => setAnsicht({ art: 'firma', id })} />
           )}
+          {mandant && ansicht.art === 'tagebuch' && (
+            <Tagebuch key={`${ich!.id}-${mandant.id}`} ich={ich!} mandant={mandant} melden={melden}
+              onFirma={(id) => setAnsicht({ art: 'firma', id })} />
+          )}
           {mandant && ansicht.art === 'firma' && (
-            <Firmenkarte key={`${ansicht.id}-${stand}`} id={ansicht.id} mandanten={ich!.mandanten}
+            <Firmenkarte key={`${ansicht.id}-${stand}`} id={ansicht.id} ich={ich!} mandant={mandant}
               onZurueck={() => setAnsicht({ art: 'liste' })}
               onGeloescht={() => { melden('Firma gelöscht'); setAnsicht({ art: 'liste' }); }}
               melden={melden} />

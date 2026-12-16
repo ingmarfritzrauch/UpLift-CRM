@@ -31,10 +31,19 @@ export class StammController {
       (await c.query('select id, name, kurz, farbe from app.mandant order by kurz')).rows);
   }
 
+  /** Aktive Benutzer; mit mandant nur dessen Mitarbeiter samt Rolle (sichtbar, wenn man den Mandanten lesen darf). */
   @Get('benutzer')
-  benutzer(@BenutzerId() b: string) {
+  benutzer(@BenutzerId() b: string, @Query('mandant') mandant?: string) {
+    const m = mandant ? uuid(mandant, 'mandant') : null;
     return this.db.alsBenutzer(b, async (c) =>
-      (await c.query('select id, name, kuerzel from app.benutzer where aktiv order by name')).rows);
+      (await c.query(
+        m
+          ? `select u.id, u.name, u.kuerzel, bm.rolle from app.benutzer u
+             join app.benutzer_mandant bm on bm.benutzer_id = u.id and bm.mandant_id = $1
+             where u.aktiv order by u.name`
+          : 'select id, name, kuerzel from app.benutzer where aktiv order by name',
+        m ? [m] : [],
+      )).rows);
   }
 
   /** Suche über Firmen und Personen, im aktiven Mandanten oder (alle=1) in allen sichtbaren. */
