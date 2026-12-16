@@ -1,0 +1,14 @@
+# Lokale Datenbank für die Entwicklung. Start: docker compose up -d
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: crm_owner
+      POSTGRES_PASSWORD: dev
+      POSTGRES_DB: crm
+    ports:
+      - "5432:5432"
+    volumes:
+      - crm-db:/var/lib/postgresql/data
+volumes:
+  crm-db:

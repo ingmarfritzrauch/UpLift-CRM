@@ -5,7 +5,7 @@
     "build": "tsc -p tsconfig.json",
     "dev": "tsc-watch -p tsconfig.json --onSuccess \"node --env-file-if-exists=../../.env dist/main.js\"",
     "start": "node dist/main.js",
-    "test": "npm run build && node --test test/*.test.mjs"
+    "test": "npm run build && node --env-file-if-exists=../../.env --test test/*.test.mjs"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",

@@ -1,0 +1,168 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api, ApiFehler, Ich, Mandant, setzeTestbenutzer, testbenutzer, TESTBENUTZER, Treffer } from './api';
+import { Firmenkarte } from './Firmenkarte';
+import { Firmenliste, NeueFirma } from './Firmenliste';
+
+type Ansicht = { art: 'liste' } | { art: 'firma'; id: string; personId?: string };
+
+const NAVIGATOR: [string, string, boolean][] = [
+  ['firma', 'Firma', true],
+  ['kontakt', 'Kontakt', false],
+  ['tagebuch', 'Tagebuch', false],
+  ['verkauf', 'Verkauf', false],
+  ['projekt', 'Projekt', false],
+  ['anfragen', 'Anfragen', false],
+  ['auswahl', 'Auswahl', false],
+];
+
+export function App() {
+  const [ich, setIch] = useState<Ich | null>(null);
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [mandantId, setMandantId] = useState<string | null>(localStorage.getItem('uplift.mandant'));
+  const [ansicht, setAnsicht] = useState<Ansicht>({ art: 'liste' });
+  const [neu, setNeu] = useState(false);
+  const [stand, setStand] = useState(0);
+  const [meldung, setMeldung] = useState<string | null>(null);
+
+  const melden = useCallback((s: string) => {
+    setMeldung(s);
+    window.setTimeout(() => setMeldung((m) => (m === s ? null : m)), 3500);
+  }, []);
+
+  const laden = useCallback(async () => {
+    try {
+      const d = await api<Ich>('GET', '/ich');
+      setIch(d);
+      setFehler(null);
+      setMandantId((m) => (d.mandanten.some((x) => x.id === m) ? m : d.mandanten[0]?.id ?? null));
+    } catch (e) {
+      setIch(null);
+      setFehler(e instanceof ApiFehler && e.status === 401 ? 'Anmeldung fehlgeschlagen.' : 'Server nicht erreichbar. Läuft die API?');
+    }
+  }, []);
+
+  useEffect(() => { void laden(); }, [laden]);
+  useEffect(() => { if (mandantId) localStorage.setItem('uplift.mandant', mandantId); }, [mandantId]);
+
+  const mandant = ich?.mandanten.find((m) => m.id === mandantId) ?? null;
+  const darfAnlegen = mandant?.rolle && mandant.rolle !== 'leser';
+
+  function benutzerWechseln(email: string) {
+    setzeTestbenutzer(email);
+    setAnsicht({ art: 'liste' });
+    void laden();
+  }
+
+  function oeffnen(t: { art: 'firma'; id: string; mandantId: string; personId?: string }) {
+    if (ich?.mandanten.some((m) => m.id === t.mandantId)) setMandantId(t.mandantId);
+    setAnsicht({ art: 'firma', id: t.id, personId: t.personId });
+  }
+
+  return (
+    <div className="app" style={{ '--mc': mandant?.farbe ?? '#1d2bd8' } as React.CSSProperties}>
+      <header className="kopf">
+        <div className="marke">Up<b>lift</b></div>
+        <div className="mandanten" role="group" aria-label="Mandant wählen">
+          {ich?.mandanten.map((m) => (
+            <button key={m.id} className="mandant" aria-pressed={m.id === mandantId} title={`${m.name} (${m.rolle})`}
+              style={{ '--c': m.farbe } as React.CSSProperties}
+              onClick={() => { setMandantId(m.id); setAnsicht({ art: 'liste' }); }}>
+              <i />{m.kurz}
+            </button>
+          ))}
+        </div>
+        {mandant && <Suche key={ich!.id} mandant={mandant} onOeffnen={oeffnen} />}
+        {darfAnlegen && <button className="btn pri" onClick={() => setNeu(true)}>+ Firma</button>}
+        <label className="testbenutzer" title="Nur im Entwicklungsmodus: als welcher Benutzer arbeiten">
+          <span>Testbenutzer</span>
+          <select value={testbenutzer()} onChange={(e) => benutzerWechseln(e.target.value)}>
+            {TESTBENUTZER.map(([email, label]) => <option key={email} value={email}>{label}</option>)}
+          </select>
+        </label>
+      </header>
+
+      <div className="rumpf">
+        <nav className="navigator" aria-label="Bereiche">
+          {NAVIGATOR.map(([k, label, aktiv]) => (
+            <button key={k} disabled={!aktiv} className={k === 'firma' ? 'an' : ''}
+              title={aktiv ? undefined : 'Kommt in einem späteren Schritt'}
+              onClick={() => aktiv && setAnsicht({ art: 'liste' })}>
+              {label}
+            </button>
+          ))}
+        </nav>
+        <main>
+          {fehler && <p className="fehler">{fehler}</p>}
+          {ich && !mandant && <p className="leer">Dieser Benutzer hat noch keinen Mandanten.</p>}
+          {mandant && ansicht.art === 'liste' && (
+            <Firmenliste key={`${mandant.id}-${stand}`} mandant={mandant}
+              onOeffnen={(id) => setAnsicht({ art: 'firma', id })} />
+          )}
+          {mandant && ansicht.art === 'firma' && (
+            <Firmenkarte key={`${ansicht.id}-${stand}`} id={ansicht.id} mandanten={ich!.mandanten}
+              onZurueck={() => setAnsicht({ art: 'liste' })}
+              onGeloescht={() => { melden('Firma gelöscht'); setAnsicht({ art: 'liste' }); }}
+              melden={melden} />
+          )}
+        </main>
+      </div>
+
+      {neu && mandant && (
+        <NeueFirma mandant={mandant} onAbbrechen={() => setNeu(false)}
+          onAngelegt={(id) => { setNeu(false); setStand((s) => s + 1); melden('Firma angelegt'); setAnsicht({ art: 'firma', id }); }} />
+      )}
+      {meldung && <div className="meldung" role="status">{meldung}</div>}
+    </div>
+  );
+}
+
+function Suche({ mandant, onOeffnen }: {
+  mandant: Mandant;
+  onOeffnen: (t: { art: 'firma'; id: string; mandantId: string; personId?: string }) => void;
+}) {
+  const [q, setQ] = useState('');
+  const [alle, setAlle] = useState(false);
+  const [treffer, setTreffer] = useState<Treffer | null>(null);
+  const lauf = useRef(0);
+
+  useEffect(() => {
+    if (q.trim().length < 2) { setTreffer(null); return; }
+    const nr = ++lauf.current;
+    const t = window.setTimeout(async () => {
+      const p = new URLSearchParams({ q, ...(alle ? { alle: '1' } : { mandant: mandant.id }) });
+      try {
+        const d = await api<Treffer>('GET', `/suche?${p}`);
+        if (nr === lauf.current) setTreffer(d);
+      } catch { /* Suche ist nicht kritisch */ }
+    }, 200);
+    return () => window.clearTimeout(t);
+  }, [q, alle, mandant.id]);
+
+  const schliessen = () => { setQ(''); setTreffer(null); };
+  const leer = treffer && !treffer.firmen.length && !treffer.personen.length;
+
+  return (
+    <div className="suche">
+      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Suchen: Firma, Person …"
+        aria-label="Suche" onKeyDown={(e) => e.key === 'Escape' && schliessen()} />
+      <label className="schalter"><input type="checkbox" checked={alle} onChange={(e) => setAlle(e.target.checked)} /> Alle Mandanten</label>
+      {treffer && (
+        <div className="treffer">
+          {leer && <p className="leer">Keine Treffer.</p>}
+          {treffer.firmen.map((f) => (
+            <button key={f.id} onClick={() => { schliessen(); onOeffnen({ art: 'firma', id: f.id, mandantId: f.mandant_id }); }}>
+              <span className="mk" style={{ '--c': f.mandant_farbe } as React.CSSProperties}>{f.mandant_kurz}</span>
+              <b>{f.name}</b><small>{f.ort ?? ''}</small>
+            </button>
+          ))}
+          {treffer.personen.map((p) => (
+            <button key={p.id} onClick={() => { schliessen(); onOeffnen({ art: 'firma', id: p.firma_id, mandantId: p.mandant_id, personId: p.id }); }}>
+              <span className="mk" style={{ '--c': p.mandant_farbe } as React.CSSProperties}>{p.mandant_kurz}</span>
+              <b>{[p.vorname, p.nachname].filter(Boolean).join(' ')}</b><small>{[p.funktion, p.firma].filter(Boolean).join(' · ')}</small>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
