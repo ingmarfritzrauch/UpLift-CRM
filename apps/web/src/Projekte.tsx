@@ -57,21 +57,21 @@ export function Projektliste({ mandant, onOeffnen, melden }: {
       {zeilen && !zeilen.length && <p className="leer">Noch keine Projekte.</p>}
       {zeilen && zeilen.length > 0 && (
         <div className="karte liste tabellenrahmen">
-          <table>
+          <table className="karten">
             <thead><tr><th>Name</th><th>Art</th><th>Status</th><th>Zeitraum</th><th>Marketing-Budget</th>
               <th className="rechts">Budget</th><th className="rechts">Ist + offen</th><th style={{ minWidth: 140 }}>Verbrauch</th></tr></thead>
             <tbody>
               {zeilen.map((p) => (
                 <tr key={p.id} onClick={() => onOeffnen(p.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOeffnen(p.id)}
                   className={p.status === 'abgeschlossen' ? 'aus' : ''}>
-                  <td><b>{p.name}</b>{p.phase && <div className="mu klein">{p.phase}</div>}</td>
-                  <td>{p.projektart}</td>
-                  <td>{STATUS[p.status]}</td>
-                  <td>{[tag(p.start), tag(p.ende)].filter(Boolean).join(' – ')}</td>
-                  <td>{p.marketing_budget ? `${p.marketing_budget} ${p.marketing_jahr}` : <span className="mu">–</span>}</td>
-                  <td className="rechts">{eur(p.budget)}</td>
-                  <td className="rechts">{eur(Number(p.ist) + Number(p.offen))}</td>
-                  <td><Kostenbalken klein budget={p.budget} ist={p.ist} offen={p.offen} geplant={p.geplant} /></td>
+                  <td className="kt"><b>{p.name}</b>{p.phase && <div className="mu klein">{p.phase}</div>}</td>
+                  <td data-l="Art">{p.projektart}</td>
+                  <td data-l="Status">{STATUS[p.status]}</td>
+                  <td className="kw" data-l="Zeitraum">{[tag(p.start), tag(p.ende)].filter(Boolean).join(' – ')}</td>
+                  <td className="kw" data-l="Marketing-Budget">{p.marketing_budget ? `${p.marketing_budget} ${p.marketing_jahr}` : <span className="mu">–</span>}</td>
+                  <td className="rechts" data-l="Budget">{eur(p.budget)}</td>
+                  <td className="rechts" data-l="Ist + offen">{eur(Number(p.ist) + Number(p.offen))}</td>
+                  <td className="kb"><Kostenbalken klein budget={p.budget} ist={p.ist} offen={p.offen} geplant={p.geplant} /></td>
                 </tr>
               ))}
             </tbody>
@@ -182,7 +182,7 @@ export function Projektkarte({ id, mandant, onZurueck, onGeloescht, melden }: {
         <div className="kartenkopf">
           <div>
             <div className="mu klein">{p.projektart ?? 'Projekt'}</div>
-            {bearbeiten ? <input className="titel" name="name" defaultValue={p.name} required aria-label="Name" /> : <h1>{p.name}</h1>}
+            {bearbeiten ? <input className="kt" name="name" defaultValue={p.name} required aria-label="Name" /> : <h1>{p.name}</h1>}
             <div className="chips">
               <span className="mk" style={{ '--c': p.mandant_farbe } as React.CSSProperties}>{p.mandant_kurz}</span>
               <span className="chip">{STATUS[p.status]}</span>
@@ -254,39 +254,39 @@ export function Projektkarte({ id, mandant, onZurueck, onGeloescht, melden }: {
 
         <h3 className="kh">Rechnungen (Ist-Kosten)</h3>
         {!rechnungen.length ? <p className="leer">Noch keine Rechnungen.</p> : (
-          <div className="tabellenrahmen"><table>
+          <div className="tabellenrahmen"><table className="karten">
             <thead><tr><th>Datum</th><th>Lieferant</th><th>Rechnungsnr.</th><th>Leistung</th><th>Auftrag</th><th className="rechts">Netto</th><th className="rechts">Brutto</th><th>Beleg</th><th /></tr></thead>
             <tbody>{rechnungen.map((k) => (
               <tr key={k.id}>
-                <td>{tag(k.datum)}</td><td>{k.lieferant}</td><td>{k.rechnungsnr}</td>
-                <td>{k.beschreibung}{k.kostenart && <div className="mu klein">{k.kostenart}</div>}</td>
-                <td>{k.auftrag ? <>{k.auftrag_nr && <b>{k.auftrag_nr} </b>}{k.auftrag}</> : <span className="mu">–</span>}</td>
-                <td className="rechts">{eur2(k.betrag)}</td><td className="rechts">{eur2(k.brutto)}</td>
-                <td>{k.beleg_id ? <button className="lnk" onClick={() => belegAnsehen(k.beleg_id!).catch((e) => melden(fehlertext(e)))}
+                <td data-l="Datum">{tag(k.datum)}</td><td data-l="Lieferant">{k.lieferant}</td><td data-l="Rechnungsnr.">{k.rechnungsnr}</td>
+                <td className="kt">{k.beschreibung}{k.kostenart && <div className="mu klein">{k.kostenart}</div>}</td>
+                <td data-l="Auftrag">{k.auftrag ? <>{k.auftrag_nr && <b>{k.auftrag_nr} </b>}{k.auftrag}</> : <span className="mu">–</span>}</td>
+                <td className="rechts" data-l="Netto">{eur2(k.betrag)}</td><td className="rechts" data-l="Brutto">{eur2(k.brutto)}</td>
+                <td data-l="Beleg">{k.beleg_id ? <button className="lnk" onClick={() => belegAnsehen(k.beleg_id!).catch((e) => melden(fehlertext(e)))}
                   title={k.datei_name ?? undefined} style={{ whiteSpace: 'nowrap' }}>📎 ansehen</button> : <span className="mu">–</span>}</td>
-                <td>{k.loeschen && <button className="lnk" onClick={entfernen(k)} aria-label="Rechnung löschen">×</button>}</td>
+                <td className="kx">{k.loeschen && <button className="lnk" onClick={entfernen(k)} aria-label="Rechnung löschen">×</button>}</td>
               </tr>))}</tbody>
           </table></div>
         )}
 
         <h3 className="kh">Aufträge (gebundene Kosten)</h3>
         {!auftraege.length ? <p className="leer">Noch keine Aufträge. Bestellungen zählen als gebundene Kosten, bis die Rechnung kommt.</p> : (
-          <div className="tabellenrahmen"><table>
+          <div className="tabellenrahmen"><table className="karten">
             <thead><tr><th>Nr.</th><th>Angelegt</th><th>Ausführung</th><th>Auftrag</th><th>Zahlweg</th><th>Beleg bis</th>
               <th className="rechts">Wert netto</th><th className="rechts">Abgerechnet</th><th className="rechts">Offen</th><th>Status</th><th /></tr></thead>
             <tbody>{auftraege.map((k) => {
               const ohneRechnung = k.status === 'abgeschlossen' && !Number(k.abgerechnet);
               return (
                 <tr key={k.id} className={k.status === 'abgelehnt' || k.status === 'storniert' ? 'aus' : k.status === 'beantragt' ? 'wartet' : ''}>
-                  <td className="nr"><b>{k.auftragsnr}</b></td>
-                  <td>{tag(k.datum)}<div className="mu klein">{k.erstellt_von_name}</div></td>
-                  <td>{k.ausfuehrend ?? <span className="mu">–</span>}</td>
-                  <td>{k.beschreibung}<div className="mu klein">{k.lieferant}</div></td>
-                  <td>{ZAHLWEGE[k.zahlweg ?? 'rechnung']}</td>
-                  <td>{tag(k.erwartet)}{k.beleg_fehlt && <div><span className="chip warn">Beleg fehlt</span></div>}</td>
-                  <td className="rechts">{eur2(k.betrag)}</td><td className="rechts">{eur2(k.abgerechnet)}</td>
-                  <td className="rechts"><b>{eur2(auftragOffen(k))}</b></td>
-                  <td>
+                  <td className="nr" data-l="Nr."><b>{k.auftragsnr}</b></td>
+                  <td data-l="Angelegt">{tag(k.datum)}<div className="mu klein">{k.erstellt_von_name}</div></td>
+                  <td data-l="Ausführung">{k.ausfuehrend ?? <span className="mu">–</span>}</td>
+                  <td className="kt">{k.beschreibung}<div className="mu klein">{k.lieferant}</div></td>
+                  <td data-l="Zahlweg">{ZAHLWEGE[k.zahlweg ?? 'rechnung']}</td>
+                  <td data-l="Beleg bis">{tag(k.erwartet)}{k.beleg_fehlt && <div><span className="chip warn">Beleg fehlt</span></div>}</td>
+                  <td className="rechts" data-l="Wert netto">{eur2(k.betrag)}</td><td className="rechts" data-l="Abgerechnet">{eur2(k.abgerechnet)}</td>
+                  <td className="rechts" data-l="Offen"><b>{eur2(auftragOffen(k))}</b></td>
+                  <td className="kst">
                     {k.status === 'beantragt' ? (r.kosten_freigeben ? (
                       <div className="entscheiden">
                         <button className="btn klein pri" onClick={() => aktion(() => api('POST', `/projektkosten/${k.id}/entscheidung`, { freigeben: true }), 'Auftrag freigegeben')}>Freigeben</button>
@@ -302,7 +302,7 @@ export function Projektkarte({ id, mandant, onZurueck, onGeloescht, melden }: {
                     {k.entschieden_von_name && k.status !== 'beantragt' && (
                       <div className="mu klein">{k.status === 'abgelehnt' ? 'abgelehnt' : 'freigegeben'} von {k.entschieden_von_name}</div>)}
                   </td>
-                  <td>
+                  <td className="kx">
                     {k.status === 'beantragt' && r.bearbeiten && !r.kosten_freigeben && (
                       <button className="lnk klein" onClick={() => aktion(() => api('PATCH', `/projektkosten/${k.id}`, { status: 'storniert' }), 'Antrag zurückgezogen')}>Zurückziehen</button>)}
                     {k.loeschen && <button className="lnk" onClick={entfernen(k)} aria-label="Auftrag löschen">×</button>}

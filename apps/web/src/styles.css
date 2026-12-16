@@ -263,3 +263,40 @@ tfoot td { border-bottom: 0; }
 td.nr { white-space: nowrap; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 .btn:disabled:hover { border-color: var(--ln); }
+
+/* Schmale Bildschirme: Kopfzeile kompakt, Tabellen als Karten */
+@media (max-width: 760px) {
+  .kopf { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px 10px; padding: 8px 12px; }
+  .kopf .mandanten { overflow-x: auto; scrollbar-width: none; }
+  .kopf .mandant { min-height: 34px; padding: 4px 12px; }
+  .kopf > .btn.pri { grid-column: 3; grid-row: 1; min-height: 34px; padding: 4px 12px; }
+  .kopf .suche { grid-column: 1 / -1; }
+  .kopf .suche input[type=search] { min-height: 38px; }
+  .kopf .schalter { font-size: 12px; }
+  .kopf .testbenutzer { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 8px; }
+  .kopf .testbenutzer select { flex: 1; max-width: none; }
+  main { padding: 14px 12px 40px; }
+  .karte { padding: 14px; }
+  .kennzahlen { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .kennzahl { padding: 8px 10px; }
+  .kennzahl b { font-size: 18px; white-space: nowrap; }
+  .kennzahl small, .kennzahl > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  table.karten, table.karten tbody, table.karten tfoot { display: block; }
+  table.karten thead { display: none; }
+  table.karten tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 16px; padding: 10px 2px;
+    border-bottom: 1px solid var(--ln); position: relative; }
+  table.karten td { display: block; padding: 2px 0; border: 0; text-align: end; background: none !important; }
+  table.karten td[data-l]::before { content: attr(data-l); float: left; margin-right: 8px; color: var(--mu); font-size: 12px; font-weight: 400; }
+  table.karten td:empty { display: none; }
+  table.karten td.kt, table.karten td.kb, table.karten td.kst, table.karten td.kw { grid-column: 1 / -1; text-align: start; }
+  table.karten td.kt { order: -1; padding-right: 32px; text-align: start; }
+  table.karten td.kw { text-align: end; }
+  table.karten td.kb { padding-top: 6px; }
+  table.karten td.kx { position: absolute; top: 8px; right: 2px; }
+  table.karten td.kx:has(.klein) { position: static; grid-column: 1 / -1; text-align: start; }
+  table.karten tr.unterzeile { display: block; padding: 0; }
+  table.karten tr.unterzeile > td { padding: 10px 12px 12px; }
+  table.karten tfoot tr { border-bottom: 0; }
+  .liste table.karten tr { padding: 10px 8px; }
+}

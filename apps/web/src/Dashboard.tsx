@@ -61,7 +61,7 @@ export function Dashboard({ mandant, melden, onProjekt }: {
         )}
         {d && d.budgets.length > 0 && (<>
           <KostenLegende />
-          <div className="tabellenrahmen"><table className="budgets">
+          <div className="tabellenrahmen"><table className="budgets karten">
             <thead><tr><th>Budget</th><th className="rechts">Vergeben</th><th className="rechts">An Projekte verteilt</th>
               <th className="rechts">Ist</th><th className="rechts">Offene Aufträge</th><th className="rechts">Gesamtausgaben</th>
               <th className="rechts">Verfügbar</th><th style={{ minWidth: 160 }}>Verbrauch</th></tr></thead>
@@ -71,18 +71,18 @@ export function Dashboard({ mandant, melden, onProjekt }: {
                 return [
                   <tr key={b.id} className="klickbar" onClick={() => setOffen(offen === b.id ? null : b.id)} tabIndex={0}
                     onKeyDown={(e) => e.key === 'Enter' && setOffen(offen === b.id ? null : b.id)} aria-expanded={offen === b.id}>
-                    <td><b>{offen === b.id ? '▾' : '▸'} {b.name}</b>
+                    <td className="kt"><b>{offen === b.id ? '▾' : '▸'} {b.name}</b>
                       <div className="mu klein">{b.projekte} Projekt{b.projekte === 1 ? '' : 'e'}{b.verantwortlich ? ` · ${b.verantwortlich}` : ''}</div></td>
-                    <td className="rechts">{eur(b.budget)}</td>
-                    <td className="rechts">{eur(b.projektbudgets)}</td>
-                    <td className="rechts">{eur(b.ist)}</td>
-                    <td className="rechts">{eur(b.offen)}</td>
-                    <td className="rechts"><b>{eur(b.ausgaben)}</b></td>
-                    <td className={`rechts${v < 0 ? ' warn' : ''}`}>{v < 0 && <span aria-hidden="true">▲ </span>}{eur(v)}</td>
-                    <td><Kostenbalken klein budget={b.budget} ist={b.ist} offen={b.offen} geplant={b.geplant} /></td>
+                    <td className="rechts" data-l="Vergeben">{eur(b.budget)}</td>
+                    <td className="rechts" data-l="Verteilt">{eur(b.projektbudgets)}</td>
+                    <td className="rechts" data-l="Ist">{eur(b.ist)}</td>
+                    <td className="rechts" data-l="Offen">{eur(b.offen)}</td>
+                    <td className="rechts" data-l="Ausgaben"><b>{eur(b.ausgaben)}</b></td>
+                    <td className={`rechts${v < 0 ? ' warn' : ''}`} data-l="Verfügbar">{v < 0 && <span aria-hidden="true">▲ </span>}{eur(v)}</td>
+                    <td className="kb"><Kostenbalken klein budget={b.budget} ist={b.ist} offen={b.offen} geplant={b.geplant} /></td>
                   </tr>,
                   offen === b.id && (
-                    <tr key={b.id + '-p'} className="unterzeile"><td colSpan={8}>
+                    <tr key={b.id + '-p'} className="unterzeile"><td colSpan={8} className="kt">
                       <BudgetProjekte budget={b} mandant={mandant} onProjekt={onProjekt}
                         onBearbeiten={d.rechte.vergeben ? () => setDialog(b) : undefined} />
                     </td></tr>
