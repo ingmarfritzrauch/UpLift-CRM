@@ -6,7 +6,8 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module';
-import { BELEG_MAX, BELEG_TYPEN } from './belege.controller';
+import { BELEG_TYPEN } from './belege.controller';
+import { MEDIUM_MAX, MEDIUM_TYPEN } from './studio.controller';
 import { FehlerFilter } from './fehler';
 
 const MIN_PASSWORT = 16;
@@ -30,10 +31,13 @@ export function pruefeKonfiguration(env = process.env): string[] {
 const hash = (s: string) => createHash('sha256').update(s).digest();
 
 /** Gemeinsames Passwort vor der ganzen Anwendung (HTTP-Basic-Auth); der Benutzername ist beliebig. */
-function testzugang(passwort: string) {
+function testzugang(passwort: string, portalOffen: boolean) {
   const soll = hash(passwort);
   return (req: Request, res: Response, next: NextFunction) => {
-    if (req.path === '/api/gesundheit') return next();
+    // Die Schnittstelle /api/v1 hat eigene API-Schlüssel (NAV kann kein zweites Passwort davorsetzen).
+    if (req.path === '/api/gesundheit' || req.path.startsWith('/api/v1/')) return next();
+    // Das Portal für Externe hat eine eigene Anmeldung; mit PORTAL_OEFFENTLICH=1 ist es ohne Testzugang-Passwort erreichbar.
+    if (portalOffen && (req.path.startsWith('/portal/') || req.path.startsWith('/api/portal/'))) return next();
     const kopf = req.header('authorization') ?? '';
     if (kopf.startsWith('Basic ')) {
       const klar = Buffer.from(kopf.slice(6), 'base64').toString('utf8');
@@ -50,7 +54,7 @@ function sicherheitskoepfe(_req: Request, res: Response, next: NextFunction) {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'same-origin');
   res.setHeader('Content-Security-Policy',
-    "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   if (process.env.NODE_ENV === 'production') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   next();
 }
@@ -65,7 +69,7 @@ function oberflaeche(app: NestExpressApplication, verzeichnis: string) {
   });
   const index = join(verzeichnis, 'index.html');
   app.use((req: Request, res: Response, next: NextFunction) => {
-    if ((req.method !== 'GET' && req.method !== 'HEAD') || req.path.startsWith('/api')) return next();
+    if ((req.method !== 'GET' && req.method !== 'HEAD') || req.path.startsWith('/api') || req.path.startsWith('/portal/')) return next();
     res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(index);
   });
@@ -79,13 +83,13 @@ export async function erstelleApp(env = process.env) {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use(sicherheitskoepfe);
-  if (env.TESTZUGANG_PASSWORT) app.use(testzugang(env.TESTZUGANG_PASSWORT));
+  if (env.TESTZUGANG_PASSWORT) app.use(testzugang(env.TESTZUGANG_PASSWORT, env.PORTAL_OEFFENTLICH === '1'));
 
   const web = resolve(env.WEB_DIST ?? join(__dirname, '../../web/dist'));
   if (existsSync(join(web, 'index.html'))) oberflaeche(app, web);
 
-  // Belege kommen als Datei im Anfragekörper (PDF oder Bild).
-  app.useBodyParser('raw', { type: Object.keys(BELEG_TYPEN), limit: BELEG_MAX });
+  // Belege und Studio-Medien kommen als Datei im Anfragekörper; die Grenze je Zweck prüft der Controller (Belege 10 MB, Medien 32 MB).
+  app.useBodyParser('raw', { type: [...new Set([...Object.keys(BELEG_TYPEN), ...Object.keys(MEDIUM_TYPEN)])], limit: MEDIUM_MAX });
   app.useGlobalFilters(new FehlerFilter());
   app.enableShutdownHooks();
   return app;

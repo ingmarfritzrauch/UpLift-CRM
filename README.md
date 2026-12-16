@@ -58,6 +58,16 @@ Rechnungen als PDF oder Bild (höchstens 10 MB) hochladen, Angaben ergänzen und
 
 Alle Projekte eines Mandanten mit Budget oder Kosten, gefiltert nach Jahr, Status und Projektart: Summen, Hinweise (über Budget, wartende Freigaben, fehlende Belege, Belege im Eingang), Ist-Kosten je Monat und je Kostenart.
 
+### Studio und Foto-Schnittstelle für NAV
+
+Studio verwaltet Fotos und andere Medien (JPEG, PNG, WebP, PDF, MP4, höchstens 32 MB) mit Artikelnummern, Schlagwörtern und Lizenzen. Ein Medium gehört einem Mandanten und kann weiteren Mandanten freigegeben werden. Der Rechtestatus ergibt sich aus den zugeordneten Lizenzen (gültig, läuft in 60 Tagen ab, abgelaufen, noch nicht gültig, keine Lizenz).
+
+Über `/api/v1` holt NAV (oder jedes andere System) die Fotos eines Mandanten ab, mit einem API-Schlüssel je Mandant (Studio → Schnittstelle, nur Mandantenleiter und Administratoren). Geliefert werden nur Bilder mit Artikelnummer und gültiger Lizenz. Beschreibung für die NAV-Seite: [docs/schnittstelle-nav.md](docs/schnittstelle-nav.md).
+
+### Portal für Externe und Medien-Shop
+
+Unter `/portal/<kürzel>` (z. B. `/portal/ol`) gibt es je Mandant eine eigene Seite für Externe. Lieferanten, Fotografen und Agenturen laden dort Medien mit Schlagwörtern hoch; die Uploads landen im Studio unter „Eingang von Externen“ und gehen erst nach „Übernehmen“ an NAV oder in den Shop. Kunden sehen im Shop alle Medien mit dem Haken „Im Shop für Kunden“ (geprüft, gültige Lizenz) und bestätigen vor jedem Download unsere Nutzungslizenz und die Bedingungen der Medienlizenz; jede Bestätigung wird mit Wortlaut gespeichert. Konten entstehen über die Registrierung im Portal (intern freigeben) oder intern mit Einladungslink. Mehr: [docs/portal-shop.md](docs/portal-shop.md).
+
 ### Marketing-Budgets im Dashboard
 
 Mandantenleiter und Administratoren vergeben je Jahr Marketing-Budgets (etwa „Messen“ oder „Online-Werbung“). Projekte werden einem Marketing-Budget zugeordnet. Das Dashboard zeigt je Budget und in Summe: vergeben, an Projekte verteilt, Ist, offene Aufträge, **Gesamtausgaben (Ist + offene Aufträge)** und verfügbar. Ein Klick auf ein Budget zeigt seine Projekte.

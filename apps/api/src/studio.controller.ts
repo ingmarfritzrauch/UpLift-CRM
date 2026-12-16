@@ -1,0 +1,323 @@
+import {
+  BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, Patch, Post, Query, Req, Res,
+  UseGuards,
+} from '@nestjs/common';
+import { createHash, randomBytes } from 'node:crypto';
+import type { Request, Response } from 'express';
+import type { PoolClient } from 'pg';
+import { AuthGuard, BenutzerId } from './auth';
+import { dateiname } from './belege.controller';
+import { DbService } from './db.service';
+import { felder, setzen, uuid } from './eingabe';
+import { nichtsGetroffen } from './firmen.controller';
+import { datum } from './projekte.controller';
+import { sha256 } from './schnittstelle.controller';
+
+/** Erlaubte Dateien in Studio mit ihrer Kennung am Dateianfang. */
+export const MEDIUM_TYPEN: Record<string, (b: Buffer) => boolean> = {
+  'image/jpeg': (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+  'image/png': (b) => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+  'image/webp': (b) => b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP',
+  'application/pdf': (b) => b.subarray(0, 5).toString('latin1') === '%PDF-',
+  'video/mp4': (b) => b.subarray(4, 8).toString('latin1') === 'ftyp',
+};
+export const MEDIUM_MAX = 32 * 1024 * 1024;
+
+/** Liste aus Text ("a, b; c") oder Array; Einträge getrimmt, höchstens 100. */
+export function liste(v: unknown, feld: string): string[] {
+  const roh = Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[,;\n]/) : v == null ? [] : null;
+  if (!roh || roh.some((x) => typeof x !== 'string')) throw new BadRequestException(`${feld} muss eine Liste von Texten sein.`);
+  const aus = [...new Set((roh as string[]).map((x) => x.trim()).filter(Boolean))];
+  if (aus.length > 100 || aus.some((x) => x.length > 100)) throw new BadRequestException(`${feld} ist zu lang.`);
+  return aus;
+}
+
+const MEDIUM_FELDER = ['titel', 'marke', 'kampagne', 'urheber', 'beschreibung', 'pruefung', 'pruef_notiz'] as const;
+
+function mediumFelder(body: unknown) {
+  const w: Record<string, unknown> = felder(body, MEDIUM_FELDER);
+  const b = body as Record<string, unknown>;
+  if ('artikelnummern' in b) w.artikelnummern = liste(b.artikelnummern, 'artikelnummern');
+  if ('schlagwoerter' in b) w.schlagwoerter = liste(b.schlagwoerter, 'schlagwoerter');
+  if ('shop' in b) {
+    if (typeof b.shop !== 'boolean') throw new BadRequestException('shop muss wahr oder falsch sein.');
+    w.shop = b.shop;
+  }
+  if ('pruefung' in w && !['offen', 'ok', 'abgelehnt'].includes(String(w.pruefung))) throw new BadRequestException('pruefung ist ungültig.');
+  if ('mandanten' in b) w.mandanten = liste(b.mandanten, 'mandanten').map((m) => uuid(m, 'mandanten'));
+  if ('titel' in w && !w.titel) throw new BadRequestException('Bitte einen Titel angeben.');
+  return w;
+}
+
+const LIZENZ_FELDER = ['bezeichnung', 'rechteinhaber', 'bildnachweis', 'vertrag', 'gueltig_von', 'gueltig_bis', 'notiz'] as const;
+
+function lizenzFelder(body: unknown) {
+  const w: Record<string, unknown> = felder(body, LIZENZ_FELDER);
+  for (const f of ['gueltig_von', 'gueltig_bis'] as const) if (f in w) w[f] = datum(w[f], f);
+  const b = body as Record<string, unknown>;
+  if ('kanaele' in b) w.kanaele = liste(b.kanaele, 'kanaele');
+  return w;
+}
+
+/** Medien ohne Dateiinhalt, mit Rechtestatus. */
+const MEDIEN = `
+  select m.id, m.mandant_id, mm.kurz as mandant_kurz, m.mandanten, m.titel, m.datei_name, m.mime_typ, m.groesse, m.artikelnummern,
+         m.schlagwoerter, m.marke, m.kampagne, m.urheber, m.beschreibung, m.erstellt_am, ev.name as erstellt_von_name, m.geaendert_am,
+         app.medium_rechte(m.id) as rechte, to_char(app.medium_rechte_bis(m.id), 'YYYY-MM-DD') as rechte_bis,
+         app.medium_bildnachweis(m.id) as bildnachweis,
+         coalesce((select array_agg(ml.lizenz_id) from app.medium_lizenz ml where ml.medium_id = m.id), '{}') as lizenzen,
+         app.darf_schreiben(m.mandant_id) as bearbeiten,
+         m.pruefung, m.pruef_notiz, m.shop, m.extern_konto_id, ek.name as extern_name, ek.firma as extern_firma, ek.rolle as extern_rolle
+  from app.medium m
+  join app.mandant mm on mm.id = m.mandant_id
+  left join app.benutzer ev on ev.id = m.erstellt_von
+  left join app.extern_konto ek on ek.id = m.extern_konto_id`;
+
+const LIZENZEN = `
+  select l.id, l.mandant_id, l.bezeichnung, l.rechteinhaber, l.bildnachweis, l.vertrag, to_char(l.gueltig_von, 'YYYY-MM-DD') as gueltig_von,
+         to_char(l.gueltig_bis, 'YYYY-MM-DD') as gueltig_bis, l.kanaele, l.notiz, app.lizenz_status(l.gueltig_von, l.gueltig_bis) as status,
+         (select count(*)::int from app.medium_lizenz ml where ml.lizenz_id = l.id) as medien
+  from app.lizenz l`;
+
+const SCHLUESSEL = `
+  select s.id, s.mandant_id, s.bezeichnung, s.anfang, s.erstellt_am, ev.name as erstellt_von_name, s.zuletzt_am, s.aufrufe,
+         s.widerrufen_am, wv.name as widerrufen_von_name
+  from app.api_schluessel s
+  left join app.benutzer ev on ev.id = s.erstellt_von
+  left join app.benutzer wv on wv.id = s.widerrufen_von`;
+
+async function medium(c: PoolClient, id: string) {
+  const { rows } = await c.query(`${MEDIEN} where m.id = $1`, [id]);
+  if (!rows[0]) throw new NotFoundException('Medium nicht gefunden.');
+  return rows[0];
+}
+
+/** Zugeordnete Mandanten müssen existieren. */
+async function mandantenPruefen(c: PoolClient, w: Record<string, unknown>) {
+  const ms = w.mandanten as string[] | undefined;
+  if (!ms?.length) return;
+  const { rows } = await c.query('select count(*)::int as n from app.mandant where id = any($1)', [ms]);
+  if (rows[0].n !== ms.length) throw new BadRequestException('Unbekannter Mandant in mandanten.');
+}
+
+@Controller('api')
+@UseGuards(AuthGuard)
+export class StudioController {
+  constructor(private readonly db: DbService) {}
+
+  // ---------------------------------------------------------------- Medien
+
+  /** Medien eines Mandanten: eigene und ihm zugeordnete. q sucht in Titel, Artikelnummern, Schlagwörtern, Urheber. */
+  @Get('medien')
+  medien(@BenutzerId() b: string, @Query('mandant') mandant?: string, @Query('q') q?: string) {
+    const m = uuid(mandant, 'mandant');
+    const such = (q ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
+    return this.db.alsBenutzer(b, async (c) => {
+      const { rows } = await c.query(
+        `${MEDIEN} where (m.mandant_id = $1 or $1 = any (m.mandanten))
+           and (select bool_and(lower(concat_ws(' ', m.titel, m.datei_name, m.marke, m.kampagne, m.urheber,
+                                                array_to_string(m.artikelnummern, ' '), array_to_string(m.schlagwoerter, ' '))) like '%' || w || '%')
+                from unnest($2::text[]) w) is not false
+         order by m.erstellt_am desc limit 500`,
+        [m, such],
+      );
+      const recht = await c.query('select app.darf_schreiben($1) as hochladen, app.darf_loeschen($1) as schnittstelle', [m]);
+      return { medien: rows, rechte: recht.rows[0] };
+    });
+  }
+
+  /** Datei hochladen: Inhalt als Anfragekörper (JPEG, PNG, WebP, PDF oder MP4, höchstens 32 MB). Artikelnummern aus X-Artikel. */
+  @Post('medien')
+  async hochladen(@BenutzerId() b: string, @Query('mandant') mandant: string | undefined, @Req() req: Request) {
+    const m = uuid(mandant, 'mandant');
+    const typ = String(req.header('content-type') ?? '').split(';')[0].trim().toLowerCase();
+    const inhalt = req.body;
+    if (!MEDIUM_TYPEN[typ]) throw new BadRequestException('Bitte ein Bild (JPEG, PNG, WebP), eine PDF-Datei oder ein Video (MP4) hochladen.');
+    if (!Buffer.isBuffer(inhalt) || !inhalt.length) throw new BadRequestException('Die Datei ist leer.');
+    if (inhalt.length > MEDIUM_MAX) throw new BadRequestException('Die Datei ist größer als 32 MB.');
+    if (!MEDIUM_TYPEN[typ](inhalt)) throw new BadRequestException('Der Dateiinhalt passt nicht zum Dateityp.');
+    const sha = createHash('sha256').update(inhalt).digest('hex');
+    const name = dateiname(req.header('x-dateiname'));
+    // Artikelnummer aus dem Dateinamen wie im Prototyp: führende Ziffernfolge, z. B. „10012_bauernspeck.jpg“.
+    const artikel = req.header('x-artikel') != null
+      ? liste(decodeURIComponent(req.header('x-artikel') ?? ''), 'artikelnummern')
+      : (name.match(/^(\d{3,})[ _-]/)?.slice(1) ?? []);
+    const titel = name.replace(/\.[^.]+$/, '').replace(/^\d{3,}[ _-]+/, '').replace(/[_-]+/g, ' ').trim() || name;
+    return this.db.alsBenutzer(b, async (c) => {
+      const da = await c.query('select id from app.medium where mandant_id = $1 and sha256 = $2', [m, sha]);
+      if (da.rows[0]) throw new ConflictException({ message: 'Diese Datei liegt schon in Studio.', id: da.rows[0].id });
+      const { rows } = await c.query(
+        `insert into app.medium (mandant_id, titel, datei_name, mime_typ, groesse, sha256, inhalt, artikelnummern)
+         values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
+        [m, titel.slice(0, 200), name, typ, inhalt.length, sha, inhalt, artikel],
+      );
+      return medium(c, rows[0].id);
+    });
+  }
+
+  @Get('medien/:id')
+  einMedium(@BenutzerId() b: string, @Param('id') idRoh: string) {
+    const id = uuid(idRoh);
+    return this.db.alsBenutzer(b, (c) => medium(c, id));
+  }
+
+  @Get('medien/:id/datei')
+  async datei(@BenutzerId() b: string, @Param('id') idRoh: string, @Res() res: Response) {
+    const id = uuid(idRoh);
+    const d = await this.db.alsBenutzer(b, async (c) => {
+      const { rows } = await c.query('select datei_name, mime_typ, inhalt from app.medium where id = $1', [id]);
+      if (!rows[0]) throw new NotFoundException('Medium nicht gefunden.');
+      return rows[0];
+    });
+    res.setHeader('Content-Type', d.mime_typ);
+    res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(d.datei_name)}`);
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    if (d.mime_typ !== 'application/pdf') res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; media-src 'self'; sandbox");
+    res.send(d.inhalt);
+  }
+
+  @Patch('medien/:id')
+  aendern(@BenutzerId() b: string, @Param('id') idRoh: string, @Body() body: unknown) {
+    const id = uuid(idRoh);
+    const w = mediumFelder(body);
+    if (!Object.keys(w).length) throw new BadRequestException('Nichts zu ändern.');
+    const { sql, params } = setzen(w, 2);
+    return this.db.alsBenutzer(b, async (c) => {
+      await mandantenPruefen(c, w);
+      const r = await c.query(`update app.medium set ${sql} where id = $1`, [id, ...params]);
+      if (!r.rowCount) await nichtsGetroffen(c, 'medium', id);
+      return medium(c, id);
+    });
+  }
+
+  @Delete('medien/:id')
+  @HttpCode(204)
+  async loeschen(@BenutzerId() b: string, @Param('id') idRoh: string) {
+    const id = uuid(idRoh);
+    await this.db.alsBenutzer(b, async (c) => {
+      const r = await c.query('delete from app.medium where id = $1', [id]);
+      if (!r.rowCount) await nichtsGetroffen(c, 'medium', id);
+    });
+  }
+
+  /** Lizenz einem Medium zuordnen (beide im selben Mandanten). */
+  @Post('medien/:id/lizenzen')
+  @HttpCode(200)
+  lizenzZuordnen(@BenutzerId() b: string, @Param('id') idRoh: string, @Body() body: unknown) {
+    const id = uuid(idRoh);
+    const l = uuid(felder(body, ['lizenz_id'], ['lizenz_id']).lizenz_id, 'lizenz_id');
+    return this.db.alsBenutzer(b, async (c) => {
+      const ok = await c.query(
+        `select m.mandant_id = l.mandant_id as gleich, app.darf_schreiben(m.mandant_id) as darf
+         from app.medium m, app.lizenz l where m.id = $1 and l.id = $2`, [id, l]);
+      if (!ok.rows[0]) throw new NotFoundException('Medium oder Lizenz nicht gefunden.');
+      if (!ok.rows[0].gleich) throw new BadRequestException('Lizenz und Medium gehören zu verschiedenen Mandanten.');
+      if (!ok.rows[0].darf) await nichtsGetroffen(c, 'medium', id);
+      await c.query('insert into app.medium_lizenz (medium_id, lizenz_id) values ($1, $2) on conflict do nothing', [id, l]);
+      return medium(c, id);
+    });
+  }
+
+  @Delete('medien/:id/lizenzen/:lizenz')
+  lizenzEntfernen(@BenutzerId() b: string, @Param('id') idRoh: string, @Param('lizenz') lRoh: string) {
+    const id = uuid(idRoh);
+    const l = uuid(lRoh, 'lizenz');
+    return this.db.alsBenutzer(b, async (c) => {
+      const r = await c.query('delete from app.medium_lizenz where medium_id = $1 and lizenz_id = $2', [id, l]);
+      if (!r.rowCount) {
+        const da = await c.query('select 1 from app.medium_lizenz where medium_id = $1 and lizenz_id = $2', [id, l]);
+        if (da.rowCount) await nichtsGetroffen(c, 'medium', id);
+        throw new NotFoundException('Diese Lizenz ist dem Medium nicht zugeordnet.');
+      }
+      return medium(c, id);
+    });
+  }
+
+  // ---------------------------------------------------------------- Lizenzen
+
+  @Get('lizenzen')
+  lizenzen(@BenutzerId() b: string, @Query('mandant') mandant?: string) {
+    const m = uuid(mandant, 'mandant');
+    return this.db.alsBenutzer(b, async (c) =>
+      (await c.query(`${LIZENZEN} where l.mandant_id = $1 order by l.gueltig_bis nulls last, l.bezeichnung`, [m])).rows);
+  }
+
+  @Post('lizenzen')
+  lizenzAnlegen(@BenutzerId() b: string, @Body() body: unknown) {
+    const m = uuid(felder(body, ['mandant_id'], ['mandant_id']).mandant_id, 'mandant_id');
+    const w = lizenzFelder(body);
+    if (!w.bezeichnung) throw new BadRequestException('Bitte eine Bezeichnung angeben.');
+    const spalten = ['mandant_id', ...Object.keys(w)];
+    return this.db.alsBenutzer(b, async (c) => {
+      const { rows } = await c.query(
+        `insert into app.lizenz (${spalten.join(', ')}) values (${spalten.map((_, i) => `$${i + 1}`).join(', ')}) returning id`,
+        [m, ...Object.values(w)]);
+      return (await c.query(`${LIZENZEN} where l.id = $1`, [rows[0].id])).rows[0];
+    });
+  }
+
+  @Patch('lizenzen/:id')
+  lizenzAendern(@BenutzerId() b: string, @Param('id') idRoh: string, @Body() body: unknown) {
+    const id = uuid(idRoh);
+    const w = lizenzFelder(body);
+    if ('bezeichnung' in w && !w.bezeichnung) throw new BadRequestException('Bitte eine Bezeichnung angeben.');
+    if (!Object.keys(w).length) throw new BadRequestException('Nichts zu ändern.');
+    const { sql, params } = setzen(w, 2);
+    return this.db.alsBenutzer(b, async (c) => {
+      const r = await c.query(`update app.lizenz set ${sql} where id = $1`, [id, ...params]);
+      if (!r.rowCount) await nichtsGetroffen(c, 'lizenz', id);
+      return (await c.query(`${LIZENZEN} where l.id = $1`, [id])).rows[0];
+    });
+  }
+
+  @Delete('lizenzen/:id')
+  @HttpCode(204)
+  async lizenzLoeschen(@BenutzerId() b: string, @Param('id') idRoh: string) {
+    const id = uuid(idRoh);
+    await this.db.alsBenutzer(b, async (c) => {
+      const r = await c.query('delete from app.lizenz where id = $1', [id]);
+      if (!r.rowCount) await nichtsGetroffen(c, 'lizenz', id);
+    });
+  }
+
+  // ---------------------------------------------------------------- API-Schlüssel (Mandantenleiter, Administratoren)
+
+  @Get('mandanten/:id/api-schluessel')
+  schluessel(@BenutzerId() b: string, @Param('id') idRoh: string) {
+    const m = uuid(idRoh, 'mandant');
+    return this.db.alsBenutzer(b, async (c) => {
+      const darf = (await c.query('select app.darf_loeschen($1) as ok', [m])).rows[0].ok;
+      if (!darf) throw new NotFoundException('Nur Mandantenleiter und Administratoren verwalten die Schnittstelle.');
+      return (await c.query(`${SCHLUESSEL} where s.mandant_id = $1 order by s.widerrufen_am nulls first, s.erstellt_am desc`, [m])).rows;
+    });
+  }
+
+  /** Neuer Schlüssel. Der Klartext steht nur in dieser Antwort und wird nirgends gespeichert. */
+  @Post('mandanten/:id/api-schluessel')
+  schluesselAnlegen(@BenutzerId() b: string, @Param('id') idRoh: string, @Body() body: unknown) {
+    const m = uuid(idRoh, 'mandant');
+    const { bezeichnung } = felder(body, ['bezeichnung'], ['bezeichnung']);
+    const klar = 'upl_' + randomBytes(24).toString('base64url');
+    return this.db.alsBenutzer(b, async (c) => {
+      const { rows } = await c.query(
+        'insert into app.api_schluessel (mandant_id, bezeichnung, anfang, hash) values ($1, $2, $3, $4) returning id',
+        [m, String(bezeichnung).slice(0, 100), klar.slice(0, 10), sha256(klar)]);
+      const s = (await c.query(`${SCHLUESSEL} where s.id = $1`, [rows[0].id])).rows[0];
+      return { ...s, schluessel: klar };
+    });
+  }
+
+  @Post('mandanten/:id/api-schluessel/:sid/widerrufen')
+  @HttpCode(200)
+  schluesselWiderrufen(@BenutzerId() b: string, @Param('id') idRoh: string, @Param('sid') sRoh: string) {
+    const m = uuid(idRoh, 'mandant');
+    const s = uuid(sRoh);
+    return this.db.alsBenutzer(b, async (c) => {
+      const r = await c.query(
+        `update app.api_schluessel set widerrufen_am = now(), widerrufen_von = $3
+         where id = $1 and mandant_id = $2 and widerrufen_am is null`, [s, m, b]);
+      if (!r.rowCount) throw new NotFoundException('Schlüssel nicht gefunden oder schon widerrufen.');
+      return (await c.query(`${SCHLUESSEL} where s.id = $1`, [s])).rows[0];
+    });
+  }
+}
