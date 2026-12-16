@@ -202,6 +202,24 @@ export type Medium = {
   artikelnummern: string[]; schlagwoerter: string[]; marke: string | null; kampagne: string | null; urheber: string | null;
   beschreibung: string | null; erstellt_am: string; erstellt_von_name: string | null; geaendert_am: string;
   rechte: Rechte; rechte_bis: string | null; bildnachweis: string | null; lizenzen: string[]; bearbeiten: boolean;
+  pruefung: 'offen' | 'ok' | 'abgelehnt'; pruef_notiz: string | null; shop: boolean; extern_konto_id: string | null;
+  extern_name: string | null; extern_firma: string | null; extern_rolle: ExternRolle | null;
+};
+export type ExternRolle = 'lieferant' | 'fotograf' | 'agentur' | 'kunde';
+export const EXTERN_ROLLEN: Record<ExternRolle, string> = { lieferant: 'Lieferant', fotograf: 'Fotograf/in', agentur: 'Agentur', kunde: 'Kunde (Shop)' };
+export type ExternStatus = 'beantragt' | 'freigegeben' | 'gesperrt' | 'abgelehnt';
+export type ExternKonto = {
+  id: string; mandant_id: string; rolle: ExternRolle; name: string; firma: string | null; email: string; telefon: string | null;
+  nachricht: string | null; status: ExternStatus; herkunft: 'portal' | 'intern'; lizenz_id: string | null; lizenz: string | null;
+  notiz: string | null; einladung_bis: string | null; zuletzt_angemeldet: string | null; freigegeben_am: string | null;
+  freigegeben_von_name: string | null; erstellt_am: string; uploads: number; offen: number; downloads: number; bearbeiten: boolean;
+  einladung_link?: string | null;
+};
+export type Nutzungslizenz = { id: string; version: number; titel: string; text: string; erstellt_am: string; erstellt_von_name: string | null; bestaetigungen: number };
+export type ShopDownload = {
+  id: string; medium_id: string | null; medium_titel: string; konto_name: string; konto_firma: string | null; konto_email: string;
+  nutzungslizenz_version: number; medienlizenzen: { bezeichnung: string; rechteinhaber: string | null; bildnachweis: string | null; kanaele: string[]; gueltig_bis: string | null }[];
+  zweck: string | null; bestaetigt_am: string; heruntergeladen_am: string | null; downloads: number;
 };
 export type Medienliste = { medien: Medium[]; rechte: { hochladen: boolean; schnittstelle: boolean } };
 export type Lizenz = {

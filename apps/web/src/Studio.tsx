@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  api, ApiFehler, ApiSchluessel, Ich, Lizenz, Mandant, Medienliste, Medium, mediumHochladen, mediumUrl, RECHTE, Rechte, tag,
+  api, ApiFehler, ApiSchluessel, EXTERN_ROLLEN, ExternKonto, ExternRolle, ExternStatus, Ich, Lizenz, Mandant, Medienliste, Medium,
+  mediumHochladen, mediumUrl, Nutzungslizenz, RECHTE, Rechte, ShopDownload, tag,
 } from './api';
 
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion fehlgeschlagen');
-type Reiter = 'medien' | 'lizenzen' | 'schnittstelle';
+type Reiter = 'medien' | 'eingang' | 'lizenzen' | 'externe' | 'shop' | 'schnittstelle';
 const zeit = (s: string | null) => (s ? new Date(s).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–');
 const KLASSE: Record<Rechte, string> = { ok: 'ok', warn: 'warn', exp: 'aus', future: '', none: 'aus' };
 const Status = ({ r, bis }: { r: Rechte; bis?: string | null }) =>
@@ -46,9 +47,12 @@ export function Studio({ ich, mandant, melden }: { ich: Ich; mandant: Mandant; m
     await laden();
   }
 
-  const medien = daten?.medien ?? [];
+  const alle = daten?.medien ?? [];
+  const eingang = alle.filter((m) => m.pruefung !== 'ok');
+  const medien = reiter === 'eingang' ? eingang : alle;
   const reiterListe: [Reiter, string, number | null][] = [
-    ['medien', 'Medien', medien.length], ['lizenzen', 'Lizenzen', lizenzen.length],
+    ['medien', 'Medien', alle.length], ['eingang', 'Eingang von Externen', eingang.filter((m) => m.pruefung === 'offen').length],
+    ['lizenzen', 'Lizenzen', lizenzen.length], ['externe', 'Externe & Portal', null], ['shop', 'Shop', alle.filter((m) => m.shop).length],
     ...(daten?.rechte.schnittstelle ? [['schnittstelle', 'Schnittstelle (NAV)', null] as [Reiter, string, null]] : []),
   ];
 
@@ -69,8 +73,10 @@ export function Studio({ ich, mandant, melden }: { ich: Ich; mandant: Mandant; m
         ))}
       </div>
       <div className="reiterinhalt">
-        {reiter === 'medien' && (<>
-          {daten?.rechte.hochladen && (
+        {(reiter === 'medien' || reiter === 'eingang') && (<>
+          {reiter === 'eingang' && <p className="mu" style={{ marginTop: 0 }}>Uploads von Lieferanten, Fotografen und Agenturen über das Portal. Erst nach
+            „Übernehmen“ gehen sie an NAV oder in den Shop.</p>}
+          {reiter === 'medien' && daten?.rechte.hochladen && (
             <label className="ablage" style={{ marginBottom: 12 }}
               onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void hochladen([...e.dataTransfer.files]); }}>
               <input type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf,video/mp4"
@@ -81,7 +87,7 @@ export function Studio({ ich, mandant, melden }: { ich: Ich; mandant: Mandant; m
             </label>
           )}
           {status && <p className="klein" role="status">{status}</p>}
-          {!daten ? <p className="leer">Lädt …</p> : !medien.length ? <p className="leer">Noch keine Medien.</p>
+          {!daten ? <p className="leer">Lädt …</p> : !medien.length ? <p className="leer">{reiter === 'eingang' ? 'Keine Uploads von Externen offen.' : 'Noch keine Medien.'}</p>
             : <div className="medien">{medien.map((m) => (
               <MediumKarte key={m.id} m={m} lizenzen={lizenzen.filter((l) => l.mandant_id === m.mandant_id)} ich={ich}
                 melden={melden} onGeaendert={laden} />
@@ -89,6 +95,8 @@ export function Studio({ ich, mandant, melden }: { ich: Ich; mandant: Mandant; m
         </>)}
         {reiter === 'lizenzen' && <Lizenzen mandant={mandant} lizenzen={lizenzen} darf={!!daten?.rechte.hochladen} melden={melden} onGeaendert={laden} />}
         {reiter === 'schnittstelle' && <Schnittstelle mandant={mandant} melden={melden} />}
+        {reiter === 'externe' && <Externe mandant={mandant} lizenzen={lizenzen} melden={melden} />}
+        {reiter === 'shop' && <Shop mandant={mandant} medien={alle.filter((m) => m.shop)} melden={melden} />}
       </div>
     </section>
   );
@@ -111,6 +119,7 @@ function MediumKarte({ m, lizenzen, ich, melden, onGeaendert }: {
   const [offen, setOffen] = useState(false);
   const [w, setW] = useState({ titel: m.titel, artikelnummern: m.artikelnummern.join(', '), schlagwoerter: m.schlagwoerter.join(', '), urheber: m.urheber ?? '' });
   const [geteilt, setGeteilt] = useState<string[]>(m.mandanten);
+  const [shop, setShop] = useState(m.shop);
   const andere = ich.mandanten.filter((x) => x.id !== m.mandant_id);
   async function tun(fn: () => Promise<unknown>, ok: string) {
     try { await fn(); melden(ok); await onGeaendert(); } catch (e) { melden(fehlertext(e)); }
@@ -125,9 +134,22 @@ function MediumKarte({ m, lizenzen, ich, melden, onGeaendert }: {
           <Status r={m.rechte} bis={m.rechte_bis} />
           {m.artikelnummern.map((a) => <span key={a} className="chip">Art. {a}</span>)}
           {nav && <span className={`chip ${['ok', 'warn'].includes(m.rechte) ? 'ok' : 'aus'}`}>{['ok', 'warn'].includes(m.rechte) ? 'an NAV' : 'für NAV gesperrt'}</span>}
+          {m.extern_konto_id && <span className="chip" title="Upload über das Portal">von {m.extern_firma || m.extern_name}</span>}
+          {m.pruefung !== 'ok' && <span className={`chip ${m.pruefung === 'offen' ? 'warn' : 'aus'}`}>{m.pruefung === 'offen' ? 'in Prüfung' : 'abgelehnt'}</span>}
+          {m.shop && <span className={`chip ${m.pruefung === 'ok' && ['ok', 'warn'].includes(m.rechte) ? 'ok' : 'aus'}`}>im Shop</span>}
           {m.mandanten.length > 0 && <span className="chip">auch {m.mandanten.map((x) => ich.mandanten.find((y) => y.id === x)?.kurz ?? '?').join(', ')}</span>}
         </div>
         {m.bildnachweis && <small className="mu">{m.bildnachweis}</small>}
+        {m.pruef_notiz && <small className="mu">Hinweis: {m.pruef_notiz}</small>}
+        {m.bearbeiten && m.pruefung === 'offen' && (
+          <div className="chips">
+            <button className="btn klein pri" onClick={() => tun(() => api('PATCH', `/medien/${m.id}`, { pruefung: 'ok', pruef_notiz: null }), 'Übernommen')}>Übernehmen</button>
+            <button className="btn klein" onClick={() => {
+              const grund = window.prompt('Grund für die Ablehnung (sieht der Absender im Portal):');
+              if (grund != null) void tun(() => api('PATCH', `/medien/${m.id}`, { pruefung: 'abgelehnt', pruef_notiz: grund }), 'Abgelehnt');
+            }}>Ablehnen</button>
+          </div>
+        )}
         {m.bearbeiten && <button className="btn klein" onClick={() => setOffen(!offen)}>{offen ? 'Schließen' : 'Bearbeiten'}</button>}
       </div>
       {offen && (
@@ -147,7 +169,8 @@ function MediumKarte({ m, lizenzen, ich, melden, onGeaendert }: {
             </div>
           )}
           <div className="chips">
-            <button className="btn klein pri" onClick={() => tun(() => api('PATCH', `/medien/${m.id}`, { ...w, mandanten: geteilt }), 'Gespeichert')}>Speichern</button>
+            <label className="klein"><input type="checkbox" checked={shop} onChange={(e) => setShop(e.target.checked)} /> Im Shop für Kunden</label>
+            <button className="btn klein pri" onClick={() => tun(() => api('PATCH', `/medien/${m.id}`, { ...w, mandanten: geteilt, shop }), 'Gespeichert')}>Speichern</button>
             <select className="klein" value="" onChange={(e) => e.target.value && tun(() => api('POST', `/medien/${m.id}/lizenzen`, { lizenz_id: e.target.value }), 'Lizenz zugeordnet')}>
               <option value="">Lizenz zuordnen …</option>
               {lizenzen.filter((l) => !m.lizenzen.includes(l.id)).map((l) => <option key={l.id} value={l.id}>{l.bezeichnung} ({RECHTE[l.status]})</option>)}
@@ -248,5 +271,142 @@ GET ${basis}/fotos?geaendert_seit=…        nur Änderungen seit dem letzten Ab
 GET ${basis}/fotos?artikel=10012           Fotos zu einer Artikelnummer
 GET ${basis}/fotos/{id}/datei              Bilddatei (410, wenn die Rechte abgelaufen sind)
 GET ${basis}/artikel/10012/foto            neuestes Foto zum Artikel direkt als Datei`}</pre>
+  </>);
+}
+
+const STATUS_TEXT: Record<ExternStatus, [string, string]> = {
+  beantragt: ['beantragt', 'warn'], freigegeben: ['freigegeben', 'ok'], gesperrt: ['gesperrt', 'aus'], abgelehnt: ['abgelehnt', 'aus'],
+};
+
+/** Externe Konten: Registrierungen aus dem Portal freigeben, Konten anlegen und einladen, sperren. */
+function Externe({ mandant, lizenzen, melden }: { mandant: Mandant; lizenzen: Lizenz[]; melden: (s: string) => void }) {
+  const [konten, setKonten] = useState<ExternKonto[] | null>(null);
+  const [link, setLink] = useState<{ name: string; url: string } | null>(null);
+  const leer = { rolle: 'fotograf' as ExternRolle, name: '', firma: '', email: '', lizenz_id: '' };
+  const [w, setW] = useState(leer);
+  const laden = useCallback(async () => {
+    try { setKonten(await api<ExternKonto[]>('GET', `/extern/konten?mandant=${mandant.id}`)); } catch (e) { melden(fehlertext(e)); }
+  }, [mandant.id, melden]);
+  useEffect(() => { void laden(); }, [laden]);
+  const portal = `${window.location.origin}/portal/${mandant.kurz.toLowerCase()}`;
+  async function tun(fn: () => Promise<ExternKonto | unknown>, ok: string) {
+    try {
+      const k = await fn() as ExternKonto | null;
+      if (k && typeof k === 'object' && 'einladung_link' in k && k.einladung_link) setLink({ name: k.name, url: window.location.origin + k.einladung_link });
+      melden(ok); await laden();
+    } catch (e) { melden(fehlertext(e)); }
+  }
+  return (<>
+    <p className="mu" style={{ marginTop: 0 }}>Lieferanten, Fotografen und Agenturen laden über das Portal Medien mit Schlagwörtern hoch; Kunden laden im Shop
+      die freigegebenen Medien herunter. Registrierungen erscheinen hier als „beantragt“, bis jemand sie freigibt.</p>
+    <div className="karte">
+      <b>Portal von {mandant.kurz}:</b> <a href={portal} target="_blank" rel="noreferrer">{portal}</a>{' '}
+      <button className="btn klein" onClick={() => { void navigator.clipboard?.writeText(portal); melden('Kopiert'); }}>Kopieren</button>
+    </div>
+    {link && (
+      <div className="karte">
+        <b>Einladungslink für {link.name} (7 Tage gültig, nur einmal benutzbar). Jetzt kopieren und selbst verschicken:</b>
+        <pre className="code">{link.url}</pre>
+        <button className="btn klein" onClick={() => { void navigator.clipboard?.writeText(link.url); melden('Kopiert'); }}>Kopieren</button>
+      </div>
+    )}
+    <h2 className="kh">Konto selbst anlegen</h2>
+    <div className="felder eng">
+      <label>Rolle<select value={w.rolle} onChange={(e) => setW({ ...w, rolle: e.target.value as ExternRolle })}>
+        {Object.entries(EXTERN_ROLLEN).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+      <label>Name<input value={w.name} onChange={(e) => setW({ ...w, name: e.target.value })} /></label>
+      <label>Firma<input value={w.firma} onChange={(e) => setW({ ...w, firma: e.target.value })} /></label>
+      <label>E-Mail<input type="email" value={w.email} onChange={(e) => setW({ ...w, email: e.target.value })} /></label>
+      {w.rolle !== 'kunde' && <label>Lizenz für Uploads<select value={w.lizenz_id} onChange={(e) => setW({ ...w, lizenz_id: e.target.value })}>
+        <option value="">keine</option>{lizenzen.map((l) => <option key={l.id} value={l.id}>{l.bezeichnung}</option>)}</select></label>}
+      <div><button className="btn pri" disabled={!w.name.trim() || !w.email.trim()} onClick={() => tun(async () => {
+        const k = await api<ExternKonto>('POST', '/extern/konten', { ...w, mandant_id: mandant.id, lizenz_id: w.rolle === 'kunde' ? null : w.lizenz_id || null });
+        setW(leer); return k;
+      }, 'Konto angelegt')}>+ Anlegen und einladen</button></div>
+    </div>
+    {!konten ? <p className="leer">Lädt …</p> : !konten.length ? <p className="leer">Noch keine externen Konten.</p> : (
+      <div className="tabellenrahmen" style={{ marginTop: 12 }}><table>
+        <thead><tr><th>Name</th><th>Rolle</th><th>Status</th><th>Lizenz für Uploads</th><th className="rechts">Uploads</th><th className="rechts">Downloads</th><th>Zuletzt</th><th></th></tr></thead>
+        <tbody>{konten.map((k) => (
+          <tr key={k.id}>
+            <td><b>{k.name}</b>{k.firma && <> · {k.firma}</>}<div className="mu klein">{k.email}{k.telefon && ` · ${k.telefon}`}</div>
+              {k.nachricht && <div className="klein">„{k.nachricht}“</div>}</td>
+            <td>{EXTERN_ROLLEN[k.rolle]}<div className="mu klein">{k.herkunft === 'portal' ? 'Registrierung' : 'intern angelegt'}</div></td>
+            <td><span className={`chip ${STATUS_TEXT[k.status][1]}`}>{STATUS_TEXT[k.status][0]}</span>
+              {k.freigegeben_von_name && <div className="mu klein">von {k.freigegeben_von_name}</div>}</td>
+            <td>{k.rolle === 'kunde' ? '–' : k.bearbeiten ? (
+              <select className="klein" value={k.lizenz_id ?? ''} onChange={(e) => tun(() => api('PATCH', `/extern/konten/${k.id}`, { lizenz_id: e.target.value || null }), 'Gespeichert')}>
+                <option value="">keine</option>{lizenzen.map((l) => <option key={l.id} value={l.id}>{l.bezeichnung}</option>)}</select>) : k.lizenz ?? '–'}</td>
+            <td className="rechts">{k.uploads}{k.offen > 0 && <span className="chip warn">{k.offen} offen</span>}</td>
+            <td className="rechts">{k.downloads}</td>
+            <td>{zeit(k.zuletzt_angemeldet)}</td>
+            <td>{k.bearbeiten && <div className="chips" style={{ marginTop: 0 }}>
+              {k.status !== 'freigegeben' && <button className="btn klein pri" onClick={() => tun(() => api('PATCH', `/extern/konten/${k.id}`, { status: 'freigegeben' }), 'Freigegeben')}>Freigeben</button>}
+              {k.status === 'beantragt' && <button className="btn klein" onClick={() => tun(() => api('PATCH', `/extern/konten/${k.id}`, { status: 'abgelehnt' }), 'Abgelehnt')}>Ablehnen</button>}
+              {k.status === 'freigegeben' && <button className="btn klein" onClick={() => tun(() => api('POST', `/extern/konten/${k.id}/einladung`), 'Neuer Link')}>Einladungslink</button>}
+              {k.status === 'freigegeben' && <button className="btn klein gefahr" onClick={() => tun(() => api('PATCH', `/extern/konten/${k.id}`, { status: 'gesperrt' }), 'Gesperrt')}>Sperren</button>}
+            </div>}</td>
+          </tr>))}</tbody>
+      </table></div>
+    )}
+  </>);
+}
+
+/** Shop: unsere Nutzungslizenz (Fassungen) und wer was mit welcher Lizenz heruntergeladen hat. */
+function Shop({ mandant, medien, melden }: { mandant: Mandant; medien: Medium[]; melden: (s: string) => void }) {
+  const [nl, setNl] = useState<{ aktuell: Nutzungslizenz | null; fassungen: Nutzungslizenz[]; bearbeiten: boolean } | null>(null);
+  const [dl, setDl] = useState<ShopDownload[]>([]);
+  const [entwurf, setEntwurf] = useState<{ titel: string; text: string } | null>(null);
+  const laden = useCallback(async () => {
+    try {
+      const [a, b] = await Promise.all([
+        api<{ aktuell: Nutzungslizenz | null; fassungen: Nutzungslizenz[]; bearbeiten: boolean }>('GET', `/extern/nutzungslizenz?mandant=${mandant.id}`),
+        api<ShopDownload[]>('GET', `/extern/downloads?mandant=${mandant.id}`),
+      ]);
+      setNl(a); setDl(b);
+    } catch (e) { melden(fehlertext(e)); }
+  }, [mandant.id, melden]);
+  useEffect(() => { void laden(); }, [laden]);
+  const sichtbar = medien.filter((m) => m.pruefung === 'ok' && ['ok', 'warn'].includes(m.rechte)).length;
+  return (<>
+    <p className="mu" style={{ marginTop: 0 }}>Im Shop sehen freigegebene Kunden alle Medien mit dem Haken „Im Shop für Kunden“, die geprüft sind und eine gültige Lizenz
+      haben ({sichtbar} von {medien.length}). Vor jedem Download bestätigen sie unsere Nutzungslizenz und die Bedingungen der Medienlizenz.</p>
+    <h2 className="kh">Nutzungslizenz {nl?.aktuell ? `(Fassung ${nl.aktuell.version})` : ''}</h2>
+    {!nl ? <p className="leer">Lädt …</p> : entwurf ? (
+      <div className="karte">
+        <label>Titel<input value={entwurf.titel} onChange={(e) => setEntwurf({ ...entwurf, titel: e.target.value })} /></label>
+        <label>Text<textarea rows={10} value={entwurf.text} onChange={(e) => setEntwurf({ ...entwurf, text: e.target.value })} /></label>
+        <p className="mu klein">Speichern legt eine neue Fassung an. Kunden müssen danach vor dem nächsten Download neu bestätigen.</p>
+        <div className="chips">
+          <button className="btn pri" disabled={!entwurf.titel.trim() || !entwurf.text.trim()} onClick={async () => {
+            try { await api('POST', '/extern/nutzungslizenz', { mandant_id: mandant.id, ...entwurf }); setEntwurf(null); melden('Neue Fassung gespeichert'); await laden(); }
+            catch (e) { melden(fehlertext(e)); }
+          }}>Neue Fassung speichern</button>
+          <button className="btn" onClick={() => setEntwurf(null)}>Abbrechen</button>
+        </div>
+      </div>
+    ) : (
+      <div className="karte">
+        {nl.aktuell ? <><b>{nl.aktuell.titel}</b><pre className="code" style={{ whiteSpace: 'pre-wrap' }}>{nl.aktuell.text}</pre>
+          <small className="mu">Seit {zeit(nl.aktuell.erstellt_am)} {nl.aktuell.erstellt_von_name ?? ''} · {nl.aktuell.bestaetigungen} Bestätigungen</small></>
+          : <p className="fehler">Noch keine Nutzungslizenz – ohne sie kann im Shop niemand herunterladen.</p>}
+        {nl.bearbeiten && <div><button className="btn klein" onClick={() => setEntwurf({ titel: nl.aktuell?.titel ?? `Nutzungslizenz Medien-Shop ${mandant.kurz}`, text: nl.aktuell?.text ?? '' })}>
+          {nl.aktuell ? 'Ändern (neue Fassung)' : 'Anlegen'}</button></div>}
+      </div>
+    )}
+    <h2 className="kh">Downloads</h2>
+    {!dl.length ? <p className="leer">Noch keine Downloads.</p> : (
+      <div className="tabellenrahmen"><table>
+        <thead><tr><th>Bestätigt</th><th>Kunde</th><th>Medium</th><th>Lizenz</th><th>Zweck</th><th className="rechts">Downloads</th></tr></thead>
+        <tbody>{dl.map((d) => (
+          <tr key={d.id}>
+            <td>{zeit(d.bestaetigt_am)}</td>
+            <td>{d.konto_name}{d.konto_firma && ` · ${d.konto_firma}`}<div className="mu klein">{d.konto_email}</div></td>
+            <td>{d.medium_titel}</td>
+            <td>Nutzungslizenz F. {d.nutzungslizenz_version}<div className="mu klein">{d.medienlizenzen.map((l) => l.bezeichnung).join(', ') || '–'}</div></td>
+            <td>{d.zweck ?? '–'}</td><td className="rechts">{d.downloads}</td>
+          </tr>))}</tbody>
+      </table></div>
+    )}
   </>);
 }
