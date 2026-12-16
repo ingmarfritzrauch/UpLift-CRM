@@ -1,0 +1,40 @@
+name: Azure
+
+# Rollt nach erfolgreichen Tests auf main nach Azure aus. Läuft erst, wenn die Variablen
+# AZURE_CLIENT_ID, AZURE_TENANT_ID und AZURE_SUBSCRIPTION_ID gesetzt sind (siehe deploy/azure/README.md).
+on:
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: azure
+  cancel-in-progress: false
+
+jobs:
+  ausrollen:
+    if: >-
+      vars.AZURE_CLIENT_ID != '' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Ausrollen
+        env:
+          RG: ${{ vars.AZURE_RESSOURCENGRUPPE || 'uplift-crm' }}
+          VERSION: ${{ github.event.workflow_run.head_sha || github.sha }}
+          TESTZUGANG_PASSWORT: ${{ secrets.TESTZUGANG_PASSWORT }}
+        run: bash deploy/azure/ausrollen.sh

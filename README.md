@@ -14,7 +14,7 @@ Eigenes CRM für mehrere Mandanten mit Mandantenwechsel per Klick, gezielter Fre
 | Server | REST-API für Firmen, Personen, Kundenkonten, Suche, Freigaben und Tagebuch |
 | Oberfläche | Mandantenwahl, Suche (auch über alle Mandanten), Firmenliste, Firmenkarte mit Reitern Tagebuch, Kontaktpersonen, Kundenkonten, Freigaben, Notiz; Tagebuch mit Woche, Gruppe und Liste |
 | Anmeldung | Nur Entwicklungsmodus mit Testbenutzern; Microsoft 365 (Entra ID) folgt |
-| Betrieb | Ein Container (Dockerfile) für Server und Oberfläche, Passwortschutz für den Testzugang; Anleitung in [docs/betrieb.md](docs/betrieb.md). Noch bei keinem Anbieter eingerichtet |
+| Betrieb | Ein Container (Dockerfile) für Server und Oberfläche, Passwortschutz für den Testzugang; Anleitung in [docs/betrieb.md](docs/betrieb.md). Azure (Frankfurt) vorbereitet, automatisches Ausrollen per GitHub Actions: [deploy/azure](deploy/azure/README.md) |
 | Noch nicht umgesetzt | Kontakt-Navigator, Verkauf und Angebote, Projekte, Anfragen, Auswahlen, Marketing, Dashboards, NAV-Schnittstelle, Migration aus SuperOffice |
 
 ### Rollen
@@ -46,6 +46,7 @@ apps/web     React-Oberfläche (Vite)
 db/          Migrationen, Beispieldaten, Tests der Zugriffsregeln
 docs/        Konzeptzusammenfassung, Betrieb
 scripts/     Start im Container
+deploy/      Einrichtung und Ausrollen in Azure
 Dockerfile   Betriebs-Image
 ```
 

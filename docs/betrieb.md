@@ -40,6 +40,10 @@ docker run -p 3000:3000 \
 
 Ohne Docker: `npm ci && npm run build && NODE_ENV=production npm start`.
 
+## Azure
+
+Gewählt ist Microsoft Azure im Rechenzentrum Frankfurt. Einrichtung und automatisches Ausrollen: [deploy/azure/README.md](../deploy/azure/README.md).
+
 ## Was der Anbieter leisten muss
 
 - Rechenzentrum in Deutschland oder Italien, Auftragsverarbeitungsvertrag (AVV/DPA).
