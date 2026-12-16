@@ -40,17 +40,17 @@ docker run -p 3000:3000 \
 
 Ohne Docker: `npm ci && npm run build && NODE_ENV=production npm start`.
 
-## Azure
+## IONOS
 
-Gewählt ist Microsoft Azure im Rechenzentrum Frankfurt. Einrichtung und automatisches Ausrollen: [deploy/azure/README.md](../deploy/azure/README.md).
-
-## Was der Anbieter leisten muss
-
-- Rechenzentrum in Deutschland oder Italien, Auftragsverarbeitungsvertrag (AVV/DPA).
-- Container aus diesem GitHub-Repository bauen und bei jedem Push auf `main` neu ausrollen.
-- Verwaltetes PostgreSQL 16 mit täglicher Sicherung.
-- HTTPS mit eigener Adresse, später auf Wunsch unter einer eigenen Domain (z. B. `crm.…`).
+Gewählt ist ein eigener Server bei IONOS (VPS mit Ubuntu, Rechenzentrum in Deutschland). Datenbank, App, HTTPS und tägliche Sicherung laufen dort mit Docker Compose. Einrichtung und automatisches Ausrollen: [deploy/ionos/README.md](../deploy/ionos/README.md).
 
 ## Geprüft
 
 Bei jedem Push baut GitHub Actions das Image, startet es gegen eine leere Datenbank und prüft Passwortschutz, Oberfläche und API. Zusätzlich wurde der Start einmal gegen eine Datenbank geprüft, deren Eigentümer wie bei verwalteten Diensten kein Superuser ist, nur `CREATEROLE` hat.
+
+Die Server-Einrichtung für IONOS wurde einmal vollständig nachgestellt:
+- Einrichtungsskript gelaufen, auch ein zweiter Lauf ohne Datenverlust.
+- Neue Version per SSH übertragen.
+- Der Schlüssel kann nur ausrollen, keine anderen Befehle.
+- HTTPS mit Weiterleitung und Passwortschutz greifen.
+- Die tägliche Sicherung läuft.

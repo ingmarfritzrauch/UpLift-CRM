@@ -1,0 +1,46 @@
+name: IONOS
+
+# Rollt nach erfolgreichen Tests auf main auf den eigenen Server aus. Läuft erst, wenn IONOS_HOST
+# gesetzt ist (siehe deploy/ionos/README.md). Das Image wird hier gebaut und per SSH übertragen;
+# der Schlüssel darf auf dem Server nur deploy/ionos/ausrollen.sh ausführen.
+on:
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ionos
+  cancel-in-progress: false
+
+jobs:
+  ausrollen:
+    if: >-
+      vars.IONOS_HOST != '' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Image bauen
+        run: docker build -t uplift-crm:aktuell .
+      - name: SSH vorbereiten
+        env:
+          SCHLUESSEL: ${{ secrets.IONOS_SSH_KEY }}
+          HOSTKEY: ${{ vars.IONOS_SSH_HOSTKEY }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SCHLUESSEL" > ~/.ssh/ausrollen && chmod 600 ~/.ssh/ausrollen
+          printf '%s\n' "$HOSTKEY" > ~/.ssh/known_hosts
+      - name: Übertragen und starten
+        env:
+          HOST: ${{ vars.IONOS_HOST }}
+        run: |
+          docker save uplift-crm:aktuell | gzip -1 | ssh -T -i ~/.ssh/ausrollen \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts \
+            -o ServerAliveInterval=30 "uplift@$HOST"

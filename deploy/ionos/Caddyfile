@@ -1,0 +1,5 @@
+# HTTPS mit automatischem Zertifikat (Let's Encrypt) für die Adresse in DOMAIN.
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:3000
+}

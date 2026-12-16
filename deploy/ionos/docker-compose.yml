@@ -1,0 +1,70 @@
+# Uplift CRM auf einem eigenen Server: Datenbank, App und Caddy (HTTPS).
+# Liegt auf dem Server unter /opt/uplift-crm, die Zugangsdaten in .env daneben (siehe einrichten.sh).
+name: uplift-crm
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: crm_owner
+      POSTGRES_PASSWORD: ${DB_PASSWORT:?}
+      POSTGRES_DB: crm
+    volumes:
+      - daten:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "crm_owner", "-d", "crm"]
+      interval: 5s
+      retries: 20
+
+  app:
+    image: uplift-crm:aktuell   # wird von GitHub Actions per SSH geliefert, nicht aus einer Registry geladen
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL_ADMIN: postgresql://crm_owner:${DB_PASSWORT}@db:5432/crm
+      APP_DB_PASSWORD: ${APP_DB_PASSWORT:?}
+      AUTH_MODUS: ${AUTH_MODUS:-}
+      TESTZUGANG_PASSWORT: ${TESTZUGANG_PASSWORT:-}
+      BEISPIELDATEN: ${BEISPIELDATEN:-0}
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [app]
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-daten:/data
+      - caddy-konfig:/config
+
+  sicherung:
+    # Tägliche Sicherung der Datenbank nach /opt/uplift-crm/sicherungen, 14 Tage aufbewahrt.
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${DB_PASSWORT}
+    volumes:
+      - ./sicherungen:/sicherungen
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        umask 077
+        while true; do
+          pg_dump -h db -U crm_owner -d crm -Fc -f /sicherungen/crm-$$(date +%F).dump && echo "Sicherung $$(date +%F) erstellt"
+          find /sicherungen -name 'crm-*.dump' -mtime +14 -delete
+          sleep 86400
+        done
+
+volumes:
+  daten:
+  caddy-daten:
+  caddy-konfig:
