@@ -31,11 +31,13 @@ export function pruefeKonfiguration(env = process.env): string[] {
 const hash = (s: string) => createHash('sha256').update(s).digest();
 
 /** Gemeinsames Passwort vor der ganzen Anwendung (HTTP-Basic-Auth); der Benutzername ist beliebig. */
-function testzugang(passwort: string) {
+function testzugang(passwort: string, portalOffen: boolean) {
   const soll = hash(passwort);
   return (req: Request, res: Response, next: NextFunction) => {
     // Die Schnittstelle /api/v1 hat eigene API-Schlüssel (NAV kann kein zweites Passwort davorsetzen).
     if (req.path === '/api/gesundheit' || req.path.startsWith('/api/v1/')) return next();
+    // Das Portal für Externe hat eine eigene Anmeldung; mit PORTAL_OEFFENTLICH=1 ist es ohne Testzugang-Passwort erreichbar.
+    if (portalOffen && (req.path.startsWith('/portal/') || req.path.startsWith('/api/portal/'))) return next();
     const kopf = req.header('authorization') ?? '';
     if (kopf.startsWith('Basic ')) {
       const klar = Buffer.from(kopf.slice(6), 'base64').toString('utf8');
@@ -67,7 +69,7 @@ function oberflaeche(app: NestExpressApplication, verzeichnis: string) {
   });
   const index = join(verzeichnis, 'index.html');
   app.use((req: Request, res: Response, next: NextFunction) => {
-    if ((req.method !== 'GET' && req.method !== 'HEAD') || req.path.startsWith('/api')) return next();
+    if ((req.method !== 'GET' && req.method !== 'HEAD') || req.path.startsWith('/api') || req.path.startsWith('/portal/')) return next();
     res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(index);
   });
@@ -81,7 +83,7 @@ export async function erstelleApp(env = process.env) {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use(sicherheitskoepfe);
-  if (env.TESTZUGANG_PASSWORT) app.use(testzugang(env.TESTZUGANG_PASSWORT));
+  if (env.TESTZUGANG_PASSWORT) app.use(testzugang(env.TESTZUGANG_PASSWORT, env.PORTAL_OEFFENTLICH === '1'));
 
   const web = resolve(env.WEB_DIST ?? join(__dirname, '../../web/dist'));
   if (existsSync(join(web, 'index.html'))) oberflaeche(app, web);

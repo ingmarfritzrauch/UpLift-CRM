@@ -24,7 +24,7 @@ export const MEDIUM_TYPEN: Record<string, (b: Buffer) => boolean> = {
 export const MEDIUM_MAX = 32 * 1024 * 1024;
 
 /** Liste aus Text ("a, b; c") oder Array; Einträge getrimmt, höchstens 100. */
-function liste(v: unknown, feld: string): string[] {
+export function liste(v: unknown, feld: string): string[] {
   const roh = Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[,;\n]/) : v == null ? [] : null;
   if (!roh || roh.some((x) => typeof x !== 'string')) throw new BadRequestException(`${feld} muss eine Liste von Texten sein.`);
   const aus = [...new Set((roh as string[]).map((x) => x.trim()).filter(Boolean))];
@@ -32,13 +32,18 @@ function liste(v: unknown, feld: string): string[] {
   return aus;
 }
 
-const MEDIUM_FELDER = ['titel', 'marke', 'kampagne', 'urheber', 'beschreibung'] as const;
+const MEDIUM_FELDER = ['titel', 'marke', 'kampagne', 'urheber', 'beschreibung', 'pruefung', 'pruef_notiz'] as const;
 
 function mediumFelder(body: unknown) {
   const w: Record<string, unknown> = felder(body, MEDIUM_FELDER);
   const b = body as Record<string, unknown>;
   if ('artikelnummern' in b) w.artikelnummern = liste(b.artikelnummern, 'artikelnummern');
   if ('schlagwoerter' in b) w.schlagwoerter = liste(b.schlagwoerter, 'schlagwoerter');
+  if ('shop' in b) {
+    if (typeof b.shop !== 'boolean') throw new BadRequestException('shop muss wahr oder falsch sein.');
+    w.shop = b.shop;
+  }
+  if ('pruefung' in w && !['offen', 'ok', 'abgelehnt'].includes(String(w.pruefung))) throw new BadRequestException('pruefung ist ungültig.');
   if ('mandanten' in b) w.mandanten = liste(b.mandanten, 'mandanten').map((m) => uuid(m, 'mandanten'));
   if ('titel' in w && !w.titel) throw new BadRequestException('Bitte einen Titel angeben.');
   return w;
@@ -61,10 +66,12 @@ const MEDIEN = `
          app.medium_rechte(m.id) as rechte, to_char(app.medium_rechte_bis(m.id), 'YYYY-MM-DD') as rechte_bis,
          app.medium_bildnachweis(m.id) as bildnachweis,
          coalesce((select array_agg(ml.lizenz_id) from app.medium_lizenz ml where ml.medium_id = m.id), '{}') as lizenzen,
-         app.darf_schreiben(m.mandant_id) as bearbeiten
+         app.darf_schreiben(m.mandant_id) as bearbeiten,
+         m.pruefung, m.pruef_notiz, m.shop, m.extern_konto_id, ek.name as extern_name, ek.firma as extern_firma, ek.rolle as extern_rolle
   from app.medium m
   join app.mandant mm on mm.id = m.mandant_id
-  left join app.benutzer ev on ev.id = m.erstellt_von`;
+  left join app.benutzer ev on ev.id = m.erstellt_von
+  left join app.extern_konto ek on ek.id = m.extern_konto_id`;
 
 const LIZENZEN = `
   select l.id, l.mandant_id, l.bezeichnung, l.rechteinhaber, l.bildnachweis, l.vertrag, to_char(l.gueltig_von, 'YYYY-MM-DD') as gueltig_von,

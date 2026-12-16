@@ -1,0 +1,357 @@
+import {
+  BadRequestException, Body, CanActivate, ConflictException, Controller, Delete, ExecutionContext, ForbiddenException, Get, HttpCode,
+  HttpException, Injectable, NotFoundException, Param, Patch, Post, Query, Req, Res, UnauthorizedException, UseGuards,
+  createParamDecorator, HttpStatus,
+} from '@nestjs/common';
+import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+import type { Request, Response } from 'express';
+import { dateiname } from './belege.controller';
+import { DbService } from './db.service';
+import { felder, uuid } from './eingabe';
+import { sha256 } from './schnittstelle.controller';
+import { MEDIUM_MAX, MEDIUM_TYPEN, liste } from './studio.controller';
+
+/**
+ * Portal für Externe (Version 1):
+ *   Lieferanten, Fotografen und Agenturen laden Medien mit Schlagwörtern ins Studio hoch,
+ *   Kunden laden im Shop freigegebene Medien herunter, nachdem sie die Nutzungslizenz bestätigt haben.
+ * Externe melden sich mit E-Mail und Passwort an (Sitzung im Cookie upl_portal, nur für /api/portal).
+ * Sie sind keine CRM-Benutzer; die Datenbank erreichen sie nur über die Funktionen app.portal_*.
+ */
+
+const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number, opt: object) => Promise<Buffer>;
+const SCRYPT = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+export const MIN_PASSWORT_EXTERN = 10;
+const SITZUNG_STUNDEN = 12;
+const COOKIE = 'upl_portal';
+
+export async function passwortHash(pw: string): Promise<string> {
+  const salt = randomBytes(16);
+  const h = await scrypt(pw, salt, 32, SCRYPT);
+  return `scrypt$${SCRYPT.N}$${SCRYPT.r}$${SCRYPT.p}$${salt.toString('base64url')}$${h.toString('base64url')}`;
+}
+
+export async function passwortPruefen(pw: string, gespeichert: string | null): Promise<boolean> {
+  // Ohne gespeichertes Passwort trotzdem rechnen, damit die Antwortzeit nichts verrät.
+  const teile = (gespeichert ?? '').split('$');
+  const ok = teile.length === 6 && teile[0] === 'scrypt';
+  const salt = ok ? Buffer.from(teile[4], 'base64url') : randomBytes(16);
+  const soll = ok ? Buffer.from(teile[5], 'base64url') : randomBytes(32);
+  const ist = await scrypt(pw, salt, soll.length, ok ? { N: Number(teile[1]), r: Number(teile[2]), p: Number(teile[3]), maxmem: SCRYPT.maxmem } : SCRYPT);
+  return ok && timingSafeEqual(ist, soll);
+}
+
+function passwortRegeln(pw: unknown): string {
+  if (typeof pw !== 'string' || pw.length < MIN_PASSWORT_EXTERN || pw.length > 200) {
+    throw new BadRequestException(`Das Passwort muss mindestens ${MIN_PASSWORT_EXTERN} Zeichen lang sein.`);
+  }
+  return pw;
+}
+
+/** Einfache Bremse gegen Durchprobieren: höchstens 20 Versuche je IP und Zweck in 10 Minuten. */
+const versuche = new Map<string, number[]>();
+export function bremse(req: Request, zweck: string, max = 20) {
+  const k = `${zweck}:${req.ip}`;
+  const jetzt = Date.now();
+  const zeiten = (versuche.get(k) ?? []).filter((t) => t > jetzt - 10 * 60_000);
+  if (zeiten.length >= max) throw new HttpException('Zu viele Versuche. Bitte in einigen Minuten erneut versuchen.', HttpStatus.TOO_MANY_REQUESTS);
+  zeiten.push(jetzt);
+  versuche.set(k, zeiten);
+  if (versuche.size > 10_000) versuche.clear();
+}
+
+function cookieWert(req: Request): string | null {
+  for (const teil of (req.header('cookie') ?? '').split(';')) {
+    const [k, ...v] = teil.trim().split('=');
+    if (k === COOKIE) return v.join('=') || null;
+  }
+  return null;
+}
+
+function cookieSetzen(res: Response, wert: string, sekunden: number) {
+  const sicher = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `${COOKIE}=${wert}; Path=/api/portal; HttpOnly; SameSite=Strict; Max-Age=${sekunden}${sicher}`);
+}
+
+/** Fehler aus den portal_*-Funktionen als HTTP-Antwort. */
+function dbFehler(e: unknown): never {
+  if (e instanceof HttpException) throw e;
+  const code = (e as { code?: string })?.code;
+  const msg = (e as Error)?.message;
+  if (code === '42501') throw new ForbiddenException(msg);
+  if (code === 'P0002') throw new NotFoundException(msg);
+  if (code === '40001') throw new ConflictException(msg);
+  if (code === '23505') throw new ConflictException(msg?.startsWith('Diese Datei') ? msg : 'Diese Angaben gibt es schon.');
+  throw e;
+}
+
+export type PortalKonto = {
+  konto_id: string; mandant_id: string; rolle: string; name: string; firma: string | null; email: string;
+  mandant_name: string; mandant_kurz: string; lizenz: string | null;
+};
+type PortalAnfrage = Request & { portalKonto?: PortalKonto };
+
+@Injectable()
+export class PortalGuard implements CanActivate {
+  constructor(private readonly db: DbService) {}
+
+  async canActivate(ctx: ExecutionContext): Promise<boolean> {
+    const req = ctx.switchToHttp().getRequest<PortalAnfrage>();
+    // Schutz gegen fremde Seiten: Schreibende Anfragen brauchen den Kopf X-Portal (erzwingt bei fremden Seiten eine CORS-Vorabfrage).
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.header('x-portal') !== '1') throw new ForbiddenException('Kopf X-Portal fehlt.');
+    const token = cookieWert(req);
+    if (!token || !/^[A-Za-z0-9_-]{30,100}$/.test(token)) throw new UnauthorizedException('Bitte anmelden.');
+    const { rows } = await this.db.system('select * from app.portal_sitzung($1)', [sha256(token)]);
+    if (!rows[0]) throw new UnauthorizedException('Sitzung abgelaufen. Bitte neu anmelden.');
+    req.portalKonto = rows[0];
+    return true;
+  }
+}
+
+export const Konto = createParamDecorator(
+  (_: unknown, ctx: ExecutionContext) => ctx.switchToHttp().getRequest<PortalAnfrage>().portalKonto!,
+);
+
+const ROLLEN = ['lieferant', 'fotograf', 'agentur', 'kunde'];
+
+function kopfText(req: Request, name: string, max = 2000): string | null {
+  const roh = req.header(name);
+  if (roh == null) return null;
+  let t: string;
+  try { t = decodeURIComponent(roh); } catch { throw new BadRequestException(`Kopf ${name} ist ungültig.`); }
+  t = t.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim();
+  if (t.length > max) throw new BadRequestException(`Kopf ${name} ist zu lang.`);
+  return t || null;
+}
+
+function dateiSenden(res: Response, d: { datei_name: string; mime_typ: string; inhalt: Buffer }, art: 'inline' | 'attachment') {
+  res.setHeader('Content-Type', d.mime_typ);
+  res.setHeader('Content-Disposition', `${art}; filename*=UTF-8''${encodeURIComponent(d.datei_name)}`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+  res.send(d.inhalt);
+}
+
+/** Öffentlicher Teil: Mandant anzeigen, registrieren, anmelden, Einladung einlösen. */
+@Controller('api/portal')
+export class PortalOeffentlichController {
+  constructor(private readonly db: DbService) {}
+
+  @Get('mandant/:kurz')
+  async mandant(@Param('kurz') kurz: string) {
+    if (!/^[A-Za-z0-9]{1,10}$/.test(kurz)) throw new NotFoundException('Portal nicht gefunden.');
+    const { rows } = await this.db.system('select * from app.portal_mandant($1)', [kurz]);
+    if (!rows[0]) throw new NotFoundException('Portal nicht gefunden.');
+    return { name: rows[0].name, kurz: rows[0].kurz, farbe: rows[0].farbe };
+  }
+
+  private async mandantId(kurz: unknown): Promise<string> {
+    if (typeof kurz !== 'string' || !/^[A-Za-z0-9]{1,10}$/.test(kurz)) throw new BadRequestException('mandant fehlt.');
+    const { rows } = await this.db.system('select id from app.portal_mandant($1)', [kurz]);
+    if (!rows[0]) throw new NotFoundException('Portal nicht gefunden.');
+    return rows[0].id;
+  }
+
+  /**
+   * Registrierung als Lieferant, Fotograf, Agentur oder Kunde. Das Konto ist „beantragt“, bis wir es freigeben.
+   * Gibt es die E-Mail schon, lautet die Antwort gleich (verrät nicht, wer registriert ist).
+   */
+  @Post('registrieren')
+  @HttpCode(202)
+  async registrieren(@Req() req: Request, @Body() body: unknown) {
+    bremse(req, 'registrieren', 10);
+    const w = felder(body, ['mandant', 'rolle', 'name', 'firma', 'email', 'telefon', 'nachricht', 'passwort', 'datenschutz'],
+      ['mandant', 'rolle', 'name', 'email', 'passwort']);
+    if (!ROLLEN.includes(String(w.rolle))) throw new BadRequestException('rolle ist ungültig.');
+    if (w.datenschutz !== true) throw new BadRequestException('Bitte die Datenschutzhinweise bestätigen.');
+    const email = String(w.email).toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 200) throw new BadRequestException('Bitte eine gültige E-Mail-Adresse angeben.');
+    const pw = passwortRegeln((body as Record<string, unknown>).passwort);
+    const m = await this.mandantId(w.mandant);
+    const kurz = (s: unknown, n: number) => (s == null ? null : String(s).slice(0, n));
+    await this.db.system('select app.portal_registrieren($1, $2, $3, $4, $5, $6, $7, $8)',
+      [m, w.rolle, kurz(w.name, 200), kurz(w.firma, 200), email, kurz(w.telefon, 50), kurz(w.nachricht, 2000), await passwortHash(pw)]);
+    return { ok: true, nachricht: 'Danke! Wir prüfen die Anfrage und schalten den Zugang frei. Danach kann man sich anmelden.' };
+  }
+
+  @Post('anmelden')
+  @HttpCode(200)
+  async anmelden(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {
+    bremse(req, 'anmelden');
+    const w = felder(body, ['mandant', 'email', 'passwort'], ['mandant', 'email', 'passwort']);
+    const m = await this.mandantId(w.mandant);
+    const pw = String((body as Record<string, unknown>).passwort);
+    const { rows } = await this.db.system('select * from app.portal_konto_per_email($1, $2)', [m, String(w.email)]);
+    const k = rows[0];
+    const stimmt = await passwortPruefen(pw, k?.passwort_hash ?? null);
+    const falsch = new UnauthorizedException('E-Mail oder Passwort stimmt nicht.');
+    if (!k) throw falsch;
+    if (k.gesperrt_bis && new Date(k.gesperrt_bis) > new Date()) throw new HttpException('Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.', HttpStatus.TOO_MANY_REQUESTS);
+    if (!stimmt) {
+      await this.db.system('select app.portal_anmeldung($1, false, null, null)', [k.id]);
+      throw falsch;
+    }
+    if (k.status === 'beantragt') throw new ForbiddenException('Der Zugang ist noch nicht freigegeben. Wir melden uns.');
+    if (k.status !== 'freigegeben') throw new ForbiddenException('Der Zugang ist gesperrt.');
+    const token = randomBytes(32).toString('base64url');
+    await this.db.system('select app.portal_anmeldung($1, true, $2, $3)',
+      [k.id, sha256(token), new Date(Date.now() + SITZUNG_STUNDEN * 3600_000).toISOString()]);
+    cookieSetzen(res, token, SITZUNG_STUNDEN * 3600);
+    const ich = (await this.db.system('select * from app.portal_sitzung($1)', [sha256(token)])).rows[0];
+    return ich;
+  }
+
+  @Post('abmelden')
+  @HttpCode(204)
+  async abmelden(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const token = cookieWert(req);
+    if (token) await this.db.system('select app.portal_abmelden($1)', [sha256(token)]);
+    cookieSetzen(res, '', 0);
+  }
+
+  @Get('einladung/:token')
+  async einladung(@Req() req: Request, @Param('token') token: string) {
+    bremse(req, 'einladung');
+    if (!/^[A-Za-z0-9_-]{30,100}$/.test(token)) throw new NotFoundException('Einladung ungültig oder abgelaufen.');
+    const { rows } = await this.db.system('select * from app.portal_einladung($1)', [sha256(token)]);
+    if (!rows[0]) throw new NotFoundException('Einladung ungültig oder abgelaufen.');
+    return rows[0];
+  }
+
+  /** Passwort über den Einladungslink setzen (auch zum Zurücksetzen: intern neuen Link erzeugen). */
+  @Post('einladung')
+  @HttpCode(200)
+  async einladungEinloesen(@Req() req: Request, @Body() body: unknown) {
+    bremse(req, 'einladung');
+    const w = felder(body, ['token'], ['token']);
+    const pw = passwortRegeln((body as Record<string, unknown>).passwort);
+    if (!/^[A-Za-z0-9_-]{30,100}$/.test(String(w.token))) throw new NotFoundException('Einladung ungültig oder abgelaufen.');
+    const { rows } = await this.db.system('select app.portal_einladung_einloesen($1, $2) as id', [sha256(String(w.token)), await passwortHash(pw)]);
+    if (!rows[0]?.id) throw new NotFoundException('Einladung ungültig oder abgelaufen.');
+    return { ok: true };
+  }
+}
+
+/** Angemeldeter Teil: Uploads (Lieferanten, Fotografen, Agenturen) und Shop (Kunden). */
+@Controller('api/portal')
+@UseGuards(PortalGuard)
+export class PortalController {
+  constructor(private readonly db: DbService) {}
+
+  private async sys<T = Record<string, unknown>>(sql: string, params: unknown[]): Promise<T[]> {
+    try { return (await this.db.system(sql, params)).rows as T[]; } catch (e) { dbFehler(e); }
+  }
+
+  @Get('ich')
+  ich(@Konto() k: PortalKonto) {
+    return k;
+  }
+
+  // ---------------------------------------------------------------- Uploads
+
+  @Get('uploads')
+  uploads(@Konto() k: PortalKonto) {
+    return this.sys('select * from app.portal_meine_medien($1)', [k.konto_id]);
+  }
+
+  /**
+   * Upload: Datei als Anfragekörper. Angaben als Köpfe (URI-kodiert): X-Dateiname, X-Titel, X-Artikel, X-Schlagwoerter
+   * (Pflicht, durch Komma getrennt), X-Urheber, X-Beschreibung.
+   */
+  @Post('uploads')
+  async hochladen(@Konto() k: PortalKonto, @Req() req: Request) {
+    if (k.rolle === 'kunde') throw new ForbiddenException('Dieses Konto darf nicht hochladen.');
+    const typ = String(req.header('content-type') ?? '').split(';')[0].trim().toLowerCase();
+    const inhalt = req.body;
+    if (!MEDIUM_TYPEN[typ]) throw new BadRequestException('Bitte ein Bild (JPEG, PNG, WebP), eine PDF-Datei oder ein Video (MP4) hochladen.');
+    if (!Buffer.isBuffer(inhalt) || !inhalt.length) throw new BadRequestException('Die Datei ist leer.');
+    if (inhalt.length > MEDIUM_MAX) throw new BadRequestException('Die Datei ist größer als 32 MB.');
+    if (!MEDIUM_TYPEN[typ](inhalt)) throw new BadRequestException('Der Dateiinhalt passt nicht zum Dateityp.');
+    const name = dateiname(req.header('x-dateiname'));
+    const schlagwoerter = liste(kopfText(req, 'x-schlagwoerter') ?? '', 'schlagwoerter');
+    if (!schlagwoerter.length) throw new BadRequestException('Bitte mindestens ein Schlagwort angeben.');
+    // Artikelnummer wie im Studio auch aus dem Dateinamen („10012_speck.jpg“), wenn keine angegeben ist.
+    const artAngabe = liste(kopfText(req, 'x-artikel') ?? '', 'artikelnummern');
+    const artikel = artAngabe.length ? artAngabe : (name.match(/^(\d{3,})[ _-]/)?.slice(1) ?? []);
+    const titel = (kopfText(req, 'x-titel', 200)
+      ?? name.replace(/\.[^.]+$/, '').replace(/^\d{3,}[ _-]+/, '').replace(/[_-]+/g, ' ').trim()) || name;
+    const sha = createHash('sha256').update(inhalt).digest('hex');
+    const r = await this.sys<{ id: string }>('select app.portal_hochladen($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) as id',
+      [k.konto_id, titel.slice(0, 200), name, typ, inhalt.length, sha, inhalt, artikel, schlagwoerter,
+        kopfText(req, 'x-urheber', 200), kopfText(req, 'x-beschreibung')]);
+    const alle = await this.sys<{ id: string }>('select * from app.portal_meine_medien($1)', [k.konto_id]);
+    return alle.find((m) => m.id === r[0].id);
+  }
+
+  /** Angaben ändern, solange der Upload noch nicht geprüft ist. */
+  @Patch('uploads/:id')
+  async aendern(@Konto() k: PortalKonto, @Param('id') idRoh: string, @Body() body: unknown) {
+    const id = uuid(idRoh);
+    const w = felder(body, ['titel', 'urheber', 'beschreibung']);
+    const b = body as Record<string, unknown>;
+    const art = 'artikelnummern' in b ? liste(b.artikelnummern, 'artikelnummern') : null;
+    const tags = 'schlagwoerter' in b ? liste(b.schlagwoerter, 'schlagwoerter') : null;
+    if (tags && !tags.length) throw new BadRequestException('Bitte mindestens ein Schlagwort angeben.');
+    if ('titel' in w && !w.titel) throw new BadRequestException('Bitte einen Titel angeben.');
+    const r = await this.sys<{ ok: boolean }>('select app.portal_medium_aendern($1, $2, $3, $4, $5, $6, $7) as ok',
+      [k.konto_id, id, w.titel ?? null, art, tags, w.urheber ?? null, w.beschreibung ?? null]);
+    if (!r[0].ok) throw new ConflictException('Nicht gefunden oder schon geprüft – dann ist keine Änderung mehr möglich.');
+    return (await this.sys<{ id: string }>('select * from app.portal_meine_medien($1)', [k.konto_id])).find((m) => m.id === id);
+  }
+
+  @Delete('uploads/:id')
+  @HttpCode(204)
+  async zurueckziehen(@Konto() k: PortalKonto, @Param('id') idRoh: string) {
+    const r = await this.sys<{ ok: boolean }>('select app.portal_medium_zurueckziehen($1, $2) as ok', [k.konto_id, uuid(idRoh)]);
+    if (!r[0].ok) throw new ConflictException('Nicht gefunden oder schon geprüft.');
+  }
+
+  @Get('uploads/:id/datei')
+  async eigeneDatei(@Konto() k: PortalKonto, @Param('id') idRoh: string, @Res() res: Response) {
+    const r = await this.sys<{ datei_name: string; mime_typ: string; inhalt: Buffer }>('select * from app.portal_eigene_datei($1, $2)', [k.konto_id, uuid(idRoh)]);
+    if (!r[0]) throw new NotFoundException('Nicht gefunden.');
+    dateiSenden(res, r[0], 'inline');
+  }
+
+  // ---------------------------------------------------------------- Shop
+
+  @Get('shop')
+  async shop(@Konto() k: PortalKonto, @Query('q') q?: string) {
+    const such = (q ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
+    const [medien, lizenz] = await Promise.all([
+      this.sys('select * from app.portal_shop($1, $2)', [k.konto_id, such]),
+      this.sys('select * from app.portal_nutzungslizenz($1)', [k.konto_id]),
+    ]);
+    return { medien, nutzungslizenz: lizenz[0] ?? null };
+  }
+
+  @Get('shop/:id/vorschau')
+  async vorschau(@Konto() k: PortalKonto, @Param('id') idRoh: string, @Res() res: Response) {
+    const r = await this.sys<{ mime_typ: string; inhalt: Buffer }>('select * from app.portal_shop_vorschau($1, $2)', [k.konto_id, uuid(idRoh)]);
+    if (!r[0]) throw new NotFoundException('Nicht gefunden.');
+    dateiSenden(res, { ...r[0], datei_name: 'vorschau' }, 'inline');
+  }
+
+  /**
+   * Nutzungslizenz und Medienlizenz bestätigen. Pflicht: akzeptiert = true und die ID der gelesenen Fassung der Nutzungslizenz.
+   * Antwort: Download-Adresse, 24 Stunden gültig.
+   */
+  @Post('shop/:id/bestaetigen')
+  async bestaetigen(@Konto() k: PortalKonto, @Req() req: Request, @Param('id') idRoh: string, @Body() body: unknown) {
+    const id = uuid(idRoh);
+    const w = felder(body, ['nutzungslizenz_id', 'akzeptiert', 'zweck'], ['nutzungslizenz_id']);
+    if (w.akzeptiert !== true) throw new BadRequestException('Bitte die Nutzungslizenz und die Lizenzbedingungen des Mediums bestätigen.');
+    const n = uuid(w.nutzungslizenz_id, 'nutzungslizenz_id');
+    const r = await this.sys<{ id: string }>('select app.portal_bestaetigen($1, $2, $3, $4, $5) as id',
+      [k.konto_id, id, n, w.zweck == null ? null : String(w.zweck).slice(0, 500), req.ip ?? null]);
+    return { download_id: r[0].id, url: `/api/portal/downloads/${r[0].id}/datei`, gueltig_stunden: 24 };
+  }
+
+  @Get('downloads/:id/datei')
+  async download(@Konto() k: PortalKonto, @Param('id') idRoh: string, @Res() res: Response) {
+    const r = await this.sys<{ datei_name: string; mime_typ: string; inhalt: Buffer }>('select * from app.portal_shop_datei($1, $2)', [k.konto_id, uuid(idRoh)]);
+    if (!r[0]) throw new NotFoundException('Download abgelaufen oder Medium nicht mehr verfügbar. Bitte im Shop erneut bestätigen.');
+    dateiSenden(res, r[0], 'attachment');
+  }
+}
