@@ -99,29 +99,29 @@ export function Budget({ mandant, melden, onProjekt, onBelege }: {
         <div className="karte">
           <h2 className="kh" style={{ marginTop: 0 }}>Projekte</h2>
           {!d.projekte.length ? <p className="leer">Keine Projekte mit Budget oder Kosten für diese Auswahl.</p> : (
-            <div className="tabellenrahmen"><table>
+            <div className="tabellenrahmen"><table className="karten">
               <thead><tr><th>Projekt</th><th>Verantwortlich</th><th className="rechts">Budget</th><th className="rechts">Ist</th><th className="rechts">Aufträge</th>
                 <th className="rechts">Geplant</th><th className="rechts">Prognose</th><th style={{ minWidth: 140 }}>Verteilung</th><th className="rechts">Frei / über</th></tr></thead>
               <tbody>{d.projekte.map((p) => {
                 const frei = p.frei == null ? null : Number(p.frei);
                 return (
                   <tr key={p.id} className="klickbar" onClick={() => onProjekt(p.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onProjekt(p.id)}>
-                    <td><b>{p.name}</b><div className="mu klein">{[p.projektart, p.phase].filter(Boolean).join(' · ')}
+                    <td className="kt"><b>{p.name}</b><div className="mu klein">{[p.projektart, p.phase].filter(Boolean).join(' · ')}
                       {p.auftraege_beantragt > 0 && <> · <span className="wartet-text">{p.auftraege_beantragt} wartet auf Freigabe</span></>}</div></td>
-                    <td>{p.verantwortlich ?? '–'}</td>
-                    <td className="rechts">{p.budget == null ? <span className="mu">–</span> : eur(p.budget)}</td>
-                    <td className="rechts">{eur(p.ist)}</td><td className="rechts">{eur(p.offen)}</td><td className="rechts">{eur(p.geplant)}</td>
-                    <td className="rechts"><b>{eur(p.prognose)}</b></td>
-                    <td><Kostenbalken klein budget={p.budget} ist={p.ist} offen={p.offen} geplant={p.geplant} /></td>
-                    <td className={`rechts${frei != null && frei < 0 ? ' warn' : ''}`}>
+                    <td className="kw" data-l="Verantwortlich">{p.verantwortlich ?? '–'}</td>
+                    <td className="rechts" data-l="Budget">{p.budget == null ? <span className="mu">–</span> : eur(p.budget)}</td>
+                    <td className="rechts" data-l="Ist">{eur(p.ist)}</td><td className="rechts" data-l="Aufträge">{eur(p.offen)}</td><td className="rechts" data-l="Geplant">{eur(p.geplant)}</td>
+                    <td className="rechts" data-l="Prognose"><b>{eur(p.prognose)}</b></td>
+                    <td className="kb"><Kostenbalken klein budget={p.budget} ist={p.ist} offen={p.offen} geplant={p.geplant} /></td>
+                    <td className={`rechts${frei != null && frei < 0 ? ' warn' : ''}`} data-l="Frei / über">
                       {frei == null ? <span className="mu">kein Budget</span> : frei < 0 ? <b>▲ {eur(-frei)} über</b> : <b className="gut-text">{eur(frei)} frei</b>}
                       {frei != null && Number(p.budget) > 0 && <div className="mu klein">{Math.round((Number(p.prognose) / Number(p.budget)) * 100)} %</div>}
                     </td>
                   </tr>);
               })}</tbody>
-              <tfoot><tr><td><b>Summe</b></td><td /><td className="rechts"><b>{eur(s!.budget)}</b></td><td className="rechts"><b>{eur(s!.ist)}</b></td>
-                <td className="rechts"><b>{eur(s!.offen)}</b></td><td className="rechts"><b>{eur(s!.geplant)}</b></td><td className="rechts"><b>{eur(s!.prognose)}</b></td><td />
-                <td className={`rechts${rest < 0 ? ' warn' : ''}`}><b>{s!.budget ? (rest < 0 ? `▲ ${eur(-rest)} über` : `${eur(rest)} frei`) : ''}</b></td></tr></tfoot>
+              <tfoot><tr><td className="kt"><b>Summe</b></td><td /><td className="rechts" data-l="Budget"><b>{eur(s!.budget)}</b></td><td className="rechts" data-l="Ist"><b>{eur(s!.ist)}</b></td>
+                <td className="rechts" data-l="Aufträge"><b>{eur(s!.offen)}</b></td><td className="rechts" data-l="Geplant"><b>{eur(s!.geplant)}</b></td><td className="rechts" data-l="Prognose"><b>{eur(s!.prognose)}</b></td><td />
+                <td className={`rechts${rest < 0 ? ' warn' : ''}`} data-l="Frei / über"><b>{s!.budget ? (rest < 0 ? `▲ ${eur(-rest)} über` : `${eur(rest)} frei`) : ''}</b></td></tr></tfoot>
             </table></div>
           )}
         </div>

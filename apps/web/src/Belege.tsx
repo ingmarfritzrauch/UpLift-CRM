@@ -108,15 +108,15 @@ function Fehlend({ liste, onProjekt }: { liste: FehlenderBeleg[]; onProjekt: (id
   return (<>
     <p className="mu klein" style={{ marginTop: 0 }}>Freigegebene Aufträge, deren Beleg überfällig ist. Ihr Wert zählt als Kosten im Budget.
       Kommt keine Rechnung, bleibt es dabei, auch wenn der Auftrag abgeschlossen wird. Nur ein Storno gibt das Budget frei.</p>
-    <div className="tabellenrahmen"><table>
+    <div className="tabellenrahmen"><table className="karten">
       <thead><tr><th>Auftrag</th><th>Projekt</th><th>Lieferant</th><th>Ausführung</th><th>Zahlweg</th><th>Beleg bis</th><th className="rechts">Wert netto</th></tr></thead>
       <tbody>{liste.map((a) => (
         <tr key={a.id}>
-          <td><b>{a.auftragsnr}</b> {a.beschreibung}</td>
-          <td><button className="lnk" onClick={() => onProjekt(a.projekt_id)}>{a.projekt}</button></td>
-          <td>{a.lieferant}</td><td>{a.ausfuehrend ?? '–'}</td><td>{ZAHLWEGE[a.zahlweg]}</td>
-          <td>{tag(a.erwartet)}<div><span className="chip warn">{a.tage} Tag{a.tage === 1 ? '' : 'e'} überfällig</span></div></td>
-          <td className="rechts">{eur2(a.betrag)}</td>
+          <td className="kt"><b>{a.auftragsnr}</b> {a.beschreibung}</td>
+          <td data-l="Projekt"><button className="lnk" onClick={() => onProjekt(a.projekt_id)}>{a.projekt}</button></td>
+          <td data-l="Lieferant">{a.lieferant}</td><td data-l="Ausführung">{a.ausfuehrend ?? '–'}</td><td data-l="Zahlweg">{ZAHLWEGE[a.zahlweg]}</td>
+          <td data-l="Beleg bis">{tag(a.erwartet)}<div><span className="chip warn">{a.tage} Tag{a.tage === 1 ? '' : 'e'} überfällig</span></div></td>
+          <td className="rechts" data-l="Wert netto">{eur2(a.betrag)}</td>
         </tr>))}</tbody>
     </table></div>
   </>);
