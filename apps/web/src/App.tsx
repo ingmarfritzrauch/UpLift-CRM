@@ -6,12 +6,13 @@ import { Budget } from './Budget';
 import { Dashboard } from './Dashboard';
 import { Firmenliste, NeueFirma } from './Firmenliste';
 import { Projektkarte, Projektliste } from './Projekte';
+import { Einstellungen } from './Einstellungen';
 import { Studio } from './Studio';
 import { Tagebuch } from './Tagebuch';
 
 type Ansicht = { art: 'liste' } | { art: 'tagebuch' } | { art: 'firma'; id: string; personId?: string }
   | { art: 'dashboard' } | { art: 'projekte' } | { art: 'projekt'; id: string }
-  | { art: 'belege'; reiter?: 'offen' | 'fehlt' } | { art: 'budget' } | { art: 'studio' };
+  | { art: 'belege'; reiter?: 'offen' | 'fehlt' } | { art: 'budget' } | { art: 'studio' } | { art: 'einstellungen' };
 
 const NAVIGATOR: [string, string, boolean][] = [
   ['dashboard', 'Dashboard', true],
@@ -25,6 +26,7 @@ const NAVIGATOR: [string, string, boolean][] = [
   ['studio', 'Studio', true],
   ['anfragen', 'Anfragen', false],
   ['auswahl', 'Auswahl', false],
+  ['einstellungen', 'Einstellungen', true],
 ];
 
 export function App() {
@@ -62,7 +64,7 @@ export function App() {
   const darfAnlegen = mandant?.rolle && mandant.rolle !== 'leser';
   const bereich = ansicht.art === 'tagebuch' ? 'tagebuch' : ansicht.art === 'dashboard' ? 'dashboard'
     : ansicht.art === 'projekte' || ansicht.art === 'projekt' ? 'projekt' : ansicht.art === 'belege' ? 'belege'
-    : ansicht.art === 'budget' ? 'budget' : ansicht.art === 'studio' ? 'studio' : 'firma';
+    : ansicht.art === 'budget' ? 'budget' : ansicht.art === 'studio' ? 'studio' : ansicht.art === 'einstellungen' ? 'einstellungen' : 'firma';
   /** Beim Wechsel von Benutzer oder Mandant: Listenansichten bleiben, Datensätze schließen. */
   const behalten = (a: Ansicht): Ansicht => (a.art === 'firma' ? { art: 'liste' } : a.art === 'projekt' ? { art: 'projekte' } : a);
 
@@ -106,7 +108,7 @@ export function App() {
             <button key={k} disabled={!aktiv} className={k === bereich ? 'an' : ''} aria-current={k === bereich ? 'page' : undefined}
               title={aktiv ? undefined : 'Kommt in einem späteren Schritt'}
               onClick={() => aktiv && setAnsicht(k === 'tagebuch' ? { art: 'tagebuch' } : k === 'dashboard' ? { art: 'dashboard' }
-                : k === 'projekt' ? { art: 'projekte' } : k === 'belege' ? { art: 'belege' } : k === 'budget' ? { art: 'budget' } : k === 'studio' ? { art: 'studio' } : { art: 'liste' })}>
+                : k === 'projekt' ? { art: 'projekte' } : k === 'belege' ? { art: 'belege' } : k === 'budget' ? { art: 'budget' } : k === 'studio' ? { art: 'studio' } : k === 'einstellungen' ? { art: 'einstellungen' } : { art: 'liste' })}>
               {label}
             </button>
           ))}
@@ -138,7 +140,9 @@ export function App() {
             <Budget key={`${ich!.id}-${mandant.id}`} mandant={mandant} melden={melden}
               onProjekt={(id) => setAnsicht({ art: 'projekt', id })} onBelege={(reiter) => setAnsicht({ art: 'belege', reiter })} />
           )}
-          {mandant && ansicht.art === 'studio' && <Studio key={`${ich!.id}-${mandant.id}`} ich={ich!} mandant={mandant} melden={melden} />}
+          {mandant && ansicht.art === 'studio' && <Studio key={`${ich!.id}-${mandant.id}`} ich={ich!} mandant={mandant} melden={melden}
+            onEinstellungen={() => setAnsicht({ art: 'einstellungen' })} />}
+          {mandant && ansicht.art === 'einstellungen' && <Einstellungen key={`${ich!.id}-${mandant.id}`} mandant={mandant} melden={melden} />}
           {mandant && ansicht.art === 'projekt' && (
             <Projektkarte key={ansicht.id} id={ansicht.id} mandant={mandant} melden={melden}
               onZurueck={() => setAnsicht({ art: 'projekte' })}

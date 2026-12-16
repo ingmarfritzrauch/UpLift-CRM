@@ -1,0 +1,38 @@
+/* Einstellungen: Medien-Shop gestalten und einbinden (eigene Datei, damit styles.css unberührt bleibt) */
+.link { border: 0; background: none; padding: 0; color: var(--ac); cursor: pointer; text-decoration: underline; font: inherit; }
+.einstellungen .reiter.klein { margin-top: 4px; }
+.einstellungen .reiter.klein button { padding: 7px 12px; font-size: 13.5px; }
+.einstellungen .felder.einspaltig { grid-template-columns: 1fr; }
+.einstellungen .felder textarea, .einstellungen textarea.domains, .einstellungen td input {
+  width: 100%; padding: 5px 8px; border: 1px solid var(--ln); border-radius: 8px; background: var(--bg); font: inherit; color: inherit;
+}
+.einstellungen td input.zahl { width: 70px; text-align: right; }
+.einstellungen label.haken { display: flex; gap: 8px; align-items: flex-start; }
+.einstellungen label.haken input { width: auto; margin-top: 3px; }
+.einstellungen .farbe { display: flex; gap: 8px; align-items: center; }
+.einstellungen .farbe input { width: 48px; height: 32px; padding: 2px; }
+.shop-raster { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 28px; }
+@media (max-width: 900px) { .shop-raster { grid-template-columns: 1fr; } }
+.bilder { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.bildfeld { border: 1px solid var(--ln); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.bildfeld img { max-width: 100%; max-height: 110px; object-fit: contain; align-self: flex-start; border-radius: 6px; }
+.bildfeld img.hintergrund { width: 100%; object-fit: cover; }
+.bildfeld .leer { padding: 12px 0; }
+.shop-vorschau { border: 1px solid var(--ln); border-radius: 12px; overflow: hidden; background: #f3f4f7; color: #16181d; font-size: 12px; }
+.shop-vorschau .held { min-height: 190px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 18px;
+  text-align: center; color: #fff; background: linear-gradient(160deg, var(--sf), #0b0d12) center / cover; }
+.shop-vorschau .held img { max-height: 40px; max-width: 120px; }
+.shop-vorschau .held b { font-size: 20px; text-shadow: 0 1px 6px rgb(0 0 0 / .4); }
+.shop-vorschau .held span { max-width: 90%; text-shadow: 0 1px 6px rgb(0 0 0 / .4); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.shop-vorschau .suchleiste { font-style: normal; background: #fff; color: #646b7a; border-radius: 999px; padding: 4px 4px 4px 12px; width: 70%; display: flex;
+  justify-content: space-between; align-items: center; }
+.shop-vorschau .suchleiste em { font-style: normal; background: var(--sf); color: #fff; border-radius: 999px; padding: 3px 12px; }
+.shop-vorschau .nav { background: #fff; display: flex; gap: 14px; padding: 8px 12px; border-bottom: 1px solid #e1e4ea; overflow: hidden; white-space: nowrap; color: #646b7a; }
+.shop-vorschau .nav u { text-decoration: none; color: #16181d; font-weight: 600; border-bottom: 2px solid var(--sf); }
+.shop-vorschau .kacheln { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 12px; }
+.shop-vorschau .kacheln div { background: #fff; border: 1px solid #e1e4ea; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; }
+.shop-vorschau .kacheln i { aspect-ratio: 4 / 3; background: repeating-linear-gradient(45deg, #e9ebf0 0 6px, #f3f4f7 6px 12px); }
+.shop-vorschau .kacheln b, .shop-vorschau .kacheln small { padding: 0 6px; }
+.shop-vorschau .kacheln small { color: #646b7a; padding-bottom: 6px; }
+.einbettcode { white-space: pre-wrap; overflow-wrap: anywhere; }
+.einbettvorschau { width: 100%; height: 560px; border: 1px solid var(--ln); border-radius: 12px; background: #fff; }

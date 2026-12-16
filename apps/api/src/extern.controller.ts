@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Patch, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import type { Request } from 'express';
 import { randomBytes } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { AuthGuard, BenutzerId } from './auth';
@@ -6,6 +7,7 @@ import { DbService } from './db.service';
 import { felder, setzen, uuid } from './eingabe';
 import { nichtsGetroffen } from './firmen.controller';
 import { sha256 } from './schnittstelle.controller';
+import { MEDIUM_TYPEN, liste } from './studio.controller';
 
 /**
  * Interne Verwaltung des Portals für Externe: Konten von Lieferanten, Fotografen, Agenturen und Shop-Kunden
@@ -172,4 +174,127 @@ export class ExternController {
          join app.nutzungslizenz n on n.id = d.nutzungslizenz_id
          where d.mandant_id = $1 order by d.bestaetigt_am desc limit 500`, [m])).rows);
   }
+
+  // ---------------------------------------------------------------- Shop: Aussehen, Kollektionen, Einbindung (Einstellungen)
+
+  /** Einstellungen des Shops eines Mandanten (ohne Bilddaten) und seine Kollektionen. */
+  @Get('shop')
+  shop(@BenutzerId() b: string, @Query('mandant') mandant?: string) {
+    const m = uuid(mandant, 'mandant');
+    return this.db.alsBenutzer(b, async (c) => {
+      const mm = (await c.query('select id, name, kurz, farbe from app.mandant where id = $1', [m])).rows[0];
+      if (!mm) throw new NotFoundException('Mandant nicht gefunden.');
+      const e = await shopLaden(c, m);
+      const kollektionen = (await c.query(
+        'select id, name, beschreibung, schlagwort, reihenfolge from app.shop_kollektion where mandant_id = $1 order by reihenfolge, name', [m])).rows;
+      const darf = (await c.query('select app.darf_loeschen($1) as ok', [m])).rows[0].ok;
+      return {
+        mandant: mm, bearbeiten: darf, kollektionen,
+        einstellung: e ?? { aktiv: true, gaeste: false, titel: null, einleitung: null, farbe: null, domains: [], logo: false, hintergrund: false },
+        portal_pfad: `/portal/${String(mm.kurz).toLowerCase()}`,
+      };
+    });
+  }
+
+  /** Aussehen und Zugang speichern (Mandantenleiter, Administratoren). */
+  @Put('shop')
+  shopSpeichern(@BenutzerId() b: string, @Body() body: unknown) {
+    const roh = felder(body, ['mandant_id', 'aktiv', 'gaeste', 'titel', 'einleitung', 'farbe'], ['mandant_id']);
+    const m = uuid(roh.mandant_id, 'mandant_id');
+    const w: Record<string, unknown> = {};
+    for (const f of ['aktiv', 'gaeste', 'titel', 'einleitung', 'farbe']) if (f in roh) w[f] = roh[f];
+    for (const f of ['aktiv', 'gaeste']) if (f in w && typeof w[f] !== 'boolean') throw new BadRequestException(`${f} muss wahr oder falsch sein.`);
+    if (w.farbe != null && !/^#[0-9a-fA-F]{6}$/.test(String(w.farbe))) throw new BadRequestException('farbe muss wie #1d2bd8 aussehen.');
+    const bd = body as Record<string, unknown>;
+    if ('domains' in bd) {
+      const d = liste(bd.domains, 'domains').map((x) => x.replace(/\/+$/, ''));
+      for (const x of d) if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(x)) throw new BadRequestException(`Website „${x}“ muss wie https://www.beispiel.de aussehen.`);
+      w.domains = d.slice(0, 20);
+    }
+    const spalten = Object.keys(w);
+    return this.db.alsBenutzer(b, async (c) => {
+      const darf = (await c.query('select app.darf_loeschen($1) as ok', [m])).rows[0].ok;
+      if (!darf) throw new NotFoundException('Nur Mandantenleiter und Administratoren verwalten den Shop.');
+      await c.query(
+        `insert into app.shop_einstellung (mandant_id${spalten.map((x) => ', ' + x).join('')}) values ($1${spalten.map((_, i) => `, $${i + 2}`).join('')})
+         on conflict (mandant_id) do update set ${spalten.length ? spalten.map((x) => `${x} = excluded.${x}`).join(', ') : 'mandant_id = excluded.mandant_id'}`,
+        [m, ...Object.values(w)]);
+      return shopLaden(c, m);
+    });
+  }
+
+  /** Logo (höchstens 1 MB) oder Titelbild (höchstens 5 MB) hochladen: PNG, JPEG oder WebP als Anfragekörper. */
+  @Post('shop/:mandant/bild/:art')
+  @HttpCode(200)
+  bildHochladen(@BenutzerId() b: string, @Param('mandant') mRoh: string, @Param('art') art: string, @Req() req: Request) {
+    const m = uuid(mRoh, 'mandant');
+    if (art !== 'logo' && art !== 'hintergrund') throw new NotFoundException('Nicht gefunden.');
+    const typ = String(req.header('content-type') ?? '').split(';')[0].trim().toLowerCase();
+    const inhalt = req.body;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(typ) || !Buffer.isBuffer(inhalt) || !MEDIUM_TYPEN[typ](inhalt)) {
+      throw new BadRequestException('Bitte ein Bild (PNG, JPEG oder WebP) hochladen.');
+    }
+    const max = art === 'logo' ? 1 : 5;
+    if (inhalt.length > max * 1024 * 1024) throw new BadRequestException(`Das Bild ist größer als ${max} MB.`);
+    return this.db.alsBenutzer(b, async (c) => {
+      const darf = (await c.query('select app.darf_loeschen($1) as ok', [m])).rows[0].ok;
+      if (!darf) throw new NotFoundException('Nur Mandantenleiter und Administratoren verwalten den Shop.');
+      await c.query(
+        `insert into app.shop_einstellung (mandant_id, ${art}, ${art}_mime) values ($1, $2, $3)
+         on conflict (mandant_id) do update set ${art} = excluded.${art}, ${art}_mime = excluded.${art}_mime`, [m, inhalt, typ]);
+      return shopLaden(c, m);
+    });
+  }
+
+  @Post('shop/:mandant/bild/:art/entfernen')
+  @HttpCode(200)
+  bildEntfernen(@BenutzerId() b: string, @Param('mandant') mRoh: string, @Param('art') art: string) {
+    const m = uuid(mRoh, 'mandant');
+    if (art !== 'logo' && art !== 'hintergrund') throw new NotFoundException('Nicht gefunden.');
+    return this.db.alsBenutzer(b, async (c) => {
+      const r = await c.query(`update app.shop_einstellung set ${art} = null, ${art}_mime = null where mandant_id = $1`, [m]);
+      if (!r.rowCount) throw new NotFoundException('Nicht gefunden oder keine Berechtigung.');
+      return shopLaden(c, m);
+    });
+  }
+
+  @Post('kollektionen')
+  kollektionNeu(@BenutzerId() b: string, @Body() body: unknown) {
+    const w = felder(body, ['mandant_id', 'name', 'beschreibung', 'schlagwort', 'reihenfolge'], ['mandant_id', 'name', 'schlagwort']);
+    const m = uuid(w.mandant_id, 'mandant_id');
+    return this.db.alsBenutzer(b, async (c) => (await c.query(
+      `insert into app.shop_kollektion (mandant_id, name, beschreibung, schlagwort, reihenfolge) values ($1, $2, $3, $4, $5)
+       returning id, name, beschreibung, schlagwort, reihenfolge`,
+      [m, w.name, w.beschreibung ?? null, w.schlagwort, Number(w.reihenfolge ?? 0) || 0])).rows[0]);
+  }
+
+  @Patch('kollektionen/:id')
+  kollektionAendern(@BenutzerId() b: string, @Param('id') idRoh: string, @Body() body: unknown) {
+    const id = uuid(idRoh);
+    const w: Record<string, unknown> = felder(body, ['name', 'beschreibung', 'schlagwort', 'reihenfolge']);
+    if (!Object.keys(w).length) throw new BadRequestException('Nichts zu ändern.');
+    if ('reihenfolge' in w) w.reihenfolge = Number(w.reihenfolge) || 0;
+    const { sql, params } = setzen(w, 2);
+    return this.db.alsBenutzer(b, async (c) => {
+      const r = await c.query(`update app.shop_kollektion set ${sql} where id = $1 returning id, name, beschreibung, schlagwort, reihenfolge`, [id, ...params]);
+      if (!r.rowCount) await nichtsGetroffen(c, 'shop_kollektion', id);
+      return r.rows[0];
+    });
+  }
+
+  @Delete('kollektionen/:id')
+  @HttpCode(204)
+  async kollektionLoeschen(@BenutzerId() b: string, @Param('id') idRoh: string) {
+    const id = uuid(idRoh);
+    await this.db.alsBenutzer(b, async (c) => {
+      const r = await c.query('delete from app.shop_kollektion where id = $1', [id]);
+      if (!r.rowCount) await nichtsGetroffen(c, 'shop_kollektion', id);
+    });
+  }
+}
+
+async function shopLaden(c: PoolClient, m: string) {
+  return (await c.query(
+    `select aktiv, gaeste, titel, einleitung, farbe, domains, logo is not null as logo, hintergrund is not null as hintergrund, geaendert_am
+     from app.shop_einstellung where mandant_id = $1`, [m])).rows[0] ?? null;
 }
