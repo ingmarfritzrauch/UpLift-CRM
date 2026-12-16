@@ -9,13 +9,13 @@ Eigenes CRM für mehrere Mandanten mit Mandantenwechsel per Klick, gezielter Fre
 
 | Bereich | Stand |
 | --- | --- |
-| Datenbank | Mandanten, Benutzer mit Rolle je Mandant, Firma, Kontaktperson, Kundenkonto (NAV-Debitor), Freigaben, Tagebuch, Änderungsprotokoll |
+| Datenbank | Mandanten, Benutzer mit Rolle je Mandant, Firma, Kontaktperson, Kundenkonto (NAV-Debitor), Freigaben, Tagebuch, Projekte mit Kosten, Marketing-Budgets, Änderungsprotokoll |
 | Rechte | In PostgreSQL per Row-Level-Security erzwungen; die Anwendung kann sie nicht umgehen |
-| Server | REST-API für Firmen, Personen, Kundenkonten, Suche, Freigaben und Tagebuch |
-| Oberfläche | Mandantenwahl, Suche (auch über alle Mandanten), Firmenliste, Firmenkarte mit Reitern Tagebuch, Kontaktpersonen, Kundenkonten, Freigaben, Notiz; Tagebuch mit Woche, Gruppe und Liste |
+| Server | REST-API für Firmen, Personen, Kundenkonten, Suche, Freigaben, Tagebuch, Projekte mit Kosten und Marketing-Budgets |
+| Oberfläche | Mandantenwahl, Suche (auch über alle Mandanten), Firmenliste, Firmenkarte mit Reitern Tagebuch, Kontaktpersonen, Kundenkonten, Freigaben, Notiz; Tagebuch mit Woche, Gruppe und Liste; Projektliste und Projektkarte mit „Kosten & Budget“; Dashboard mit Marketing-Budgets |
 | Anmeldung | Nur Entwicklungsmodus mit Testbenutzern; Microsoft 365 (Entra ID) folgt |
 | Betrieb | Ein Container (Dockerfile) für Server und Oberfläche, Passwortschutz für den Testzugang; Anleitung in [docs/betrieb.md](docs/betrieb.md). Eigener Server bei IONOS vorbereitet, automatisches Ausrollen per GitHub Actions: [deploy/ionos](deploy/ionos/README.md) |
-| Noch nicht umgesetzt | Kontakt-Navigator, Verkauf und Angebote, Projekte, Anfragen, Auswahlen, Marketing, Dashboards, NAV-Schnittstelle, Migration aus SuperOffice |
+| Noch nicht umgesetzt | Kontakt-Navigator, Verkauf und Angebote, bei Projekten Ablauf, beteiligte Firmen, Verkäufe und automatisches Auslesen hochgeladener Rechnungen, Anfragen, Auswahlen, Marketing (Mailings, Formulare), NAV-Schnittstelle, Migration aus SuperOffice |
 
 ### Rollen
 
@@ -37,6 +37,20 @@ Termine, Telefonate, Aufgaben und Notizen. Ein Eintrag gehört dem Mandanten, in
 - **Löschen:** Mandantenleiter und Administratoren; Vertrieb nur selbst angelegte Einträge.
 - **Ansichten:** *Woche* zeigt die eigenen Einträge, *Gruppe* die Mitarbeiter des Mandanten nebeneinander, *Liste* alle Einträge der Woche samt überfälliger Aufgaben. Der Schalter „Termine aller Mandanten“ blendet Einträge aus anderen Mandanten ein.
 - **Belegt:** Termine, die man nicht sehen darf, zeigt die Gruppenansicht nur als grauen Block mit Uhrzeit und Mandantenkürzel – ohne Titel und Firma.
+
+### Projekte und Kosten
+
+Übernommen aus dem Prototyp (Reiter „Kosten & Budget“). Ein Projekt hat ein Budget und drei Arten von Kosten:
+
+- **Rechnungen** sind Ist-Kosten (netto). Eine Rechnung kann einem freigegebenen Auftrag zugeordnet werden.
+- **Freigegebene Aufträge** sind künftige Kosten. Offen ist der Auftragswert abzüglich der schon zugeordneten Rechnungen. Ein abgeschlossener oder stornierter Auftrag zählt nicht mehr.
+- **Geplante Kosten** sind Schätzungen ohne Auftrag.
+
+Prognose = Ist + offene Aufträge + geplant. Sehen dürfen alle Benutzer des Mandanten, erfassen alle, die dort schreiben dürfen.
+
+### Marketing-Budgets im Dashboard
+
+Mandantenleiter und Administratoren vergeben je Jahr Marketing-Budgets (etwa „Messen“ oder „Online-Werbung“). Projekte werden einem Marketing-Budget zugeordnet. Das Dashboard zeigt je Budget und in Summe: vergeben, an Projekte verteilt, Ist, offene Aufträge, **Gesamtausgaben (Ist + offene Aufträge)** und verfügbar. Ein Klick auf ein Budget zeigt seine Projekte.
 
 ## Aufbau
 
