@@ -1,0 +1,23 @@
+{
+  "name": "uplift-crm",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "db:migrate": "node db/migrate.mjs",
+    "db:seed": "node db/migrate.mjs --seed",
+    "test:db": "node --test db/test/*.test.mjs",
+    "dev:api": "npm run dev -w apps/api",
+    "dev:web": "npm run dev -w apps/web",
+    "build": "npm run build -w apps/api && npm run build -w apps/web",
+    "test": "npm run test:db && npm test -w apps/api"
+  },
+  "devDependencies": {
+    "pg": "^8.23.1"
+  }
+}
