@@ -31,3 +31,32 @@ jobs:
       - run: npm run db:seed
       - run: npm test
       - run: npm run build
+
+  container:
+    # Baut das Betriebs-Image und startet es einmal gegen eine leere Datenbank.
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:16
+        env:
+          POSTGRES_USER: crm_owner
+          POSTGRES_PASSWORD: dev
+          POSTGRES_DB: crm
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U crm_owner" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t uplift-crm .
+      - name: Starten und prüfen
+        run: |
+          docker run -d --name crm --network host \
+            -e DATABASE_URL_ADMIN=postgresql://crm_owner:dev@localhost:5432/crm \
+            -e APP_DB_PASSWORD=app-passwort-nur-fuer-ci \
+            -e AUTH_MODUS=dev -e TESTZUGANG_PASSWORT=ci-testzugang-passwort \
+            -e BEISPIELDATEN=1 uplift-crm
+          for i in $(seq 1 30); do curl -sf localhost:3000/api/gesundheit && break; sleep 1; done
+          docker logs crm
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:3000/)" = 401
+          curl -sf -u x:ci-testzugang-passwort localhost:3000/ | grep -q '<title>Uplift CRM</title>'
+          curl -sf -u x:ci-testzugang-passwort -H 'x-benutzer: ap@uplift.example' localhost:3000/api/ich | grep -q 'Anna Pichler'

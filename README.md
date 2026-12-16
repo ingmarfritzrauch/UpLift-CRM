@@ -14,6 +14,7 @@ Eigenes CRM für mehrere Mandanten mit Mandantenwechsel per Klick, gezielter Fre
 | Server | REST-API für Firmen, Personen, Kundenkonten, Suche, Freigaben und Tagebuch |
 | Oberfläche | Mandantenwahl, Suche (auch über alle Mandanten), Firmenliste, Firmenkarte mit Reitern Tagebuch, Kontaktpersonen, Kundenkonten, Freigaben, Notiz; Tagebuch mit Woche, Gruppe und Liste |
 | Anmeldung | Nur Entwicklungsmodus mit Testbenutzern; Microsoft 365 (Entra ID) folgt |
+| Betrieb | Ein Container (Dockerfile) für Server und Oberfläche, Passwortschutz für den Testzugang; Anleitung in [docs/betrieb.md](docs/betrieb.md). Noch bei keinem Anbieter eingerichtet |
 | Noch nicht umgesetzt | Kontakt-Navigator, Verkauf und Angebote, Projekte, Anfragen, Auswahlen, Marketing, Dashboards, NAV-Schnittstelle, Migration aus SuperOffice |
 
 ### Rollen
@@ -43,7 +44,9 @@ Termine, Telefonate, Aufgaben und Notizen. Ein Eintrag gehört dem Mandanten, in
 apps/api     NestJS-Server (TypeScript), verbindet sich als Rolle crm_app
 apps/web     React-Oberfläche (Vite)
 db/          Migrationen, Beispieldaten, Tests der Zugriffsregeln
-docs/        Konzeptzusammenfassung
+docs/        Konzeptzusammenfassung, Betrieb
+scripts/     Start im Container
+Dockerfile   Betriebs-Image
 ```
 
 ## Lokal starten
@@ -83,4 +86,4 @@ Die Tests brauchen eine Datenbank mit Beispieldaten (`npm run db:seed`). Auf Git
 ## Wichtig
 
 - Keine echten Kundendaten einchecken, auch nicht als Testdaten.
-- `AUTH_MODUS=dev` niemals in einer erreichbaren Umgebung mit echten Daten verwenden: Jeder könnte sich als beliebiger Benutzer ausgeben.
+- `AUTH_MODUS=dev` niemals in einer erreichbaren Umgebung mit echten Daten verwenden: Jeder könnte sich als beliebiger Benutzer ausgeben. Im Betrieb startet der Server damit nur hinter einem Testzugang-Passwort.

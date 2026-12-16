@@ -7,12 +7,26 @@ import { Pool, PoolClient } from 'pg';
  * app.benutzer_id gesetzt ist. Die Row-Level-Security der Datenbank entscheidet
  * dann, was dieser Benutzer sehen und ändern darf.
  */
+/**
+ * Verbindung der Anwendungsrolle crm_app. Ohne DATABASE_URL wird sie aus DATABASE_URL_ADMIN
+ * und APP_DB_PASSWORD abgeleitet (gleicher Server, Benutzer crm_app); das genügt bei Anbietern,
+ * die nur eine Verbindungsadresse für den Eigentümer liefern.
+ */
+export function appVerbindung(env = process.env): string | undefined {
+  if (env.DATABASE_URL) return env.DATABASE_URL;
+  if (!env.DATABASE_URL_ADMIN || !env.APP_DB_PASSWORD) return undefined;
+  const u = new URL(env.DATABASE_URL_ADMIN);
+  u.username = 'crm_app';
+  u.password = encodeURIComponent(env.APP_DB_PASSWORD);
+  return u.toString();
+}
+
 @Injectable()
 export class DbService implements OnModuleDestroy {
   private readonly pool: Pool;
 
   constructor() {
-    const url = process.env.DATABASE_URL;
+    const url = appVerbindung();
     if (!url) throw new Error('DATABASE_URL fehlt (siehe .env.example).');
     this.pool = new Pool({ connectionString: url, max: Number(process.env.DB_POOL_MAX ?? 10) });
   }
