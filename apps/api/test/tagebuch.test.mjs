@@ -139,7 +139,11 @@ describe('Tagebuch-API', { skip: !url && 'DATABASE_URL nicht gesetzt' }, () => {
 
   it('lehnt ungültige Eingaben verständlich ab', async () => {
     const basisWerte = { mandant_id: MS, typ: 'termin', titel: 'Test', datum: plus(montag, 1) };
-    const fall = async (extra) => api('ap@uplift.example', 'POST', '/api/aktivitaeten', { ...basisWerte, ...extra });
+    const fall = async (extra) => {
+      const r = await api('ap@uplift.example', 'POST', '/api/aktivitaeten', { ...basisWerte, ...extra });
+      if (r.status === 201) angelegt.push(r.body.id); // unerwartet angelegt: trotzdem aufräumen
+      return r;
+    };
 
     assert.equal((await fall({ typ: 'party' })).status, 400);
     assert.equal((await fall({ beginn: '25:00' })).status, 400);
