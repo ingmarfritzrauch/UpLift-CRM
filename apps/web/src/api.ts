@@ -248,3 +248,23 @@ export async function mediumUrl(id: string): Promise<string> {
   if (!res.ok) throw new ApiFehler(res.status, 'Datei konnte nicht geladen werden.');
   return URL.createObjectURL(await res.blob());
 }
+
+export type ShopEinstellung = {
+  aktiv: boolean; gaeste: boolean; titel: string | null; einleitung: string | null; farbe: string | null; domains: string[];
+  logo: boolean; hintergrund: boolean; geaendert_am?: string | null;
+};
+export type Kollektion = { id: string; name: string; beschreibung: string | null; schlagwort: string; reihenfolge: number };
+export type ShopVerwaltung = {
+  mandant: { id: string; name: string; kurz: string; farbe: string }; bearbeiten: boolean;
+  kollektionen: Kollektion[]; einstellung: ShopEinstellung; portal_pfad: string;
+};
+
+/** Logo oder Titelbild des Medien-Shops hochladen (PNG, JPEG, WebP). */
+export async function shopBildHochladen(mandantId: string, art: 'logo' | 'hintergrund', datei: File): Promise<ShopEinstellung> {
+  const res = await fetch(`/api/extern/shop/${mandantId}/bild/${art}`, {
+    method: 'POST', headers: { 'content-type': datei.type || 'application/octet-stream', 'x-benutzer': benutzer }, body: datei,
+  });
+  const daten = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiFehler(res.status, daten?.message ?? `Fehler ${res.status}`);
+  return daten as ShopEinstellung;
+}

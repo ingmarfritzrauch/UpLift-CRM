@@ -66,7 +66,7 @@ Studio verwaltet Fotos und andere Medien (JPEG, PNG, WebP, PDF, MP4, höchstens 
 
 ### Portal für Externe und Medien-Shop
 
-Unter `/portal/<kürzel>` (z. B. `/portal/ol`) gibt es je Mandant eine eigene Seite für Externe. Lieferanten, Fotografen und Agenturen laden dort Medien mit Schlagwörtern hoch; die Uploads landen im Studio unter „Eingang von Externen“ und gehen erst nach „Übernehmen“ an NAV oder in den Shop. Kunden sehen im Shop alle Medien mit dem Haken „Im Shop für Kunden“ (geprüft, gültige Lizenz) und bestätigen vor jedem Download unsere Nutzungslizenz und die Bedingungen der Medienlizenz; jede Bestätigung wird mit Wortlaut gespeichert. Konten entstehen über die Registrierung im Portal (intern freigeben) oder intern mit Einladungslink. Mehr: [docs/portal-shop.md](docs/portal-shop.md).
+Unter `/portal/<kürzel>` (z. B. `/portal/ol`) gibt es je Mandant eine eigene Seite für Externe. Lieferanten, Fotografen und Agenturen laden dort Medien mit Schlagwörtern hoch; die Uploads landen im Studio unter „Eingang von Externen“ und gehen erst nach „Übernehmen“ an NAV oder in den Shop. Kunden sehen im Shop alle Medien mit dem Haken „Im Shop für Kunden“ (geprüft, gültige Lizenz) und bestätigen vor jedem Download unsere Nutzungslizenz und die Bedingungen der Medienlizenz; jede Bestätigung wird mit Wortlaut gespeichert. Konten entstehen über die Registrierung im Portal (intern freigeben) oder intern mit Einladungslink. Aussehen (Titelbild, Logo, Farbe, Kollektionen), Gastzugang und das HTML zum Einbinden in die eigene Website stellt jeder Mandant unter **Einstellungen** ein. Mehr: [docs/portal-shop.md](docs/portal-shop.md).
 
 ### Marketing-Budgets im Dashboard
 

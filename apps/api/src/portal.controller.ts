@@ -11,6 +11,7 @@ import { DbService } from './db.service';
 import { felder, uuid } from './eingabe';
 import { sha256 } from './schnittstelle.controller';
 import { MEDIUM_MAX, MEDIUM_TYPEN, liste } from './studio.controller';
+import { zipErstellen } from './zip';
 
 /**
  * Portal für Externe (Version 1):
@@ -70,8 +71,10 @@ function cookieWert(req: Request): string | null {
 }
 
 function cookieSetzen(res: Response, wert: string, sekunden: number) {
-  const sicher = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-  res.setHeader('Set-Cookie', `${COOKIE}=${wert}; Path=/api/portal; HttpOnly; SameSite=Strict; Max-Age=${sekunden}${sicher}`);
+  // Im Betrieb SameSite=None, damit die Anmeldung auch im eingebetteten Shop (iframe auf der eigenen Website) hält.
+  // Schutz gegen fremde Seiten bleibt der Pflichtkopf X-Portal (ohne CORS-Freigabe kann keine fremde Seite ihn setzen).
+  const art = process.env.NODE_ENV === 'production' ? 'SameSite=None; Secure' : 'SameSite=Lax';
+  res.setHeader('Set-Cookie', `${COOKIE}=${wert}; Path=/api/portal; HttpOnly; ${art}; Max-Age=${sekunden}`);
 }
 
 /** Fehler aus den portal_*-Funktionen als HTTP-Antwort. */
@@ -143,7 +146,45 @@ export class PortalOeffentlichController {
     if (!/^[A-Za-z0-9]{1,10}$/.test(kurz)) throw new NotFoundException('Portal nicht gefunden.');
     const { rows } = await this.db.system('select * from app.portal_mandant($1)', [kurz]);
     if (!rows[0]) throw new NotFoundException('Portal nicht gefunden.');
-    return { name: rows[0].name, kurz: rows[0].kurz, farbe: rows[0].farbe };
+    const a = (await this.db.system('select * from app.portal_aussehen($1)', [rows[0].id])).rows[0];
+    const k = rows[0].kurz.toLowerCase();
+    return { name: rows[0].name, kurz: rows[0].kurz, farbe: a.farbe ?? rows[0].farbe, titel: a.titel ?? `Medien-Shop ${rows[0].name}`,
+      einleitung: a.einleitung, logo: a.logo ? `/api/portal/bild/${k}/logo` : null,
+      hintergrund: a.hintergrund ? `/api/portal/bild/${k}/hintergrund` : null, shop_offen: a.aktiv, gaeste: a.aktiv && a.gaeste };
+  }
+
+  /** Logo oder Titelbild des Shops. */
+  @Get('bild/:kurz/:art')
+  async bild(@Param('kurz') kurz: string, @Param('art') art: string, @Res() res: Response) {
+    if (!/^[A-Za-z0-9]{1,10}$/.test(kurz) || !['logo', 'hintergrund'].includes(art)) throw new NotFoundException('Nicht gefunden.');
+    const { rows } = await this.db.system('select b.* from app.portal_mandant($1) m, app.portal_bild(m.id, $2) b', [kurz, art]);
+    if (!rows[0]) throw new NotFoundException('Kein Bild.');
+    res.setHeader('Content-Type', rows[0].mime);
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.send(rows[0].inhalt);
+  }
+
+  /** Stöbern ohne Anmeldung, wenn der Mandant Gäste zulässt. Herunterladen geht nur angemeldet. */
+  @Get('gast/:kurz/shop')
+  async gastShop(@Param('kurz') kurz: string, @Query('q') q?: string) {
+    const m = await this.mandantId(kurz);
+    const a = (await this.db.system('select * from app.portal_aussehen($1)', [m])).rows[0];
+    if (!a.aktiv || !a.gaeste) throw new UnauthorizedException('Bitte anmelden.');
+    const such = (q ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
+    const [medien, kollektionen] = await Promise.all([
+      this.db.system('select * from app.portal_gast_shop($1, $2)', [m, such]),
+      this.db.system('select * from app.portal_kollektionen($1)', [m]),
+    ]);
+    return { geschlossen: false, gast: true, medien: medien.rows, kollektionen: kollektionen.rows, nutzungslizenz: null };
+  }
+
+  @Get('gast/:kurz/vorschau/:id')
+  async gastVorschau(@Param('kurz') kurz: string, @Param('id') idRoh: string, @Res() res: Response) {
+    const m = await this.mandantId(kurz);
+    const { rows } = await this.db.system('select * from app.portal_gast_vorschau($1, $2)', [m, uuid(idRoh)]);
+    if (!rows[0]) throw new NotFoundException('Nicht gefunden.');
+    dateiSenden(res, { ...rows[0], datei_name: 'vorschau' }, 'inline');
   }
 
   private async mandantId(kurz: unknown): Promise<string> {
@@ -319,11 +360,51 @@ export class PortalController {
   @Get('shop')
   async shop(@Konto() k: PortalKonto, @Query('q') q?: string) {
     const such = (q ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
-    const [medien, lizenz] = await Promise.all([
+    const offen = (await this.sys<{ aktiv: boolean }>('select aktiv from app.portal_aussehen($1)', [k.mandant_id]))[0]?.aktiv !== false;
+    if (!offen) return { geschlossen: true, medien: [], kollektionen: [], nutzungslizenz: null };
+    const [medien, lizenz, kollektionen] = await Promise.all([
       this.sys('select * from app.portal_shop($1, $2)', [k.konto_id, such]),
       this.sys('select * from app.portal_nutzungslizenz($1)', [k.konto_id]),
+      this.sys('select * from app.portal_kollektionen($1)', [k.mandant_id]),
     ]);
-    return { medien, nutzungslizenz: lizenz[0] ?? null };
+    return { geschlossen: false, medien, nutzungslizenz: lizenz[0] ?? null, kollektionen };
+  }
+
+  /**
+   * Sammelkorb: Nutzungslizenz und Medienlizenzen für mehrere Medien auf einmal bestätigen (höchstens 50).
+   * Jede Bestätigung wird einzeln gespeichert. Antwort: Adresse für das ZIP-Paket (24 Stunden gültig).
+   */
+  @Post('korb/bestaetigen')
+  async korb(@Konto() k: PortalKonto, @Req() req: Request, @Body() body: unknown) {
+    const w = felder(body, ['nutzungslizenz_id', 'akzeptiert', 'zweck'], ['nutzungslizenz_id']);
+    if (w.akzeptiert !== true) throw new BadRequestException('Bitte die Nutzungslizenz und die Lizenzbedingungen der Medien bestätigen.');
+    const roh = (body as Record<string, unknown>).medien;
+    if (!Array.isArray(roh) || !roh.length || roh.length > 50) throw new BadRequestException('Bitte 1 bis 50 Medien angeben.');
+    const ids = [...new Set(roh.map((x) => uuid(x, 'medien')))];
+    const n = uuid(w.nutzungslizenz_id, 'nutzungslizenz_id');
+    const zweck = w.zweck == null ? null : String(w.zweck).slice(0, 500);
+    const downloads: string[] = [];
+    for (const id of ids) {
+      const r = await this.sys<{ id: string }>('select app.portal_bestaetigen($1, $2, $3, $4, $5) as id', [k.konto_id, id, n, zweck, req.ip ?? null]);
+      downloads.push(r[0].id);
+    }
+    const url = downloads.length === 1 ? `/api/portal/downloads/${downloads[0]}/datei` : `/api/portal/paket?ids=${downloads.join(',')}`;
+    return { downloads, url, gueltig_stunden: 24 };
+  }
+
+  /** ZIP-Paket mit mehreren bestätigten Downloads (ids durch Komma getrennt). */
+  @Get('paket')
+  async paket(@Konto() k: PortalKonto, @Query('ids') idsRoh: string | undefined, @Res() res: Response) {
+    const ids = [...new Set(String(idsRoh ?? '').split(',').filter(Boolean))].slice(0, 50).map((x) => uuid(x, 'ids'));
+    if (!ids.length) throw new BadRequestException('ids fehlt.');
+    const dateien: { name: string; inhalt: Buffer }[] = [];
+    for (const id of ids) {
+      const r = await this.sys<{ datei_name: string; inhalt: Buffer }>('select * from app.portal_shop_datei($1, $2)', [k.konto_id, id]);
+      if (r[0]) dateien.push({ name: r[0].datei_name, inhalt: r[0].inhalt });
+    }
+    if (!dateien.length) throw new NotFoundException('Downloads abgelaufen oder Medien nicht mehr verfügbar. Bitte im Shop erneut bestätigen.');
+    const name = `medien-${k.mandant_kurz.toLowerCase()}-${new Date().toISOString().slice(0, 10)}.zip`;
+    dateiSenden(res, { datei_name: name, mime_typ: 'application/zip', inhalt: zipErstellen(dateien) }, 'attachment');
   }
 
   @Get('shop/:id/vorschau')

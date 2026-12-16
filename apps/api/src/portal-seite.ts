@@ -1,11 +1,15 @@
 import { Controller, Get, Header, Param, Res } from '@nestjs/common';
 import type { Response } from 'express';
+import { DbService } from './db.service';
 
 /**
  * Die Portal-Seite für Externe als eigenständige HTML-Seite (ohne die interne Oberfläche):
- *   /portal/<kürzel>   z. B. /portal/ol für Oberland GmbH
- * Lieferanten, Fotografen und Agenturen laden dort hoch, Kunden nutzen den Shop.
- * Das Skript liegt unter /portal/portal.js (die Sicherheitsrichtlinie erlaubt kein eingebettetes Skript).
+ *   /portal/<kürzel>              z. B. /portal/ol für Oberland GmbH
+ *   /portal/<kürzel>?einbettung=1 kompakte Ansicht für den iframe auf der eigenen Website
+ * Kunden stöbern im Medien-Shop (Startbild, Suche, Kollektionen, Detailansicht, Sammelkorb) und laden nach
+ * Bestätigung der Nutzungslizenz herunter. Lieferanten, Fotografen und Agenturen laden hoch.
+ * Aussehen (Titel, Farbe, Logo, Titelbild) stellt jeder Mandant in den Einstellungen ein.
+ * Skript und Stile liegen unter /portal/portal.js und /portal/portal.css (die Sicherheitsrichtlinie erlaubt kein eingebettetes Skript).
  */
 
 const SEITE = `<!DOCTYPE html>
@@ -14,58 +18,154 @@ const SEITE = `<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Medienportal</title>
-<style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0e18);--pn:light-dark(#f4f5f9,#151728);--ln:light-dark(#dde0ea,#2a2e45);--ink:light-dark(#14110f,#eceef7);--mu:light-dark(#5b6072,#9da3bd);--ac:light-dark(#1d2bd8,#8d97ff);--ok:#1f8a4c;--warn:#c27c0e;--bad:#b4232c}
-*{box-sizing:border-box}
-body{margin:0;background:var(--pn);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
-header{background:var(--bg);border-bottom:1px solid var(--ln);padding:14px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-header .logo{width:34px;height:34px;border-radius:9px;background:var(--mf,var(--ac));color:#fff;display:grid;place-items:center;font-weight:800}
-header h1{font-size:18px;margin:0}header .mu{font-size:13px}header .rechts{margin-left:auto;display:flex;gap:8px;align-items:center}
-main{max-width:1100px;margin:0 auto;padding:20px}
-.karte{background:var(--bg);border:1px solid var(--ln);border-radius:12px;padding:18px;margin-bottom:16px}
-.schmal{max-width:480px;margin:20px auto}
-h2{font-size:17px;margin:0 0 12px}
-label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mu);margin-bottom:10px}
-label.check{flex-direction:row;align-items:flex-start;gap:8px;color:var(--ink)}
-input,select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--ln);border-radius:8px;padding:8px 10px}
-textarea{min-height:70px}
-button{font:inherit;border:1px solid var(--ln);background:var(--bg);color:var(--ink);border-radius:8px;padding:8px 14px;cursor:pointer}
-button.pri{background:var(--ac);border-color:var(--ac);color:#fff}button:disabled{opacity:.5;cursor:default}
-button.link{border:0;background:none;color:var(--ac);padding:0;text-decoration:underline}
-.mu{color:var(--mu)}.fehler{color:var(--bad)}.ok{color:var(--ok)}
-.reiter{display:flex;gap:6px;margin-bottom:14px}.reiter button[aria-selected=true]{background:var(--ac);color:#fff;border-color:var(--ac)}
-.raster{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
-.medium{background:var(--bg);border:1px solid var(--ln);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
-.medium .bild{aspect-ratio:4/3;background:var(--pn);display:grid;place-items:center;color:var(--mu)}
-.medium .bild img{width:100%;height:100%;object-fit:contain;-webkit-user-drag:none}
-.medium .txt{padding:10px 12px;display:flex;flex-direction:column;gap:6px;flex:1}
-.chips{display:flex;flex-wrap:wrap;gap:5px}.chip{font-size:12px;border-radius:99px;padding:1px 8px;background:var(--pn);border:1px solid var(--ln)}
-.chip.ok{color:var(--ok)}.chip.warn{color:var(--warn)}.chip.bad{color:var(--bad)}
-.ablage{border:2px dashed var(--ln);border-radius:12px;padding:20px;text-align:center;cursor:pointer;display:block;color:var(--ink)}
-.ablage input{display:none}
-.zeilen{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}@media(max-width:640px){.zeilen{grid-template-columns:1fr}}
-dialog{border:1px solid var(--ln);border-radius:14px;max-width:640px;width:calc(100% - 24px);background:var(--bg);color:var(--ink);padding:20px}
-dialog::backdrop{background:rgb(0 0 0/.4)}
-.lizenztext{white-space:pre-wrap;max-height:240px;overflow:auto;background:var(--pn);border-radius:8px;padding:10px;font-size:13px}
-table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--ln);vertical-align:top}
-</style>
+<title>Medien-Shop</title>
+<link rel="stylesheet" href="/portal/portal.css">
 </head>
 <body>
-<header><div class="logo" id="logo">U</div><div><h1 id="titel">Medienportal</h1><div class="mu" id="untertitel">Uploads für Partner · Medien-Shop für Kunden</div></div><div class="rechts" id="kopf"></div></header>
-<main id="inhalt"><p class="mu">Lädt …</p></main>
+<div id="app"><p class="laedt">Lädt …</p></div>
 <script src="/portal/portal.js"></script>
 </body>
 </html>`;
+
+const STIL = `
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111318);--pn:light-dark(#f3f4f7,#181b22);--ln:light-dark(#e1e4ea,#2b303b);--ink:light-dark(#16181d,#eceef3);--mu:light-dark(#646b7a,#9aa1b1);--mf:#1d2bd8;--ok:#1f8a4c;--warn:#c27c0e;--bad:#b4232c}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--pn);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--mf)}
+.laedt{padding:40px;text-align:center;color:var(--mu)}
+.mu{color:var(--mu)}.fehler{color:var(--bad)}.ok{color:var(--ok)}
+.btn{border:1px solid var(--ln);background:var(--bg);border-radius:8px;padding:8px 14px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:var(--ink)}
+.btn:hover{border-color:var(--mf)}
+.btn.pri{background:var(--mf);border-color:var(--mf);color:#fff}
+.btn.pri:disabled{background:var(--ln);border-color:var(--ln);color:var(--mu);cursor:default}
+.btn.klein{padding:4px 10px;font-size:13px}
+.link{border:0;background:none;color:var(--mf);padding:0;cursor:pointer;text-decoration:underline}
+input,select,textarea{background:var(--bg);border:1px solid var(--ln);border-radius:8px;padding:9px 11px;width:100%}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--mf);outline-offset:-1px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mu);margin-bottom:12px}
+label.check{display:flex;gap:8px;align-items:flex-start;margin:10px 0;color:var(--ink)}
+label.check input{width:auto;margin-top:3px}
+/* Startbild */
+.held{position:relative;min-height:62vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff;padding:40px 20px;
+  background:linear-gradient(160deg,var(--mf),#0b0d12);background-size:cover;background-position:center}
+.held.bild::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgb(0 0 0/.15),rgb(0 0 0/.45))}
+.held>*{position:relative}
+.held img.logo{max-height:96px;max-width:240px;margin-bottom:18px;filter:drop-shadow(0 2px 8px rgb(0 0 0/.35))}
+.held h1{font-size:clamp(26px,4vw,44px);margin:0 0 10px;font-weight:600;text-shadow:0 2px 12px rgb(0 0 0/.4)}
+.held p{max-width:720px;margin:0 auto 22px;font-size:17px;text-shadow:0 1px 8px rgb(0 0 0/.4)}
+.held .suche{width:min(640px,100%);display:flex;background:#fff;border-radius:999px;padding:4px 4px 4px 18px;box-shadow:0 8px 30px rgb(0 0 0/.25)}
+.held .suche input{border:0;background:none;color:#16181d;padding:10px 0}
+.held .suche input:focus{outline:none}
+.held .suche button{border:0;background:var(--mf);color:#fff;border-radius:999px;padding:0 22px;cursor:pointer}
+.held .runter{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);color:#fff;font-size:26px;text-decoration:none;opacity:.85}
+.eingebettet .held{min-height:0;padding:28px 16px}
+.eingebettet .held h1{font-size:24px}.eingebettet .held p,.eingebettet .held .runter{display:none}
+/* Kopfleiste */
+.kopf{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--ln)}
+.kopf .zeile{max-width:1280px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:10px 20px}
+.kopf .marke{display:flex;align-items:center;gap:10px;font-weight:600;white-space:nowrap;cursor:pointer;background:none;border:0;padding:0}
+.kopf .marke img{height:30px;max-width:110px;object-fit:contain}
+.kopf .marke .kz{width:30px;height:30px;border-radius:8px;background:var(--mf);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:800}
+.kopf .sk{flex:1;max-width:520px;margin-left:auto}
+.kopf .sk input{border-radius:999px;padding:7px 14px}
+.kopf .rechts{display:flex;gap:8px;align-items:center;margin-left:auto}
+.zahl{background:var(--mf);color:#fff;border-radius:999px;font-size:11px;padding:0 6px;min-width:18px;text-align:center}
+.kollnav{max-width:1280px;margin:0 auto;display:flex;gap:4px;overflow-x:auto;padding:0 16px;scrollbar-width:thin}
+.kollnav button{border:0;background:none;padding:10px 12px;white-space:nowrap;cursor:pointer;color:var(--mu);border-bottom:2px solid transparent}
+.kollnav button[aria-current=true]{color:var(--ink);border-bottom-color:var(--mf);font-weight:600}
+@media(max-width:700px){.kopf .zeile{flex-wrap:wrap}.kopf .sk{order:3;max-width:none;flex-basis:100%}.kopf .marke span{display:none}}
+main{max-width:1280px;margin:0 auto;padding:22px 20px 60px}
+h2{font-size:18px;margin:8px 0 14px;font-weight:600}
+.leiste{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:26px 0 14px}
+.leiste h2{margin:0;margin-right:auto}
+.leiste select{width:auto}
+/* Kollektionen */
+.koll{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}
+.kk{background:var(--bg);border:1px solid var(--ln);border-radius:12px;overflow:hidden;cursor:pointer;text-align:left;padding:0;display:flex;flex-direction:column}
+.kk:hover{box-shadow:0 6px 20px rgb(0 0 0/.08);border-color:var(--mf)}
+.kk .mosaik{aspect-ratio:4/3;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:2px;background:var(--pn)}
+.kk .mosaik img{width:100%;height:100%;object-fit:cover;display:block}
+.kk .mosaik.eins img{grid-column:1/-1;grid-row:1/-1}
+.kk .txt{padding:10px 12px}.kk b{display:block}.kk small{color:var(--mu)}
+/* Raster */
+.raster{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px}
+.karte{position:relative;background:var(--bg);border:1px solid var(--ln);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.karte .bild{aspect-ratio:1;background:repeating-conic-gradient(var(--pn) 0 25%,var(--bg) 0 50%) 0 0/16px 16px;display:grid;place-items:center;cursor:zoom-in;border:0;padding:0;width:100%}
+.karte .bild img{width:100%;height:100%;object-fit:contain;-webkit-user-drag:none}
+.karte .bild .typ{font-weight:700;color:var(--mu)}
+.karte .txt{padding:8px 10px;font-size:13.5px;display:flex;justify-content:space-between;gap:6px}
+.karte .txt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.karte .aktionen{position:absolute;top:8px;right:8px;display:flex;gap:6px;opacity:0;transition:opacity .15s}
+.karte:hover .aktionen,.karte:focus-within .aktionen,.karte .aktionen.an{opacity:1}
+.rund{width:34px;height:34px;border-radius:50%;border:0;background:rgb(255 255 255/.92);color:#16181d;display:grid;place-items:center;cursor:pointer;box-shadow:0 2px 8px rgb(0 0 0/.2);font-size:16px}
+.rund.an{background:var(--mf);color:#fff}
+@media(hover:none){.karte .aktionen{opacity:1}}
+.chips{display:flex;flex-wrap:wrap;gap:5px}.chip{font-size:12px;border-radius:99px;padding:1px 8px;background:var(--pn);border:1px solid var(--ln)}
+.chip.ok{color:var(--ok)}.chip.warn{color:var(--warn)}.chip.bad{color:var(--bad)}
+/* Detailansicht */
+.detail{position:fixed;inset:0;z-index:50;display:grid;grid-template-columns:1fr 400px;background:var(--bg)}
+.detail .buehne{position:relative;background:var(--pn);display:flex;flex-direction:column;min-height:0}
+.detail .buehne .name{padding:16px;text-align:center;font-size:14px}
+.detail .buehne .gross{flex:1;display:grid;place-items:center;padding:16px 64px;min-height:0}
+.detail .buehne .gross img{width:100%;height:100%;object-fit:contain}
+.detail .nav{position:absolute;top:50%;transform:translateY(-50%)}
+.detail .nav.l{left:14px}.detail .nav.r{right:14px}
+.detail .zaehler{padding:10px;text-align:center;font-size:13px;color:var(--mu)}
+.detail aside{border-left:1px solid var(--ln);display:flex;flex-direction:column;min-height:0}
+.detail aside .tabs{display:flex;border-bottom:1px solid var(--ln)}
+.detail aside .tabs button{flex:1;border:0;background:none;padding:14px;cursor:pointer;color:var(--mu);border-bottom:2px solid transparent}
+.detail aside .tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--mf);font-weight:600}
+.detail aside .inhalt{flex:1;overflow:auto;padding:18px 20px}
+.detail aside .fuss{padding:14px 20px;border-top:1px solid var(--ln);display:flex;gap:8px;justify-content:flex-end}
+.detail dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font-size:14px}
+.detail dt{color:var(--mu)}.detail dd{margin:0}
+.detail .zu{position:absolute;top:10px;right:10px;z-index:2}
+@media(max-width:860px){.detail{grid-template-columns:1fr;grid-template-rows:45vh 1fr}.detail aside{border-left:0;border-top:1px solid var(--ln)}.detail .buehne .gross{padding:8px 50px}}
+.lizenz{background:var(--pn);border-radius:10px;padding:10px 12px;font-size:13.5px;margin-bottom:10px}
+.lizenztext{white-space:pre-wrap;max-height:260px;overflow:auto;background:var(--pn);border-radius:8px;padding:10px;font-size:13px}
+/* Korb */
+.korb{position:fixed;top:0;right:0;bottom:0;width:min(440px,100%);z-index:40;background:var(--bg);border-left:1px solid var(--ln);box-shadow:-10px 0 30px rgb(0 0 0/.15);display:flex;flex-direction:column}
+.korb header{display:flex;align-items:center;padding:14px 18px;border-bottom:1px solid var(--ln)}
+.korb header h2{margin:0;margin-right:auto}
+.korb .liste{flex:1;overflow:auto;padding:10px 18px}
+.korb .pos{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--ln)}
+.korb .pos img,.korb .pos .typ{width:56px;height:56px;object-fit:contain;background:var(--pn);border-radius:6px;display:grid;place-items:center;font-size:11px}
+.korb .pos div{flex:1;min-width:0;font-size:14px}
+.korb .fuss{padding:14px 18px;border-top:1px solid var(--ln)}
+/* Anmeldung */
+.tor{min-height:100vh;display:grid;place-items:center;padding:30px 16px;background:linear-gradient(160deg,var(--mf),#0b0d12);background-size:cover;background-position:center}
+.eingebettet .tor{min-height:0}
+.tor .box{background:var(--bg);border-radius:14px;padding:30px 32px;width:min(460px,100%);box-shadow:0 20px 60px rgb(0 0 0/.3)}
+.tor .box.breit{width:min(620px,100%)}
+.tor h1{font-size:24px;text-align:center;margin:0 0 4px;font-weight:600}
+.tor .unter{text-align:center;color:var(--mu);margin:0 0 20px}
+.tor .logo{display:block;margin:18px auto 0;max-height:46px;max-width:160px}
+.zeilen{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}@media(max-width:560px){.zeilen{grid-template-columns:1fr}}
+.tor .breit-btn{width:100%;justify-content:center;padding:11px}
+.tor .wege{display:flex;flex-direction:column;gap:6px;margin-top:14px;font-size:14px}
+dialog{border:1px solid var(--ln);border-radius:14px;max-width:640px;width:calc(100% - 24px);background:var(--bg);color:var(--ink);padding:22px}
+dialog::backdrop{background:rgb(0 0 0/.45)}
+footer.fuss{max-width:1280px;margin:0 auto;padding:20px;color:var(--mu);font-size:13px;display:flex;gap:14px;flex-wrap:wrap}
+/* Uploads */
+.ablage{border:2px dashed var(--ln);border-radius:12px;padding:26px;text-align:center;cursor:pointer;display:block;background:var(--bg)}
+.ablage input{display:none}
+.feld{background:var(--bg);border:1px solid var(--ln);border-radius:12px;padding:18px;margin-bottom:18px}
+`;
 
 const SKRIPT = String.raw`'use strict';
 (function () {
   var teile = location.pathname.split('/').filter(Boolean);
   var kurz = (teile[1] || '').toLowerCase();
   var params = new URLSearchParams(location.search);
-  var inhalt = document.getElementById('inhalt');
-  var kopf = document.getElementById('kopf');
-  var mandant = null, ich = null;
+  var eingebettet = params.get('einbettung') === '1';
+  if (eingebettet) document.documentElement.classList.add('eingebettet');
+  var app = document.getElementById('app');
+  var M = null, ich = null, gast = false, shop = null;
+  var ansicht = { koll: '', q: '', sort: 'neu', typ: '', marke: '' };
+  var korb = [];
+  try { korb = JSON.parse(sessionStorage.getItem('korb:' + kurz) || '[]'); } catch (e) { korb = []; }
   var ROLLEN = { lieferant: 'Lieferant', fotograf: 'Fotograf/in', agentur: 'Agentur', kunde: 'Kunde (Medien-Shop)' };
   var PRUEFUNG = { offen: ['in Prüfung', 'warn'], ok: ['übernommen', 'ok'], abgelehnt: ['abgelehnt', 'bad'] };
 
@@ -79,15 +179,18 @@ const SKRIPT = String.raw`'use strict';
       else el.setAttribute(k, v === true ? '' : v);
     }
     for (var i = 2; i < arguments.length; i++) {
-      var c = arguments[i];
-      if (c == null || c === false) continue;
-      [].concat(c).forEach(function (x) { if (x != null && x !== false) el.append(x instanceof Node ? x : String(x)); });
+      [arguments[i]].flat(Infinity).forEach(function (x) { if (x != null && x !== false) el.append(x instanceof Node ? x : String(x)); });
     }
     return el;
   }
   function leeren(el) { while (el.firstChild) el.removeChild(el.firstChild); return el; }
   function datum(s) { return s ? new Date(s).toLocaleDateString('de-DE') : ''; }
-  function groesse(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+  function groesse(n) { return n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+  function typVon(m) { return m.mime_typ.indexOf('image/') === 0 ? 'bild' : m.mime_typ === 'video/mp4' ? 'video' : 'pdf'; }
+  function vorschau(m) { return gast ? '/api/portal/gast/' + kurz + '/vorschau/' + m.id : '/api/portal/shop/' + m.id + '/vorschau'; }
+  function korbSpeichern() { try { sessionStorage.setItem('korb:' + kurz, JSON.stringify(korb)); } catch (e) {} }
+  function hoehe() { if (eingebettet && parent !== window) parent.postMessage({ uplift_shop: kurz, hoehe: document.documentElement.scrollHeight }, '*'); }
+  if (eingebettet) { new ResizeObserver(hoehe).observe(document.body); }
 
   async function api(methode, pfad, body, kopfe) {
     var roh = body instanceof Blob;
@@ -101,49 +204,50 @@ const SKRIPT = String.raw`'use strict';
     if (!res.ok) { var e = new Error((d && (Array.isArray(d.message) ? d.message.join(' ') : d.message)) || 'Fehler ' + res.status); e.status = res.status; throw e; }
     return d;
   }
-
   function meldung(el, text, art) { leeren(el); if (text) el.append(h('p', { class: art || 'fehler', role: 'status', text: text })); }
 
   async function start() {
-    try { mandant = await api('GET', '/mandant/' + encodeURIComponent(kurz)); }
-    catch (e) { leeren(inhalt).append(h('div', { class: 'karte schmal' }, h('h2', { text: 'Portal nicht gefunden' }), h('p', { class: 'mu', text: 'Bitte den Link prüfen, den Sie von uns erhalten haben.' }))); return; }
-    document.title = 'Medienportal · ' + mandant.name;
-    document.getElementById('titel').textContent = 'Medienportal ' + mandant.name;
-    document.getElementById('logo').textContent = mandant.kurz;
-    if (mandant.farbe) document.documentElement.style.setProperty('--mf', mandant.farbe);
+    try { M = await api('GET', '/mandant/' + encodeURIComponent(kurz)); }
+    catch (e) { leeren(app).append(h('div', { class: 'tor' }, h('div', { class: 'box' }, h('h1', { text: 'Shop nicht gefunden' }), h('p', { class: 'unter', text: 'Bitte den Link prüfen, den Sie von uns erhalten haben.' })))); return; }
+    document.title = M.titel;
+    if (M.farbe) document.documentElement.style.setProperty('--mf', M.farbe);
     if (params.get('einladung')) return einladung(params.get('einladung'));
     try { ich = await api('GET', '/ich'); } catch (e) { ich = null; }
-    zeigen();
+    route();
   }
 
-  function zeigen() {
-    leeren(kopf);
-    if (!ich) return eingang('anmelden');
-    kopf.append(h('span', { class: 'mu', text: ich.name + ' · ' + ROLLEN[ich.rolle] }),
-      h('button', { onclick: async function () { await api('POST', '/abmelden'); ich = null; zeigen(); }, text: 'Abmelden' }));
-    if (ich.rolle === 'kunde') shop(); else uploads();
+  function route() {
+    // Wie bei Bildportalen üblich: Erlaubt der Mandant Gäste, öffnet der Shop direkt, Anmelden geht über die Kopfleiste.
+    gast = !ich && M.gaeste;
+    if (!ich && !gast) return tor(params.get('registrieren') ? 'registrieren' : 'anmelden');
+    if (ich && ich.rolle !== 'kunde') return uploads();
+    ladeShop();
+  }
+
+  function torHintergrund(el) {
+    if (M.hintergrund) el.style.backgroundImage = 'url("' + M.hintergrund + '")';
+    return el;
   }
 
   // ------------------------------------------------------------ Anmelden, registrieren, Einladung
 
-  function eingang(art) {
-    var box = h('div', { class: 'karte schmal' });
-    var tabs = h('div', { class: 'reiter', role: 'tablist' },
-      h('button', { role: 'tab', 'aria-selected': String(art === 'anmelden'), onclick: function () { eingang('anmelden'); }, text: 'Anmelden' }),
-      h('button', { role: 'tab', 'aria-selected': String(art === 'registrieren'), onclick: function () { eingang('registrieren'); }, text: 'Registrieren' }));
+  function tor(art) {
     var info = h('div');
-    box.append(tabs);
+    var box = h('div', { class: 'box' + (art === 'registrieren' ? ' breit' : '') }, h('h1', { text: M.titel }));
     if (art === 'anmelden') {
       var f = h('form', { onsubmit: async function (ev) {
         ev.preventDefault();
-        try { ich = await api('POST', '/anmelden', { mandant: kurz, email: f.email.value, passwort: f.passwort.value }); zeigen(); }
+        try { ich = await api('POST', '/anmelden', { mandant: kurz, email: f.email.value, passwort: f.passwort.value }); route(); }
         catch (e) { meldung(info, e.message); }
       } },
-        h('label', null, 'E-Mail', h('input', { name: 'email', type: 'email', required: true, autocomplete: 'username' })),
-        h('label', null, 'Passwort', h('input', { name: 'passwort', type: 'password', required: true, autocomplete: 'current-password' })),
-        h('button', { class: 'pri', type: 'submit', text: 'Anmelden' }), info,
-        h('p', { class: 'mu', text: 'Passwort vergessen? Bitte Ihre Ansprechperson bei uns um einen neuen Einladungslink.' }));
-      box.append(f);
+        h('label', { class: 'f' }, 'E-Mail', h('input', { name: 'email', type: 'email', required: true, autocomplete: 'username', placeholder: 'name@firma.de' })),
+        h('label', { class: 'f' }, 'Passwort', h('input', { name: 'passwort', type: 'password', required: true, autocomplete: 'current-password' })),
+        h('button', { class: 'btn pri breit-btn', type: 'submit', text: 'Anmelden' }), info,
+        h('div', { class: 'wege' },
+          h('span', null, 'Noch keinen Zugang? → ', h('button', { type: 'button', class: 'link', onclick: function () { tor('registrieren'); }, text: 'Jetzt registrieren' })),
+          h('span', { class: 'mu', text: 'Passwort vergessen? Ihre Ansprechperson bei uns schickt Ihnen einen neuen Link.' }),
+          M.gaeste ? h('span', { style: 'text-align:right' }, '→ ', h('button', { type: 'button', class: 'link', onclick: route, text: 'Ohne Anmeldung stöbern' })) : null));
+      box.append(h('p', { class: 'unter', text: 'Im Medien-Shop anmelden' }), f);
     } else {
       var r = h('form', { onsubmit: async function (ev) {
         ev.preventDefault();
@@ -151,52 +255,280 @@ const SKRIPT = String.raw`'use strict';
         try {
           var d = await api('POST', '/registrieren', { mandant: kurz, rolle: r.rolle.value, name: r.name.value, firma: r.firma.value,
             email: r.email.value, telefon: r.telefon.value, nachricht: r.nachricht.value, passwort: r.passwort.value, datenschutz: r.datenschutz.checked });
-          leeren(box).append(h('h2', { text: 'Anfrage gesendet' }), h('p', { text: d.nachricht }),
-            h('button', { onclick: function () { eingang('anmelden'); }, text: 'Zur Anmeldung' }));
+          leeren(box).append(h('h1', { text: 'Anfrage gesendet' }), h('p', { class: 'unter', text: d.nachricht }),
+            h('button', { class: 'btn pri breit-btn', onclick: function () { tor('anmelden'); }, text: 'Zur Anmeldung' }));
         } catch (e) { meldung(info, e.message); }
       } },
-        h('label', null, 'Ich bin', h('select', { name: 'rolle', required: true },
-          Object.keys(ROLLEN).map(function (k) { return h('option', { value: k, text: ROLLEN[k] }); }))),
+        h('label', { class: 'f' }, 'Ich bin', h('select', { name: 'rolle', required: true },
+          ['kunde', 'lieferant', 'fotograf', 'agentur'].map(function (k) { return h('option', { value: k, text: ROLLEN[k] }); }))),
         h('div', { class: 'zeilen' },
-          h('label', null, 'Name', h('input', { name: 'name', required: true, autocomplete: 'name' })),
-          h('label', null, 'Firma', h('input', { name: 'firma', autocomplete: 'organization' })),
-          h('label', null, 'E-Mail', h('input', { name: 'email', type: 'email', required: true, autocomplete: 'email' })),
-          h('label', null, 'Telefon', h('input', { name: 'telefon', autocomplete: 'tel' })),
-          h('label', null, 'Passwort (mind. 10 Zeichen)', h('input', { name: 'passwort', type: 'password', required: true, minlength: '10', autocomplete: 'new-password' })),
-          h('label', null, 'Passwort wiederholen', h('input', { name: 'passwort2', type: 'password', required: true, minlength: '10', autocomplete: 'new-password' }))),
-        h('label', null, 'Nachricht an uns (optional)', h('textarea', { name: 'nachricht', maxlength: '2000', placeholder: 'z. B. für welche Produkte Sie Fotos liefern oder wofür Sie Medien brauchen' })),
+          h('label', { class: 'f' }, 'Name *', h('input', { name: 'name', required: true, autocomplete: 'name' })),
+          h('label', { class: 'f' }, 'Firma', h('input', { name: 'firma', autocomplete: 'organization' })),
+          h('label', { class: 'f' }, 'E-Mail *', h('input', { name: 'email', type: 'email', required: true, autocomplete: 'email' })),
+          h('label', { class: 'f' }, 'Telefon', h('input', { name: 'telefon', autocomplete: 'tel' })),
+          h('label', { class: 'f' }, 'Passwort (mind. 10 Zeichen) *', h('input', { name: 'passwort', type: 'password', required: true, minlength: '10', autocomplete: 'new-password' })),
+          h('label', { class: 'f' }, 'Passwort wiederholen *', h('input', { name: 'passwort2', type: 'password', required: true, minlength: '10', autocomplete: 'new-password' }))),
+        h('label', { class: 'f' }, 'Nachricht an uns (optional)', h('textarea', { name: 'nachricht', maxlength: '2000', rows: '2', placeholder: 'z. B. wofür Sie die Medien brauchen oder welche Bilder Sie liefern' })),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'datenschutz', required: true }),
           h('span', { text: 'Ich bin einverstanden, dass meine Angaben zur Prüfung und Verwaltung des Zugangs gespeichert werden.' })),
-        h('button', { class: 'pri', type: 'submit', text: 'Zugang beantragen' }), info,
-        h('p', { class: 'mu', text: 'Wir prüfen jede Anfrage und schalten den Zugang frei. Kunden sehen danach alle Medien, die wir für den Shop freigegeben haben.' }));
-      box.append(r);
+        h('button', { class: 'btn pri breit-btn', type: 'submit', text: 'Zugang beantragen' }), info,
+        h('div', { class: 'wege' }, h('span', null, 'Schon registriert? → ', h('button', { type: 'button', class: 'link', onclick: function () { tor('anmelden'); }, text: 'Anmelden' }))));
+      box.append(h('p', { class: 'unter', text: 'Wir prüfen jede Anfrage und schalten den Zugang frei.' }), r);
     }
-    leeren(inhalt).append(box);
+    if (M.logo) box.append(h('img', { class: 'logo', src: M.logo, alt: M.name }));
+    leeren(app).append(torHintergrund(h('div', { class: 'tor' }, box)));
+    hoehe();
   }
 
   async function einladung(token) {
-    var box = h('div', { class: 'karte schmal' });
-    leeren(inhalt).append(box);
+    var box = h('div', { class: 'box' });
+    leeren(app).append(torHintergrund(h('div', { class: 'tor' }, box)));
     var e;
     try { e = await api('GET', '/einladung/' + encodeURIComponent(token)); }
-    catch (x) { box.append(h('h2', { text: 'Einladung ungültig' }), h('p', { class: 'mu', text: 'Der Link ist abgelaufen oder wurde schon benutzt. Bitte fordern Sie einen neuen an.' }),
-      h('button', { onclick: function () { history.replaceState(null, '', location.pathname); eingang('anmelden'); }, text: 'Zur Anmeldung' })); return; }
+    catch (x) { box.append(h('h1', { text: 'Einladung ungültig' }), h('p', { class: 'unter', text: 'Der Link ist abgelaufen oder wurde schon benutzt. Bitte fordern Sie einen neuen an.' }),
+      h('button', { class: 'btn pri breit-btn', onclick: function () { history.replaceState(null, '', location.pathname); tor('anmelden'); }, text: 'Zur Anmeldung' })); return; }
     var info = h('div');
     var f = h('form', { onsubmit: async function (ev) {
       ev.preventDefault();
       if (f.passwort.value !== f.passwort2.value) return meldung(info, 'Die Passwörter stimmen nicht überein.');
       try {
         await api('POST', '/einladung', { token: token, passwort: f.passwort.value });
-        history.replaceState(null, '', location.pathname);
+        history.replaceState(null, '', location.pathname + (eingebettet ? '?einbettung=1' : ''));
         ich = await api('POST', '/anmelden', { mandant: kurz, email: e.email, passwort: f.passwort.value });
-        zeigen();
+        route();
       } catch (x) { meldung(info, x.message); }
     } },
       h('input', { type: 'hidden', name: 'username', value: e.email, autocomplete: 'username' }),
-      h('label', null, 'Neues Passwort (mind. 10 Zeichen)', h('input', { name: 'passwort', type: 'password', required: true, minlength: '10', autocomplete: 'new-password' })),
-      h('label', null, 'Passwort wiederholen', h('input', { name: 'passwort2', type: 'password', required: true, minlength: '10', autocomplete: 'new-password' })),
-      h('button', { class: 'pri', type: 'submit', text: 'Passwort setzen und anmelden' }), info);
-    box.append(h('h2', { text: 'Willkommen, ' + e.name }), h('p', { class: 'mu', text: 'Zugang als ' + ROLLEN[e.rolle] + ' bei ' + e.mandant_name + ' (' + e.email + ').' }), f);
+      h('label', { class: 'f' }, 'Neues Passwort (mind. 10 Zeichen)', h('input', { name: 'passwort', type: 'password', required: true, minlength: '10', autocomplete: 'new-password' })),
+      h('label', { class: 'f' }, 'Passwort wiederholen', h('input', { name: 'passwort2', type: 'password', required: true, minlength: '10', autocomplete: 'new-password' })),
+      h('button', { class: 'btn pri breit-btn', type: 'submit', text: 'Passwort setzen und anmelden' }), info);
+    box.append(h('h1', { text: 'Willkommen, ' + e.name }), h('p', { class: 'unter', text: 'Zugang als ' + ROLLEN[e.rolle] + ' bei ' + e.mandant_name + ' (' + e.email + ').' }), f);
+  }
+
+  async function abmelden() {
+    await api('POST', '/abmelden').catch(function () {});
+    ich = null; korb = []; korbSpeichern(); route();
+  }
+
+  // ------------------------------------------------------------ Kopf und Startbild
+
+  function kopfleiste(mitSuche) {
+    var zeile = h('div', { class: 'zeile' },
+      h('button', { class: 'marke', type: 'button', onclick: function () { ansicht.koll = ''; ansicht.q = ''; zeichnen(); scrollTo(0, 0); } },
+        M.logo ? h('img', { src: M.logo, alt: '' }) : h('i', { class: 'kz', text: M.kurz }), h('span', { text: M.titel })));
+    if (mitSuche) {
+      var s = h('input', { type: 'search', placeholder: 'Suchen: Titel, Artikelnummer, Schlagwort …', value: ansicht.q, 'aria-label': 'Suchen' });
+      var t;
+      s.addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { ansicht.q = s.value; ladeShop(true); }, 300); });
+      zeile.append(h('div', { class: 'sk' }, s));
+    }
+    var rechts = h('div', { class: 'rechts' });
+    if (mitSuche) rechts.append(h('button', { class: 'btn', type: 'button', onclick: korbZeigen, title: 'Sammelkorb' }, '★ Korb', korb.length ? h('span', { class: 'zahl', text: korb.length }) : null));
+    if (ich) rechts.append(h('span', { class: 'mu', style: 'font-size:13px', text: ich.name }), h('button', { class: 'btn klein', type: 'button', onclick: abmelden, text: 'Abmelden' }));
+    else rechts.append(h('button', { class: 'btn pri', type: 'button', onclick: function () { tor('anmelden'); }, text: 'Anmelden' }));
+    zeile.append(rechts);
+    return zeile;
+  }
+
+  // ------------------------------------------------------------ Shop
+
+  async function ladeShop(nurListe) {
+    try { shop = await api('GET', (gast ? '/gast/' + kurz + '/shop' : '/shop') + '?q=' + encodeURIComponent(ansicht.q)); }
+    catch (e) { if (e.status === 401) { ich = null; M.gaeste = false; return tor('anmelden'); } leeren(app).append(h('p', { class: 'laedt fehler', text: e.message })); return; }
+    korb = korb.filter(function (id) { return shop.medien.some(function (m) { return m.id === id; }) || ansicht.q; });
+    if (nurListe && document.getElementById('liste')) return listeZeichnen();
+    zeichnen();
+  }
+
+  function sichtbar() {
+    var L = shop.medien.slice();
+    if (ansicht.koll) {
+      var k = shop.kollektionen.find(function (x) { return x.id === ansicht.koll; });
+      if (k) { var w = k.schlagwort.toLowerCase(); L = L.filter(function (m) { return (m.marke || '').toLowerCase() === w || m.schlagwoerter.some(function (s) { return s.toLowerCase() === w; }); }); }
+    }
+    if (ansicht.typ) L = L.filter(function (m) { return typVon(m) === ansicht.typ; });
+    if (ansicht.marke) L = L.filter(function (m) { return m.marke === ansicht.marke; });
+    if (ansicht.sort === 'titel') L.sort(function (a, b) { return a.titel.localeCompare(b.titel, 'de'); });
+    return L;
+  }
+
+  function zeichnen() {
+    leeren(app);
+    if (shop.geschlossen) {
+      app.append(h('header', { class: 'kopf' }, kopfleiste(false)), h('main', null, h('div', { class: 'feld' }, h('h2', { text: 'Der Medien-Shop ist gerade geschlossen.' }), h('p', { class: 'mu', text: 'Bitte versuchen Sie es später noch einmal.' }))));
+      return;
+    }
+    if (!ansicht.koll && !ansicht.q) {
+      var such = h('input', { type: 'search', placeholder: 'Wonach suchen Sie?', 'aria-label': 'Suchen' });
+      var held = h('section', { class: 'held' + (M.hintergrund ? ' bild' : '') },
+        M.logo ? h('img', { class: 'logo', src: M.logo, alt: M.name }) : null,
+        h('h1', { text: M.titel }), M.einleitung ? h('p', { text: M.einleitung }) : null,
+        h('form', { class: 'suche', onsubmit: function (ev) { ev.preventDefault(); ansicht.q = such.value; ladeShop(); } }, such, h('button', { type: 'submit', text: 'Suchen' })),
+        h('a', { class: 'runter', href: '#inhalt', 'aria-label': 'Nach unten', text: '⌄' }));
+      if (M.hintergrund) held.style.backgroundImage = 'url("' + M.hintergrund + '")';
+      app.append(held);
+    }
+    var nav = h('nav', { class: 'kollnav', 'aria-label': 'Kollektionen' },
+      h('button', { type: 'button', 'aria-current': String(!ansicht.koll), onclick: function () { ansicht.koll = ''; zeichnen(); }, text: 'Übersicht' }),
+      shop.kollektionen.map(function (k) { return h('button', { type: 'button', 'aria-current': String(ansicht.koll === k.id), onclick: function () { ansicht.koll = k.id; zeichnen(); }, text: k.name }); }));
+    app.append(h('header', { class: 'kopf' }, kopfleiste(true), shop.kollektionen.length ? nav : null));
+    var main = h('main', { id: 'inhalt' });
+    if (gast) main.append(h('div', { class: 'feld' }, h('b', { text: 'Sie stöbern als Gast. ' }), 'Zum Herunterladen bitte ', h('button', { class: 'link', type: 'button', onclick: function () { tor('anmelden'); }, text: 'anmelden' }), ' oder ', h('button', { class: 'link', type: 'button', onclick: function () { tor('registrieren'); }, text: 'Zugang beantragen' }), '.'));
+    if (ich && !shop.nutzungslizenz) main.append(h('div', { class: 'feld fehler', text: 'Downloads sind noch nicht freigeschaltet (Nutzungsbedingungen fehlen).' }));
+    var koll = shop.kollektionen.find(function (x) { return x.id === ansicht.koll; });
+    if (koll) main.append(h('div', null, h('h2', { style: 'font-size:24px', text: koll.name }), koll.beschreibung ? h('p', { class: 'mu', text: koll.beschreibung }) : null));
+    if (!ansicht.koll && !ansicht.q && shop.kollektionen.length) {
+      main.append(h('h2', { text: 'Kollektionen' }), h('div', { class: 'koll' }, shop.kollektionen.map(function (k) {
+        var b = k.bilder || [];
+        return h('button', { class: 'kk', type: 'button', onclick: function () { ansicht.koll = k.id; zeichnen(); scrollTo(0, 0); } },
+          h('div', { class: 'mosaik' + (b.length === 1 ? ' eins' : '') }, b.map(function (id) { return h('img', { src: gast ? '/api/portal/gast/' + kurz + '/vorschau/' + id : '/api/portal/shop/' + id + '/vorschau', alt: '', loading: 'lazy' }); })),
+          h('div', { class: 'txt' }, h('b', { text: k.name }), h('small', { text: k.anzahl === 1 ? '1 Datei' : k.anzahl ? k.anzahl + ' Dateien' : 'Keine Dateien' })));
+      })));
+    }
+    var marken = Array.from(new Set(shop.medien.map(function (m) { return m.marke; }).filter(Boolean))).sort();
+    function sel(name, wert, optionen) {
+      return h('select', { 'aria-label': name, onchange: function (e) { ansicht[name] = e.target.value; listeZeichnen(); } },
+        optionen.map(function (o) { return h('option', { value: o[0], selected: o[0] === wert, text: o[1] }); }));
+    }
+    main.append(h('div', { class: 'leiste' }, h('h2', { id: 'anzahl' }),
+      sel('typ', ansicht.typ, [['', 'Alle Typen'], ['bild', 'Bilder'], ['video', 'Videos'], ['pdf', 'PDF']]),
+      marken.length ? sel('marke', ansicht.marke, [['', 'Alle Marken']].concat(marken.map(function (m) { return [m, m]; }))) : null,
+      sel('sort', ansicht.sort, [['neu', 'Neueste zuerst'], ['titel', 'Titel A–Z']])),
+      h('div', { class: 'raster', id: 'liste' }));
+    app.append(main, h('footer', { class: 'fuss' }, h('span', { text: '© ' + M.name }),
+      shop.nutzungslizenz ? h('button', { class: 'link', type: 'button', onclick: bedingungenZeigen, text: 'Nutzungsbedingungen' }) : null));
+    listeZeichnen();
+  }
+
+  function listeZeichnen() {
+    var L = sichtbar(), box = document.getElementById('liste');
+    document.getElementById('anzahl').textContent = (ansicht.q ? 'Suche „' + ansicht.q + '“: ' : '') + (L.length === 1 ? '1 Datei' : L.length + ' Dateien');
+    leeren(box);
+    if (!L.length) box.append(h('p', { class: 'mu', text: ansicht.q ? 'Nichts gefunden.' : 'Zurzeit sind hier keine Medien freigegeben.' }));
+    L.forEach(function (m, i) {
+      var drin = korb.indexOf(m.id) >= 0;
+      box.append(h('article', { class: 'karte' },
+        h('button', { class: 'bild', type: 'button', title: 'Details', onclick: function () { detail(L, i, 'info'); } },
+          typVon(m) === 'bild' ? h('img', { src: vorschau(m), alt: m.titel, loading: 'lazy' }) : h('span', { class: 'typ', text: typVon(m) === 'video' ? 'VIDEO' : 'PDF' })),
+        h('div', { class: 'aktionen' + (drin ? ' an' : '') },
+          h('button', { class: 'rund', type: 'button', title: 'Herunterladen', 'aria-label': 'Herunterladen', onclick: function () { detail(L, i, 'download'); }, text: '⤓' }),
+          h('button', { class: 'rund' + (drin ? ' an' : ''), type: 'button', title: drin ? 'Aus dem Korb' : 'In den Korb', 'aria-label': drin ? 'Aus dem Korb' : 'In den Korb', onclick: function () { korbUmschalten(m.id); }, text: '★' })),
+        h('div', { class: 'txt' }, h('span', { text: m.titel }), h('small', { class: 'mu', text: m.marke || '' }))));
+    });
+    hoehe();
+  }
+
+  function korbUmschalten(id) {
+    var i = korb.indexOf(id);
+    if (i >= 0) korb.splice(i, 1); else if (korb.length < 50) korb.push(id); else alert('Höchstens 50 Medien je Paket.');
+    korbSpeichern();
+    zeichnen();
+  }
+
+  function lizenzBlock(m) {
+    if (!m.medienlizenzen || !m.medienlizenzen.length) return h('p', { class: 'mu', text: 'Keine Angaben zur Lizenz.' });
+    return m.medienlizenzen.map(function (l) {
+      return h('div', { class: 'lizenz' }, h('b', { text: l.bezeichnung }),
+        h('div', null, l.rechteinhaber ? 'Rechteinhaber: ' + l.rechteinhaber : null),
+        l.bildnachweis ? h('div', null, 'Bildnachweis: „' + l.bildnachweis + '“ (bitte nennen)') : null,
+        h('div', null, 'Kanäle: ' + (l.kanaele && l.kanaele.length ? l.kanaele.join(', ') : 'ohne Einschränkung')),
+        h('div', null, 'Nutzung ' + (l.gueltig_bis ? 'bis ' + datum(l.gueltig_bis) : 'unbefristet')),
+        l.hinweis ? h('div', { class: 'mu', text: l.hinweis }) : null);
+    });
+  }
+
+  function bedingungenZeigen() {
+    var n = shop.nutzungslizenz;
+    var d = h('dialog', null, h('h2', { text: n.titel + ' (Fassung ' + n.version + ')' }), h('div', { class: 'lizenztext', text: n.text }),
+      h('p', null, h('button', { class: 'btn', type: 'button', onclick: function () { d.close(); }, text: 'Schließen' })));
+    d.addEventListener('close', function () { d.remove(); });
+    document.body.append(d); d.showModal();
+  }
+
+  /** Bestätigungsformular für einen oder mehrere Medien. Lädt danach die Datei bzw. das ZIP-Paket. */
+  function bestaetigung(medien, fertig) {
+    var n = shop.nutzungslizenz, info = h('div');
+    if (gast || !ich) return h('div', null, h('p', { text: 'Zum Herunterladen bitte anmelden. Neue Kunden beantragen einen Zugang; wir schalten ihn frei.' }),
+      h('div', { class: 'chips' }, h('button', { class: 'btn pri', type: 'button', onclick: function () { tor('anmelden'); }, text: 'Anmelden' }),
+        h('button', { class: 'btn', type: 'button', onclick: function () { tor('registrieren'); }, text: 'Zugang beantragen' })));
+    if (!n) return h('p', { class: 'fehler', text: 'Downloads sind noch nicht freigeschaltet (Nutzungsbedingungen fehlen).' });
+    var haken = h('input', { type: 'checkbox', required: true });
+    var zweck = h('input', { maxlength: '500', placeholder: 'z. B. Prospekt KW 50, Webshop, Social Media' });
+    var knopf = h('button', { class: 'btn pri', type: 'submit', disabled: true, text: medien.length > 1 ? medien.length + ' Dateien als ZIP herunterladen' : 'Herunterladen' });
+    haken.addEventListener('change', function () { knopf.disabled = !haken.checked; });
+    return h('form', { onsubmit: async function (ev) {
+      ev.preventDefault();
+      knopf.disabled = true;
+      try {
+        var r = await api('POST', '/korb/bestaetigen', { medien: medien.map(function (m) { return m.id; }), nutzungslizenz_id: n.id, akzeptiert: haken.checked, zweck: zweck.value });
+        var a = h('a', { href: r.url, download: '' }); document.body.append(a); a.click(); a.remove();
+        meldung(info, 'Download gestartet. Der Link gilt 24 Stunden.', 'ok');
+        if (fertig) fertig();
+      } catch (e) { meldung(info, e.message); knopf.disabled = false; if (e.status === 409) ladeShop(); }
+    } },
+      h('label', { class: 'f' }, 'Format', h('select', { disabled: true }, h('option', { text: 'Original' }))),
+      h('label', { class: 'f' }, 'Verwendungszweck (optional)', zweck),
+      h('label', { class: 'check' }, haken, h('span', null, 'Ich habe die ', h('button', { class: 'link', type: 'button', onclick: bedingungenZeigen, text: 'Nutzungsbedingungen (Fassung ' + n.version + ')' }),
+        ' und die Lizenzbedingungen ' + (medien.length > 1 ? 'der Medien' : 'des Mediums') + ' gelesen und akzeptiere sie. Ich nenne den Bildnachweis.')),
+      info, h('div', { style: 'text-align:right' }, knopf));
+  }
+
+  function detail(L, i, tab) {
+    var m = L[i];
+    var zu = function () { box.remove(); document.removeEventListener('keydown', taste); document.body.style.overflow = ''; };
+    var taste = function (e) { if (e.key === 'Escape') zu(); if (e.key === 'ArrowRight' && i < L.length - 1) { zu(); detail(L, i + 1, tab); } if (e.key === 'ArrowLeft' && i > 0) { zu(); detail(L, i - 1, tab); } };
+    var inhalt = h('div', { class: 'inhalt' });
+    var tabs = h('div', { class: 'tabs', role: 'tablist' });
+    function zeige(t) {
+      tab = t; leeren(tabs); leeren(inhalt);
+      [['info', 'Info'], ['download', 'Herunterladen']].forEach(function (x) { tabs.append(h('button', { role: 'tab', type: 'button', 'aria-selected': String(t === x[0]), onclick: function () { zeige(x[0]); }, text: x[1] })); });
+      if (t === 'info') {
+        inhalt.append(h('div', null, h('h2', { text: m.titel }), h('dl', null,
+          m.artikelnummern.length ? [h('dt', { text: 'Artikelnummer' }), h('dd', { text: m.artikelnummern.join(', ') })] : null,
+          m.marke ? [h('dt', { text: 'Marke' }), h('dd', { text: m.marke })] : null,
+          m.urheber ? [h('dt', { text: 'Urheber' }), h('dd', { text: m.urheber })] : null,
+          m.bildnachweis ? [h('dt', { text: 'Bildnachweis' }), h('dd', { text: m.bildnachweis })] : null,
+          [h('dt', { text: 'Nutzung' }), h('dd', { text: m.rechte_bis ? 'bis ' + datum(m.rechte_bis) : 'unbefristet' })],
+          [h('dt', { text: 'Datei' }), h('dd', { text: typVon(m).toUpperCase() + ' · ' + groesse(m.groesse) })],
+          m.erstellt_am ? [h('dt', { text: 'Hochgeladen' }), h('dd', { text: datum(m.erstellt_am) })] : null),
+          m.beschreibung ? h('p', { text: m.beschreibung }) : null,
+          m.schlagwoerter.length ? h('div', { class: 'chips', style: 'margin:12px 0' }, m.schlagwoerter.map(function (s) { return h('span', { class: 'chip', text: s }); })) : null,
+          h('h3', { style: 'font-size:15px', text: 'Lizenz' }), lizenzBlock(m)));
+      } else {
+        inhalt.append(h('div', null, h('h2', { text: 'Herunterladen' }), lizenzBlock(m), bestaetigung([m], function () { ladeShop(); })));
+      }
+    }
+    var drin = korb.indexOf(m.id) >= 0;
+    var box = h('div', { class: 'detail', role: 'dialog', 'aria-modal': 'true', 'aria-label': m.titel },
+      h('div', { class: 'buehne' },
+        h('div', { class: 'name', text: m.titel }),
+        h('div', { class: 'gross' }, typVon(m) === 'bild' ? h('img', { src: vorschau(m), alt: m.titel }) : h('b', { class: 'mu', text: typVon(m) === 'video' ? 'Video – Vorschau nach dem Download' : 'PDF-Dokument' })),
+        h('button', { class: 'rund nav l', type: 'button', 'aria-label': 'Vorheriges', disabled: i === 0, onclick: function () { zu(); detail(L, i - 1, tab); }, text: '‹' }),
+        h('button', { class: 'rund nav r', type: 'button', 'aria-label': 'Nächstes', disabled: i >= L.length - 1, onclick: function () { zu(); detail(L, i + 1, tab); }, text: '›' }),
+        h('div', { class: 'zaehler', text: (i + 1) + ' / ' + L.length })),
+      h('aside', null, tabs, inhalt, h('div', { class: 'fuss' },
+        h('button', { class: 'btn', type: 'button', onclick: function () { korbUmschalten(m.id); zu(); detail(L, i, tab); }, text: drin ? '★ Aus dem Korb' : '☆ In den Korb' }),
+        h('button', { class: 'btn', type: 'button', onclick: zu, text: 'Schließen' }))));
+    zeige(tab);
+    document.body.append(box);
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', taste);
+  }
+
+  function korbZeigen() {
+    var alt = document.querySelector('.korb'); if (alt) { alt.remove(); return; }
+    var medien = korb.map(function (id) { return shop.medien.find(function (m) { return m.id === id; }); }).filter(Boolean);
+    var liste = h('div', { class: 'liste' });
+    var p = h('aside', { class: 'korb', 'aria-label': 'Sammelkorb' },
+      h('header', null, h('h2', { text: 'Sammelkorb (' + medien.length + ')' }), h('button', { class: 'btn klein', type: 'button', onclick: function () { p.remove(); }, text: 'Schließen' })), liste);
+    if (!medien.length) liste.append(h('p', { class: 'mu', text: 'Noch leer. Mit ★ legen Sie Medien in den Korb und laden sie später zusammen als ZIP-Paket herunter.' }));
+    medien.forEach(function (m) {
+      liste.append(h('div', { class: 'pos' }, typVon(m) === 'bild' ? h('img', { src: vorschau(m), alt: '' }) : h('span', { class: 'typ', text: typVon(m).toUpperCase() }),
+        h('div', null, h('b', { text: m.titel }), h('div', { class: 'mu', text: (m.bildnachweis || '') })),
+        h('button', { class: 'btn klein', type: 'button', onclick: function () { korbUmschalten(m.id); p.remove(); korbZeigen(); }, text: 'Entfernen' })));
+    });
+    if (medien.length) p.append(h('div', { class: 'fuss' }, bestaetigung(medien, function () { korb = []; korbSpeichern(); setTimeout(function () { p.remove(); ladeShop(); }, 1500); })));
+    document.body.append(p);
   }
 
   // ------------------------------------------------------------ Uploads (Lieferanten, Fotografen, Agenturen)
@@ -214,10 +546,10 @@ const SKRIPT = String.raw`'use strict';
         var d = dateien[i];
         meldung(status, 'Lädt ' + (i + 1) + ' von ' + dateien.length + ': ' + d.name + ' …', 'mu');
         try {
-          await api('POST', '/uploads', d, { 'content-type': d.type || 'application/octet-stream', 'x-dateiname': encodeURIComponent(d.name),
+          await api('POST', '/uploads', d, Object.assign({ 'content-type': d.type || 'application/octet-stream', 'x-dateiname': encodeURIComponent(d.name),
             'x-schlagwoerter': encodeURIComponent(f.schlagwoerter.value), 'x-artikel': encodeURIComponent(f.artikel.value),
-            'x-urheber': encodeURIComponent(f.urheber.value), 'x-beschreibung': encodeURIComponent(f.beschreibung.value),
-            ...(dateien.length === 1 && f.titel.value ? { 'x-titel': encodeURIComponent(f.titel.value) } : {}) });
+            'x-urheber': encodeURIComponent(f.urheber.value), 'x-beschreibung': encodeURIComponent(f.beschreibung.value) },
+            dateien.length === 1 && f.titel.value ? { 'x-titel': encodeURIComponent(f.titel.value) } : {}));
           ok++;
         } catch (e) { fehler.push(d.name + ': ' + e.message); }
       }
@@ -225,24 +557,22 @@ const SKRIPT = String.raw`'use strict';
       if (ok) { dateien = []; gewaehlt.textContent = ''; f.reset(); laden(); }
     } },
       h('label', { class: 'ablage', ondragover: function (e) { e.preventDefault(); }, ondrop: function (e) { e.preventDefault(); waehlen([].slice.call(e.dataTransfer.files)); } },
-        h('input', { type: 'file', multiple: true, accept: 'image/jpeg,image/png,image/webp,application/pdf,video/mp4',
-          onchange: function (e) { waehlen([].slice.call(e.target.files)); } }),
-        h('b', { text: 'Dateien hier ablegen oder klicken' }), h('br'),
-        h('small', { class: 'mu', text: 'JPEG, PNG, WebP, PDF oder MP4, je höchstens 32 MB.' })), gewaehlt,
+        h('input', { type: 'file', multiple: true, accept: 'image/jpeg,image/png,image/webp,application/pdf,video/mp4', onchange: function (e) { waehlen([].slice.call(e.target.files)); } }),
+        h('b', { text: 'Dateien hier ablegen oder klicken' }), h('br'), h('small', { class: 'mu', text: 'JPEG, PNG, WebP, PDF oder MP4, je höchstens 32 MB.' })), gewaehlt,
       h('div', { class: 'zeilen' },
-        h('label', null, 'Schlagwörter (Pflicht, durch Komma getrennt)', h('input', { name: 'schlagwoerter', required: true, placeholder: 'Speck, Freisteller, Weihnachten' })),
-        h('label', null, 'Artikelnummern (falls bekannt)', h('input', { name: 'artikel', placeholder: '10012, 10013' })),
-        h('label', null, 'Titel (bei einer Datei)', h('input', { name: 'titel', maxlength: '200' })),
-        h('label', null, 'Urheber / Bildnachweis', h('input', { name: 'urheber', placeholder: ich.firma || ich.name }))),
-      h('label', null, 'Beschreibung', h('textarea', { name: 'beschreibung', maxlength: '2000' })),
-      h('button', { class: 'pri', type: 'submit', text: 'Hochladen' }), status);
+        h('label', { class: 'f' }, 'Schlagwörter * (durch Komma getrennt)', h('input', { name: 'schlagwoerter', required: true, placeholder: 'Speck, Freisteller, Weihnachten' })),
+        h('label', { class: 'f' }, 'Artikelnummern (falls bekannt)', h('input', { name: 'artikel', placeholder: '10012, 10013' })),
+        h('label', { class: 'f' }, 'Titel (bei einer Datei)', h('input', { name: 'titel', maxlength: '200' })),
+        h('label', { class: 'f' }, 'Urheber / Bildnachweis', h('input', { name: 'urheber', placeholder: ich.firma || ich.name }))),
+      h('label', { class: 'f' }, 'Beschreibung', h('textarea', { name: 'beschreibung', maxlength: '2000', rows: '2' })),
+      h('button', { class: 'btn pri', type: 'submit', text: 'Hochladen' }), status);
     function waehlen(l) { dateien = l; gewaehlt.textContent = l.length ? l.length + ' Datei(en): ' + l.map(function (x) { return x.name; }).join(', ') : ''; }
 
-    leeren(inhalt).append(
-      h('div', { class: 'karte' }, h('h2', { text: 'Medien hochladen' }),
+    leeren(app).append(h('header', { class: 'kopf' }, kopfleiste(false)), h('main', null,
+      h('div', { class: 'feld' }, h('h2', { text: 'Medien hochladen' }),
         h('p', { class: 'mu', text: 'Ihre Uploads prüfen wir, bevor wir sie verwenden. Solange sie in Prüfung sind, können Sie Angaben ändern oder sie zurückziehen.' +
           (ich.lizenz ? ' Für Ihre Uploads gilt die Lizenz „' + ich.lizenz + '“.' : '') }), f),
-      h('h2', { text: 'Meine Uploads' }), liste);
+      h('h2', { text: 'Meine Uploads' }), liste));
 
     async function laden() {
       var l;
@@ -250,13 +580,14 @@ const SKRIPT = String.raw`'use strict';
       leeren(liste);
       if (!l.length) liste.append(h('p', { class: 'mu', text: 'Noch keine Uploads.' }));
       l.forEach(function (m) { liste.append(uploadKarte(m, laden)); });
+      hoehe();
     }
     laden();
   }
 
   function uploadKarte(m, neu) {
     var p = PRUEFUNG[m.pruefung] || [m.pruefung, ''];
-    var txt = h('div', { class: 'txt' }, h('b', { text: m.titel }),
+    var txt = h('div', { style: 'padding:10px 12px;display:flex;flex-direction:column;gap:6px' }, h('b', { text: m.titel }),
       h('div', { class: 'chips' }, h('span', { class: 'chip ' + p[1], text: p[0] }),
         m.artikelnummern.map(function (a) { return h('span', { class: 'chip', text: 'Art. ' + a }); }),
         m.schlagwoerter.map(function (a) { return h('span', { class: 'chip', text: a }); })),
@@ -264,96 +595,41 @@ const SKRIPT = String.raw`'use strict';
       h('small', { class: 'mu', text: datum(m.erstellt_am) + ' · ' + groesse(m.groesse) }));
     if (m.pruefung === 'offen') {
       txt.append(h('div', { class: 'chips' },
-        h('button', { onclick: async function () {
-          var s = prompt('Schlagwörter (durch Komma getrennt)', m.schlagwoerter.join(', '));
-          if (s == null) return;
-          var a = prompt('Artikelnummern (durch Komma getrennt)', m.artikelnummern.join(', '));
-          if (a == null) return;
+        h('button', { class: 'btn klein', type: 'button', onclick: async function () {
+          var s = prompt('Schlagwörter (durch Komma getrennt)', m.schlagwoerter.join(', ')); if (s == null) return;
+          var a = prompt('Artikelnummern (durch Komma getrennt)', m.artikelnummern.join(', ')); if (a == null) return;
           try { await api('PATCH', '/uploads/' + m.id, { schlagwoerter: s, artikelnummern: a }); neu(); } catch (e) { alert(e.message); }
         }, text: 'Schlagwörter ändern' }),
-        h('button', { onclick: async function () {
+        h('button', { class: 'btn klein', type: 'button', onclick: async function () {
           if (!confirm('„' + m.titel + '“ zurückziehen?')) return;
           try { await api('DELETE', '/uploads/' + m.id); neu(); } catch (e) { alert(e.message); }
         }, text: 'Zurückziehen' })));
     }
-    return h('article', { class: 'medium' },
-      h('div', { class: 'bild' }, m.mime_typ.indexOf('image/') === 0 ? h('img', { src: '/api/portal/uploads/' + m.id + '/datei', alt: m.titel, loading: 'lazy' }) : (m.mime_typ === 'application/pdf' ? 'PDF' : 'Video')),
+    return h('article', { class: 'karte' },
+      h('div', { class: 'bild', style: 'cursor:default' }, m.mime_typ.indexOf('image/') === 0 ? h('img', { src: '/api/portal/uploads/' + m.id + '/datei', alt: m.titel, loading: 'lazy' }) : h('span', { class: 'typ', text: m.mime_typ === 'application/pdf' ? 'PDF' : 'VIDEO' })),
       txt);
-  }
-
-  // ------------------------------------------------------------ Shop (Kunden)
-
-  async function shop() {
-    var raster = h('div', { class: 'raster' });
-    var such = h('input', { type: 'search', placeholder: 'Suchen: Titel, Artikelnummer, Schlagwort …', style: 'flex:1' });
-    var daten = null, t = null;
-    such.addEventListener('input', function () { clearTimeout(t); t = setTimeout(laden, 250); });
-    leeren(inhalt).append(
-      h('div', { class: 'karte' }, h('h2', { text: 'Medien-Shop' }),
-        h('p', { class: 'mu', text: 'Alle Medien, die wir für Sie freigegeben haben. Vor jedem Download bestätigen Sie unsere Nutzungslizenz und die Lizenzbedingungen des Mediums.' }),
-        h('div', { style: 'display:flex;gap:8px' }, such)), raster);
-
-    async function laden() {
-      try { daten = await api('GET', '/shop?q=' + encodeURIComponent(such.value)); } catch (e) { return meldung(raster, e.message); }
-      leeren(raster);
-      if (!daten.medien.length) raster.append(h('p', { class: 'mu', text: such.value ? 'Nichts gefunden.' : 'Zurzeit sind keine Medien freigegeben.' }));
-      daten.medien.forEach(function (m) {
-        raster.append(h('article', { class: 'medium' },
-          h('div', { class: 'bild' }, m.mime_typ.indexOf('image/') === 0 ? h('img', { src: '/api/portal/shop/' + m.id + '/vorschau', alt: m.titel, loading: 'lazy' }) : (m.mime_typ === 'application/pdf' ? 'PDF' : 'Video')),
-          h('div', { class: 'txt' }, h('b', { text: m.titel }),
-            h('div', { class: 'chips' }, m.artikelnummern.map(function (a) { return h('span', { class: 'chip', text: 'Art. ' + a }); }),
-              m.schlagwoerter.slice(0, 4).map(function (a) { return h('span', { class: 'chip', text: a }); })),
-            m.bildnachweis ? h('small', { class: 'mu', text: m.bildnachweis }) : null,
-            h('small', { class: 'mu', text: (m.rechte_bis ? 'Nutzung bis ' + datum(m.rechte_bis) : 'Nutzung unbefristet') + ' · ' + groesse(m.groesse) }),
-            h('button', { class: 'pri', disabled: !daten.nutzungslizenz, onclick: function () { bestaetigen(m); },
-              text: m.bestaetigt_bis ? 'Erneut herunterladen' : 'Lizenz bestätigen & herunterladen' }))));
-      });
-      if (!daten.nutzungslizenz && daten.medien.length) raster.prepend(h('p', { class: 'fehler', text: 'Der Shop ist noch nicht freigeschaltet (Nutzungslizenz fehlt).' }));
-    }
-
-    function bestaetigen(m) {
-      var n = daten.nutzungslizenz;
-      var info = h('div');
-      var dlg = h('dialog');
-      var haken = h('input', { type: 'checkbox', required: true });
-      var zweck = h('input', { maxlength: '500', placeholder: 'z. B. Prospekt KW 50, Webshop, Social Media' });
-      var lizenzen = m.medienlizenzen.map(function (l) {
-        return h('li', null, h('b', { text: l.bezeichnung }),
-          l.rechteinhaber ? ' · Rechteinhaber: ' + l.rechteinhaber : '', l.bildnachweis ? ' · Bildnachweis: „' + l.bildnachweis + '“' : '',
-          ' · Kanäle: ' + (l.kanaele.length ? l.kanaele.join(', ') : 'ohne Einschränkung'),
-          ' · gültig ' + (l.gueltig_bis ? 'bis ' + datum(l.gueltig_bis) : 'unbefristet'), l.hinweis ? h('div', { class: 'mu', text: l.hinweis }) : null);
-      });
-      var f = h('form', { onsubmit: async function (ev) {
-        ev.preventDefault();
-        try {
-          var r = await api('POST', '/shop/' + m.id + '/bestaetigen', { nutzungslizenz_id: n.id, akzeptiert: haken.checked, zweck: zweck.value });
-          var a = h('a', { href: r.url, download: '' });
-          document.body.append(a); a.click(); a.remove();
-          dlg.close(); laden();
-        } catch (e) { meldung(info, e.message); if (e.status === 409) laden(); }
-      } },
-        h('h2', { text: m.titel }),
-        h('h3', { text: 'Lizenz des Mediums' }), h('ul', null, lizenzen),
-        h('h3', { text: n.titel + ' (Fassung ' + n.version + ')' }), h('div', { class: 'lizenztext', text: n.text }),
-        h('label', null, 'Verwendungszweck (optional)', zweck),
-        h('label', { class: 'check' }, haken, h('span', { text: 'Ich habe die Nutzungslizenz (Fassung ' + n.version + ') und die Lizenzbedingungen des Mediums gelesen und akzeptiere sie. Ich verwende das Medium nur im erlaubten Umfang und nenne den Bildnachweis.' })),
-        info,
-        h('div', { class: 'chips' }, h('button', { class: 'pri', type: 'submit', text: 'Bestätigen und herunterladen' }),
-          h('button', { type: 'button', onclick: function () { dlg.close(); }, text: 'Abbrechen' })));
-      dlg.append(f);
-      dlg.addEventListener('close', function () { dlg.remove(); });
-      document.body.append(dlg);
-      dlg.showModal();
-    }
-    laden();
   }
 
   start();
 })();
 `;
 
+/** Script für Websites, die den Shop per iframe einbetten: passt die Höhe des iframes an den Inhalt an. */
+const EINBETTEN = String.raw`(function () {
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || typeof d.uplift_shop !== 'string' || typeof d.hoehe !== 'number') return;
+    document.querySelectorAll('iframe[data-uplift-shop="' + d.uplift_shop.replace(/[^a-z0-9]/gi, '') + '"]').forEach(function (f) {
+      if (f.contentWindow === e.source) f.style.height = Math.max(400, d.hoehe) + 'px';
+    });
+  });
+})();
+`;
+
 @Controller('portal')
 export class PortalSeiteController {
+  constructor(private readonly db: DbService) {}
+
   @Get('portal.js')
   @Header('Content-Type', 'text/javascript; charset=utf-8')
   @Header('Cache-Control', 'no-cache')
@@ -361,10 +637,39 @@ export class PortalSeiteController {
     return SKRIPT;
   }
 
+  @Get('portal.css')
+  @Header('Content-Type', 'text/css; charset=utf-8')
+  @Header('Cache-Control', 'no-cache')
+  stil() {
+    return STIL;
+  }
+
+  /** Für die eigene Website: <script src="…/portal/einbetten.js" async></script> passt die iframe-Höhe an. */
+  @Get('einbetten.js')
+  @Header('Content-Type', 'text/javascript; charset=utf-8')
+  @Header('Cache-Control', 'public, max-age=3600')
+  @Header('Access-Control-Allow-Origin', '*')
+  @Header('Cross-Origin-Resource-Policy', 'cross-origin')
+  einbetten() {
+    return EINBETTEN;
+  }
+
+  /**
+   * Die Seite selbst. Einbetten (iframe) dürfen nur die Websites, die der Mandant in den Einstellungen eingetragen hat.
+   */
   @Get(':kurz')
-  seite(@Param('kurz') _kurz: string, @Res() res: Response) {
+  async seite(@Param('kurz') kurz: string, @Res() res: Response) {
+    let domains: string[] = [];
+    if (/^[A-Za-z0-9]{1,10}$/.test(kurz)) {
+      const { rows } = await this.db.system('select a.domains from app.portal_mandant($1) m, app.portal_aussehen(m.id) a', [kurz]);
+      domains = (rows[0]?.domains ?? []).filter((d: string) => /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(d));
+    }
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Content-Security-Policy',
+      `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'self'${domains.map((d) => ' ' + d).join('')}; base-uri 'none'; form-action 'self'`);
+    if (domains.length) res.removeHeader('X-Frame-Options');
+    else res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.send(SEITE);
   }
 }

@@ -118,7 +118,7 @@ describe('Portal: externe Uploads und Medien-Shop', { skip: !url && 'DATABASE_UR
     assert.equal(falsch.status, 401);
     const a = await foto('POST', '/anmelden', { mandant: 'ol', email: fotoKonto.email.toUpperCase(), passwort: PW });
     assert.equal(a.status, 200);
-    assert.match(a.setCookie, /HttpOnly; SameSite=Strict/);
+    assert.match(a.setCookie, /HttpOnly; SameSite=Lax/);
     assert.equal(a.body.rolle, 'fotograf');
 
     const ohne = await foto('POST', '/uploads', png(), { 'x-dateiname': 'speck.png' });
@@ -238,6 +238,29 @@ describe('Portal: externe Uploads und Medien-Shop', { skip: !url && 'DATABASE_UR
     assert.equal(ok.status, 201);
   });
 
+  it('Sammelkorb: mehrere Medien auf einmal bestätigen, Download als ZIP-Paket', async () => {
+    const s = await kunde('GET', '/shop');
+    assert.deepEqual(s.body.kollektionen.map((k) => k.name).slice(0, 3), ['Speck', 'Freisteller', 'Merafino']);
+    const speck = s.body.kollektionen.find((k) => k.name === 'Speck');
+    assert.ok(speck.anzahl >= 1 && speck.bilder.length >= 1);
+    const n = s.body.nutzungslizenz;
+    const ids = [SPECK_OL, uploadId];
+    assert.equal((await kunde('POST', '/korb/bestaetigen', { medien: ids, nutzungslizenz_id: n.id })).status, 400);
+    assert.equal((await kunde('POST', '/korb/bestaetigen', { medien: [], nutzungslizenz_id: n.id, akzeptiert: true })).status, 400);
+    assert.equal((await kunde('POST', '/korb/bestaetigen', { medien: [SPECK_OL, ABGELAUFEN], nutzungslizenz_id: n.id, akzeptiert: true })).status, 404);
+    const b = await kunde('POST', '/korb/bestaetigen', { medien: ids, nutzungslizenz_id: n.id, akzeptiert: true, zweck: 'Prospekt' });
+    assert.equal(b.status, 201);
+    assert.equal(b.body.downloads.length, 2);
+    assert.match(b.body.url, /^\/api\/portal\/paket\?ids=/);
+    const z = await kunde('GET', b.body.url.replace('/api/portal', ''));
+    assert.equal(z.status, 200);
+    assert.equal(z.headers.get('content-type'), 'application/zip');
+    assert.match(z.headers.get('content-disposition'), /medien-ol-\d{4}-\d{2}-\d{2}\.zip/);
+    assert.equal(z.body.readUInt32LE(0), 0x04034b50);
+    assert.ok(z.body.includes(Buffer.from('10012_bauernspeck.png')));
+    assert.equal((await foto('GET', b.body.url.replace('/api/portal', ''))).status, 403);
+  });
+
   it('gesperrtes Konto: Sitzung endet sofort', async () => {
     assert.equal((await intern(ADMIN, 'PATCH', `/extern/konten/${kundeKonto.id}`, { status: 'gesperrt' })).status, 200);
     assert.equal((await kunde('GET', '/shop')).status, 401);
@@ -256,5 +279,118 @@ describe('Portal: externe Uploads und Medien-Shop', { skip: !url && 'DATABASE_UR
     } finally {
       await intern(ADMIN, 'POST', `/mandanten/${OL}/api-schluessel/${k.body.id}/widerrufen`);
     }
+  });
+});
+
+describe('Medien-Shop: Aussehen, Gäste, Kollektionen und Einbindung', { skip: !url && 'DATABASE_URL nicht gesetzt' }, () => {
+  const FG = '00000000-0000-4000-a000-000000000006';
+  const FREMD = 'lm@uplift.example';
+  let vorher;
+  const kollektionen = [];
+
+  before(async () => {
+    process.env.AUTH_MODUS = 'dev';
+    app = await main.erstelleApp();
+    await app.listen(0);
+    basis = (await app.getUrl()).replace('[::1]', 'localhost');
+    vorher = (await intern(ADMIN, 'GET', `/extern/shop?mandant=${OL}`)).body.einstellung;
+  });
+
+  after(async () => {
+    for (const id of kollektionen) await intern(ADMIN, 'DELETE', `/extern/kollektionen/${id}`);
+    await intern(ADMIN, 'PUT', '/extern/shop', { mandant_id: OL, aktiv: vorher.aktiv, gaeste: vorher.gaeste, titel: vorher.titel,
+      einleitung: vorher.einleitung, farbe: vorher.farbe, domains: vorher.domains });
+    await intern(ADMIN, 'POST', `/extern/shop/${OL}/bild/logo/entfernen`);
+    await app.close();
+  });
+
+  it('Aussehen des Shops ist öffentlich lesbar', async () => {
+    const g = portal();
+    const m = await g('GET', '/mandant/ol');
+    assert.equal(m.body.titel, 'Medien-Shop Oberland');
+    assert.equal(m.body.farbe, '#2e7d32');
+    assert.equal(m.body.gaeste, true);
+    assert.equal(m.body.logo, null);
+    const f = await g('GET', '/mandant/fg');
+    assert.equal(f.body.gaeste, false);
+  });
+
+  it('Gäste stöbern ohne Anmeldung, wenn der Mandant es erlaubt – ohne Download', async () => {
+    const g = portal();
+    const s = await g('GET', '/gast/ol/shop');
+    assert.equal(s.status, 200);
+    assert.equal(s.body.gast, true);
+    assert.equal(s.body.nutzungslizenz, null);
+    const ids = s.body.medien.map((m) => m.id);
+    assert.ok(ids.includes(SPECK_OL));
+    assert.ok(!ids.includes(ABGELAUFEN));
+    assert.ok(!ids.includes(FG_HACK));
+    assert.ok(s.body.kollektionen.length >= 3);
+    assert.equal((await g('GET', `/gast/ol/vorschau/${SPECK_OL}`)).status, 200);
+    assert.equal((await g('GET', `/gast/ol/vorschau/${ABGELAUFEN}`)).status, 404);
+    assert.equal((await g('GET', '/gast/fg/shop')).status, 401);
+    assert.equal((await g('GET', '/shop')).status, 401);
+    assert.equal((await g('POST', '/korb/bestaetigen', { medien: [SPECK_OL], nutzungslizenz_id: SPECK_OL, akzeptiert: true })).status, 401);
+  });
+
+  it('Einstellungen: nur Mandantenleiter und Administratoren ändern den Shop', async () => {
+    const l = await intern(LESER, 'GET', `/extern/shop?mandant=${OL}`);
+    assert.equal(l.status, 200);
+    assert.equal(l.body.bearbeiten, false);
+    assert.equal(l.body.portal_pfad, '/portal/ol');
+    assert.equal((await intern(LESER, 'PUT', '/extern/shop', { mandant_id: OL, titel: 'Gehackt' })).status, 404);
+    assert.equal((await intern(LESER, 'POST', '/extern/kollektionen', { mandant_id: OL, name: 'x', schlagwort: 'x' })).status, 403);
+    assert.equal((await intern(ADMIN, 'PUT', '/extern/shop', { mandant_id: OL, farbe: 'rot' })).status, 400);
+    assert.equal((await intern(ADMIN, 'PUT', '/extern/shop', { mandant_id: OL, domains: ['http://unsicher.example'] })).status, 400);
+    const r = await intern(ADMIN, 'PUT', '/extern/shop', { mandant_id: OL, titel: 'Bilder Oberland', farbe: '#123456', gaeste: false, domains: ['https://www.oberland.example/'] });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.domains, ['https://www.oberland.example']);
+    const m = await portal()('GET', '/mandant/ol');
+    assert.equal(m.body.titel, 'Bilder Oberland');
+    assert.equal(m.body.gaeste, false);
+    assert.equal((await portal()('GET', '/gast/ol/shop')).status, 401);
+  });
+
+  it('Logo hochladen und ausliefern', async () => {
+    const roh = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('logo')]);
+    const kein = await fetch(`${basis}/api/extern/shop/${OL}/bild/logo`, { method: 'POST', headers: { 'content-type': 'image/png', 'x-benutzer': ADMIN }, body: Buffer.from('kein bild') });
+    assert.equal(kein.status, 400);
+    const up = await fetch(`${basis}/api/extern/shop/${OL}/bild/logo`, { method: 'POST', headers: { 'content-type': 'image/png', 'x-benutzer': ADMIN }, body: roh });
+    assert.equal(up.status, 200);
+    assert.equal((await up.json()).logo, true);
+    const m = await portal()('GET', '/mandant/ol');
+    assert.equal(m.body.logo, '/api/portal/bild/ol/logo');
+    const b = await fetch(basis + m.body.logo);
+    assert.equal(b.status, 200);
+    assert.equal(b.headers.get('content-type'), 'image/png');
+    assert.equal((await fetch(basis + '/api/portal/bild/ol/hintergrund')).status, 404);
+  });
+
+  it('Kollektionen anlegen, ändern, löschen; Shop zeigt sie mit Anzahl', async () => {
+    const k = await intern(ADMIN, 'POST', '/extern/kollektionen', { mandant_id: OL, name: 'Alpiana', schlagwort: 'alpiana', reihenfolge: 9 });
+    assert.equal(k.status, 201);
+    kollektionen.push(k.body.id);
+    assert.equal((await intern(ADMIN, 'PATCH', `/extern/kollektionen/${k.body.id}`, { beschreibung: 'Unsere Marke Alpiana' })).status, 200);
+    const s = await intern(ADMIN, 'GET', `/extern/shop?mandant=${OL}`);
+    assert.ok(s.body.kollektionen.some((x) => x.id === k.body.id && x.beschreibung === 'Unsere Marke Alpiana'));
+    // Fremde Mandantenleitung sieht die Kollektion nicht
+    assert.equal((await intern(FREMD, 'PATCH', `/extern/kollektionen/${k.body.id}`, { name: 'x' })).status, 404);
+    assert.equal((await intern(ADMIN, 'DELETE', `/extern/kollektionen/${k.body.id}`)).status, 204);
+    kollektionen.pop();
+  });
+
+  it('Einbindung per iframe nur auf den eingetragenen Websites', async () => {
+    const ol = await fetch(basis + '/portal/ol?einbettung=1');
+    assert.equal(ol.status, 200);
+    assert.match(ol.headers.get('content-security-policy'), /frame-ancestors 'self' https:\/\/www\.oberland\.example;/);
+    assert.equal(ol.headers.get('x-frame-options'), null);
+    const fg = await fetch(basis + '/portal/fg');
+    assert.match(fg.headers.get('content-security-policy'), /frame-ancestors 'self';/);
+    assert.equal(fg.headers.get('x-frame-options'), 'SAMEORIGIN');
+    const css = await fetch(basis + '/portal/portal.css');
+    assert.match(css.headers.get('content-type'), /text\/css/);
+    const e = await fetch(basis + '/portal/einbetten.js');
+    assert.match(e.headers.get('content-type'), /javascript/);
+    assert.equal(e.headers.get('access-control-allow-origin'), '*');
   });
 });

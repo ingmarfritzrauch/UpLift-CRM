@@ -27,14 +27,29 @@ Adresse: `https://<server>/portal/<kürzel>`, z. B. `/portal/ol` für Oberland G
 ## Shop
 
 - Sichtbar ist ein Medium, wenn: Haken „Im Shop für Kunden“, geprüft, gültige Lizenz, und es gehört dem Mandanten des Kunden oder ist ihm zugeordnet.
-- **Nutzungslizenz:** unser Text je Mandant (Studio → Shop, Mandantenleiter und Administratoren). Jede Änderung ist eine neue Fassung; ältere bleiben gespeichert. Ohne Nutzungslizenz kann niemand herunterladen.
+- **Nutzungslizenz:** unser Text je Mandant (Einstellungen → Nutzungslizenz & Downloads, Mandantenleiter und Administratoren). Jede Änderung ist eine neue Fassung; ältere bleiben gespeichert. Ohne Nutzungslizenz kann niemand herunterladen.
 - **Download:** Der Kunde sieht die Bedingungen der Medienlizenz (Rechteinhaber, Bildnachweis, Kanäle, Laufzeit) und die aktuelle Nutzungslizenz, hakt die Bestätigung an und lädt herunter. Gespeichert werden Kunde, Medium, Fassung der Nutzungslizenz, Wortlaut der Medienlizenz, Zweck, IP und Zeit. Die Bestätigung gilt 24 Stunden für dieses Medium. Gibt es inzwischen eine neue Fassung, muss neu bestätigt werden.
-- Übersicht aller Downloads: Studio → Shop.
+- Übersicht aller Downloads: Einstellungen → Nutzungslizenz & Downloads.
+- **Sammelkorb:** Mit ★ sammelt der Kunde Medien (höchstens 50), bestätigt einmal für alle und lädt sie als ZIP-Paket. Jede Bestätigung wird einzeln gespeichert.
+
+## Aussehen und Einbindung (Einstellungen → Medien-Shop)
+
+Die Verwaltung von Portal und Shop liegt unter **Einstellungen** (nicht mehr im Studio). Jeder Mandant stellt dort selbst ein:
+
+- **Aussehen** wie ein Bildportal: großes Titelbild mit Logo, Titel, Begrüßung und Suche; darunter Kollektionen als Kacheln und alle Medien als Raster
+  mit Detailansicht (vor/zurück, Reiter Info und Herunterladen). Akzentfarbe, Logo (≤ 1 MB) und Titelbild (≤ 5 MB) als PNG, JPEG oder WebP.
+- **Shop geöffnet** und **Gäste**: Mit Gästen öffnet der Shop direkt; stöbern geht ohne Anmeldung, herunterladen nur mit freigegebenem Konto.
+- **Kollektionen:** Name, Schlagwort oder Marke, Beschreibung, Reihenfolge. Eine Kollektion zeigt alle Shop-Medien mit diesem Schlagwort oder dieser Marke.
+- **Einbindung in die Website:** fertiges HTML zum Kopieren – iframe (`/portal/<kürzel>?einbettung=1`, kompakte Ansicht; das Skript
+  `/portal/einbetten.js` passt die Höhe an), Textlink oder Knopf. Den iframe zeigen Browser nur auf den eingetragenen Websites
+  (`Content-Security-Policy: frame-ancestors`), z. B. `https://www.oberland.example`.
+
+Ändern dürfen Mandantenleiter und Administratoren, alle anderen sehen die Einstellungen nur.
 
 ## Betrieb
 
 - Solange der Testzugang (`TESTZUGANG_PASSWORT`) aktiv ist, liegt auch das Portal dahinter. Mit `PORTAL_OEFFENTLICH=1` sind `/portal/…` und `/api/portal/…` ohne dieses Passwort erreichbar (eigene Anmeldung bleibt).
-- Sitzungs-Cookie `upl_portal`: HttpOnly, SameSite=Strict, im Betrieb Secure, 12 Stunden. Schreibende Anfragen brauchen zusätzlich den Kopf `X-Portal: 1`.
+- Sitzungs-Cookie `upl_portal`: HttpOnly, 12 Stunden; im Betrieb `SameSite=None; Secure`, damit die Anmeldung auch im eingebetteten Shop funktioniert (sonst `SameSite=Lax`). Schreibende Anfragen brauchen zusätzlich den Kopf `X-Portal: 1`.
 
 ## Noch offen
 
