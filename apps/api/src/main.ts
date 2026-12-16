@@ -6,7 +6,8 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module';
-import { BELEG_MAX, BELEG_TYPEN } from './belege.controller';
+import { BELEG_TYPEN } from './belege.controller';
+import { MEDIUM_MAX, MEDIUM_TYPEN } from './studio.controller';
 import { FehlerFilter } from './fehler';
 
 const MIN_PASSWORT = 16;
@@ -33,7 +34,8 @@ const hash = (s: string) => createHash('sha256').update(s).digest();
 function testzugang(passwort: string) {
   const soll = hash(passwort);
   return (req: Request, res: Response, next: NextFunction) => {
-    if (req.path === '/api/gesundheit') return next();
+    // Die Schnittstelle /api/v1 hat eigene API-Schlüssel (NAV kann kein zweites Passwort davorsetzen).
+    if (req.path === '/api/gesundheit' || req.path.startsWith('/api/v1/')) return next();
     const kopf = req.header('authorization') ?? '';
     if (kopf.startsWith('Basic ')) {
       const klar = Buffer.from(kopf.slice(6), 'base64').toString('utf8');
@@ -50,7 +52,7 @@ function sicherheitskoepfe(_req: Request, res: Response, next: NextFunction) {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'same-origin');
   res.setHeader('Content-Security-Policy',
-    "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   if (process.env.NODE_ENV === 'production') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   next();
 }
@@ -84,8 +86,8 @@ export async function erstelleApp(env = process.env) {
   const web = resolve(env.WEB_DIST ?? join(__dirname, '../../web/dist'));
   if (existsSync(join(web, 'index.html'))) oberflaeche(app, web);
 
-  // Belege kommen als Datei im Anfragekörper (PDF oder Bild).
-  app.useBodyParser('raw', { type: Object.keys(BELEG_TYPEN), limit: BELEG_MAX });
+  // Belege und Studio-Medien kommen als Datei im Anfragekörper; die Grenze je Zweck prüft der Controller (Belege 10 MB, Medien 32 MB).
+  app.useBodyParser('raw', { type: [...new Set([...Object.keys(BELEG_TYPEN), ...Object.keys(MEDIUM_TYPEN)])], limit: MEDIUM_MAX });
   app.useGlobalFilters(new FehlerFilter());
   app.enableShutdownHooks();
   return app;

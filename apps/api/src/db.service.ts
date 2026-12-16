@@ -53,6 +53,20 @@ export class DbService implements OnModuleDestroy {
     return rows[0]?.id ?? null;
   }
 
+  /** Nur für die Schnittstelle: Mandant zu einem API-Schlüssel (SHA-256-Wert), null wenn unbekannt oder widerrufen. */
+  async apiAnmelden(hash: string): Promise<string | null> {
+    const { rows } = await this.pool.query('select app.api_anmelden($1) as m', [hash]);
+    return rows[0]?.m ?? null;
+  }
+
+  /**
+   * Abfrage ohne angemeldeten Benutzer. Nur für die Schnittstellen-Funktionen (app.api_*),
+   * die selbst auf den Mandanten des geprüften API-Schlüssels einschränken.
+   */
+  system(sql: string, params: unknown[] = []) {
+    return this.pool.query(sql, params);
+  }
+
   async onModuleDestroy() {
     await this.pool.end();
   }

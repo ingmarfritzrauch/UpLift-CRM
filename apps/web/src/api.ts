@@ -190,3 +190,43 @@ export async function belegAnsehen(id: string) {
   if (fenster) fenster.location.href = url; else window.location.href = url;
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
+
+// ---------------------------------------------------------------- Studio (Medien und Rechte) und Foto-Schnittstelle
+
+export type Rechte = 'ok' | 'warn' | 'exp' | 'future' | 'none';
+export const RECHTE: Record<Rechte, string> = {
+  ok: 'Rechte gültig', warn: 'Läuft bald ab', exp: 'Abgelaufen', future: 'Noch nicht gültig', none: 'Keine Lizenz',
+};
+export type Medium = {
+  id: string; mandant_id: string; mandant_kurz: string; mandanten: string[]; titel: string; datei_name: string; mime_typ: string; groesse: number;
+  artikelnummern: string[]; schlagwoerter: string[]; marke: string | null; kampagne: string | null; urheber: string | null;
+  beschreibung: string | null; erstellt_am: string; erstellt_von_name: string | null; geaendert_am: string;
+  rechte: Rechte; rechte_bis: string | null; bildnachweis: string | null; lizenzen: string[]; bearbeiten: boolean;
+};
+export type Medienliste = { medien: Medium[]; rechte: { hochladen: boolean; schnittstelle: boolean } };
+export type Lizenz = {
+  id: string; mandant_id: string; bezeichnung: string; rechteinhaber: string | null; bildnachweis: string | null; vertrag: string | null;
+  gueltig_von: string | null; gueltig_bis: string | null; kanaele: string[]; notiz: string | null; status: Rechte; medien: number;
+};
+export type ApiSchluessel = {
+  id: string; mandant_id: string; bezeichnung: string; anfang: string; erstellt_am: string; erstellt_von_name: string | null;
+  zuletzt_am: string | null; aufrufe: number; widerrufen_am: string | null; widerrufen_von_name: string | null; schluessel?: string;
+};
+
+export async function mediumHochladen(mandantId: string, datei: File): Promise<Medium> {
+  const res = await fetch(`/api/medien?mandant=${mandantId}`, {
+    method: 'POST',
+    headers: { 'content-type': datei.type || 'application/octet-stream', 'x-benutzer': benutzer, 'x-dateiname': encodeURIComponent(datei.name) },
+    body: datei,
+  });
+  const daten = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiFehler(res.status, daten?.message ?? `Fehler ${res.status}`);
+  return daten as Medium;
+}
+
+/** Datei eines Mediums als Objekt-URL (für Vorschaubilder; die Datei wird mit Anmeldung geladen). */
+export async function mediumUrl(id: string): Promise<string> {
+  const res = await fetch(`/api/medien/${id}/datei`, { headers: { 'x-benutzer': benutzer } });
+  if (!res.ok) throw new ApiFehler(res.status, 'Datei konnte nicht geladen werden.');
+  return URL.createObjectURL(await res.blob());
+}
