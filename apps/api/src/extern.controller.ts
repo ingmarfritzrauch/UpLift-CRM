@@ -16,7 +16,7 @@ import { MEDIUM_TYPEN, liste } from './studio.controller';
  * und nachsehen, wer was mit welcher Lizenz heruntergeladen hat.
  */
 
-const ROLLEN = ['lieferant', 'fotograf', 'agentur', 'kunde'];
+const ROLLEN = ['lieferant', 'fotograf', 'agentur', 'kunde', 'partner'];
 const STATUS = ['beantragt', 'freigegeben', 'gesperrt', 'abgelehnt'];
 const EINLADUNG_TAGE = 7;
 
@@ -52,7 +52,7 @@ async function konto(c: PoolClient, id: string) {
 }
 
 /** Neuer Einladungslink (auch zum Zurücksetzen des Passworts). Der Klartext steht nur in der Antwort. */
-async function einladen(c: PoolClient, id: string) {
+export async function einladen(c: PoolClient, id: string) {
   const token = randomBytes(32).toString('base64url');
   const r = await c.query(
     `update app.extern_konto set einladung_hash = $2, einladung_bis = now() + make_interval(days => $3)

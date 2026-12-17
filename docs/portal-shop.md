@@ -9,6 +9,8 @@
 
 Adresse: `https://<server>/portal/<kürzel>`, z. B. `/portal/ol` für Oberland GmbH, `/portal/fg` für Fleigro GmbH.
 
+Zusammenarbeit in Verkäufen und Projekten (Einkaufspreise, Spezifikationen, Analysen, Projektpartner): siehe [zusammenarbeit-externe.md](zusammenarbeit-externe.md).
+
 ## Zugang
 
 - **Registrierung im Portal:** Das Konto ist „beantragt“. Im Studio unter **Externe & Portal** freigeben oder ablehnen.

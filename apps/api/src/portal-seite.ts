@@ -148,6 +148,15 @@ h2{font-size:18px;margin:8px 0 14px;font-weight:600}
 dialog{border:1px solid var(--ln);border-radius:14px;max-width:640px;width:calc(100% - 24px);background:var(--bg);color:var(--ink);padding:22px}
 dialog::backdrop{background:rgb(0 0 0/.45)}
 footer.fuss{max-width:1280px;margin:0 auto;padding:20px;color:var(--mu);font-size:13px;display:flex;gap:14px;flex-wrap:wrap}
+/* Zusammenarbeit */
+.vorgaenge{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+button.vorgang{text-align:left;cursor:pointer;font:inherit;color:inherit;margin:0}
+button.vorgang:hover{border-color:var(--mf)}
+button.vorgang h3{margin:8px 0 4px}
+table.tab{width:100%;border-collapse:collapse;margin:8px 0 14px;font-size:14px}
+table.tab th,table.tab td{border-bottom:1px solid var(--ln);padding:6px 8px;text-align:left}
+table.tab .r{text-align:right}
+.beitrag.wir{border-color:var(--mf)}
 /* Uploads */
 .ablage{border:2px dashed var(--ln);border-radius:12px;padding:26px;text-align:center;cursor:pointer;display:block;background:var(--bg)}
 .ablage input{display:none}
@@ -166,7 +175,8 @@ const SKRIPT = String.raw`'use strict';
   var ansicht = { koll: '', q: '', sort: 'neu', typ: '', marke: '' };
   var korb = [];
   try { korb = JSON.parse(sessionStorage.getItem('korb:' + kurz) || '[]'); } catch (e) { korb = []; }
-  var ROLLEN = { lieferant: 'Lieferant', fotograf: 'Fotograf/in', agentur: 'Agentur', kunde: 'Kunde (Medien-Shop)' };
+  var ROLLEN = { lieferant: 'Lieferant', fotograf: 'Fotograf/in', agentur: 'Agentur', kunde: 'Kunde (Medien-Shop)', partner: 'Projektpartner' };
+  var vorgaenge = [];
   var PRUEFUNG = { offen: ['in Prüfung', 'warn'], ok: ['übernommen', 'ok'], abgelehnt: ['abgelehnt', 'bad'] };
 
   function h(tag, attr) {
@@ -220,7 +230,16 @@ const SKRIPT = String.raw`'use strict';
     // Wie bei Bildportalen üblich: Erlaubt der Mandant Gäste, öffnet der Shop direkt, Anmelden geht über die Kopfleiste.
     gast = !ich && M.gaeste;
     if (!ich && !gast) return tor(params.get('registrieren') ? 'registrieren' : 'anmelden');
-    if (ich && ich.rolle !== 'kunde') return uploads();
+    if (ich) {
+      return api('GET', '/vorgaenge').then(function (l) { vorgaenge = l || []; }, function () { vorgaenge = []; }).then(startseite);
+    }
+    ladeShop();
+  }
+
+  /** Eingeladene starten bei ihren Verkäufen und Projekten, sonst wie bisher: Uploads bzw. Shop. */
+  function startseite() {
+    if (vorgaenge.length || ich.rolle === 'partner') return vorgaengeSeite();
+    if (ich.rolle !== 'kunde') return uploads();
     ladeShop();
   }
 
@@ -314,7 +333,7 @@ const SKRIPT = String.raw`'use strict';
 
   function kopfleiste(mitSuche) {
     var zeile = h('div', { class: 'zeile' },
-      h('button', { class: 'marke', type: 'button', onclick: function () { ansicht.koll = ''; ansicht.q = ''; zeichnen(); scrollTo(0, 0); } },
+      h('button', { class: 'marke', type: 'button', onclick: function () { if (!shop || (ich && ich.rolle !== 'kunde')) return ich ? startseite() : null; ansicht.koll = ''; ansicht.q = ''; zeichnen(); scrollTo(0, 0); } },
         M.logo ? h('img', { src: M.logo, alt: '' }) : h('i', { class: 'kz', text: M.kurz }), h('span', { text: M.titel })));
     if (mitSuche) {
       var s = h('input', { type: 'search', placeholder: 'Suchen: Titel, Artikelnummer, Schlagwort …', value: ansicht.q, 'aria-label': 'Suchen' });
@@ -324,6 +343,9 @@ const SKRIPT = String.raw`'use strict';
     }
     var rechts = h('div', { class: 'rechts' });
     if (mitSuche) rechts.append(h('button', { class: 'btn', type: 'button', onclick: korbZeigen, title: 'Sammelkorb' }, '★ Korb', korb.length ? h('span', { class: 'zahl', text: korb.length }) : null));
+    if (ich && (vorgaenge.length || ich.rolle === 'partner')) rechts.append(h('button', { class: 'btn klein', type: 'button', onclick: vorgaengeSeite }, 'Zusammenarbeit', vorgaenge.length ? h('span', { class: 'zahl', text: vorgaenge.length }) : null));
+    if (ich && ich.rolle !== 'kunde' && (vorgaenge.length || ich.rolle === 'partner')) rechts.append(h('button', { class: 'btn klein', type: 'button', onclick: uploads, text: 'Medien hochladen' }));
+    if (ich && ich.rolle === 'kunde' && vorgaenge.length) rechts.append(h('button', { class: 'btn klein', type: 'button', onclick: function () { ladeShop(); }, text: 'Medien-Shop' }));
     if (ich) rechts.append(h('span', { class: 'mu', style: 'font-size:13px', text: ich.name }), h('button', { class: 'btn klein', type: 'button', onclick: abmelden, text: 'Abmelden' }));
     else rechts.append(h('button', { class: 'btn pri', type: 'button', onclick: function () { tor('anmelden'); }, text: 'Anmelden' }));
     zeile.append(rechts);
@@ -529,6 +551,140 @@ const SKRIPT = String.raw`'use strict';
     });
     if (medien.length) p.append(h('div', { class: 'fuss' }, bestaetigung(medien, function () { korb = []; korbSpeichern(); setTimeout(function () { p.remove(); ladeShop(); }, 1500); })));
     document.body.append(p);
+  }
+
+  // ------------------------------------------------------------ Zusammenarbeit in Verkäufen und Projekten
+
+  var ART = { einkaufspreis: 'Einkaufspreise', spezifikation: 'Spezifikation', analyse: 'Analyse', dokument: 'Dokument', nachricht: 'Nachricht' };
+  var BSTATUS = { eingereicht: ['wartet auf Freigabe', 'warn'], freigegeben: ['freigegeben', 'ok'], abgelehnt: ['abgelehnt', 'bad'] };
+  function zeit(s) { return s ? new Date(s).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : ''; }
+
+  async function vorgaengeSeite() {
+    try { vorgaenge = await api('GET', '/vorgaenge'); } catch (e) { vorgaenge = []; }
+    var liste = h('div', { class: 'vorgaenge' });
+    if (!vorgaenge.length) liste.append(h('p', { class: 'mu', text: 'Sie sind noch zu keinem Verkauf oder Projekt eingeladen. Sobald wir Sie einladen, erscheint es hier.' }));
+    vorgaenge.forEach(function (v) {
+      liste.append(h('button', { class: 'feld vorgang', type: 'button', onclick: function () { vorgangSeite(v.id); } },
+        h('div', { class: 'chips' }, h('span', { class: 'chip', text: v.art === 'verkauf' ? 'Anfrage Einkauf' : 'Projekt' }),
+          v.nummer ? h('span', { class: 'chip', text: v.nummer }) : null,
+          v.offen ? h('span', { class: 'chip warn', text: v.offen + ' in Prüfung' }) : null,
+          v.abgelehnt ? h('span', { class: 'chip bad', text: v.abgelehnt + ' abgelehnt' }) : null),
+        h('h3', { text: v.titel }),
+        v.hinweis ? h('p', { text: v.hinweis }) : null,
+        h('small', { class: 'mu', text: [v.start ? 'ab ' + datum(v.start) : '', v.ende ? (v.art === 'verkauf' ? 'Entscheidung bis ' : 'bis ') + datum(v.ende) : '',
+          v.bis ? 'Zugang bis ' + datum(v.bis) : ''].filter(Boolean).join(' · ') })));
+    });
+    leeren(app).append(h('header', { class: 'kopf' }, kopfleiste(false)), h('main', null,
+      h('h2', { text: 'Zusammenarbeit mit ' + M.name }),
+      h('p', { class: 'mu', text: 'Verkäufe und Projekte, zu denen wir Sie eingeladen haben. Ihre Angaben prüfen wir, bevor wir sie übernehmen.' }), liste));
+    hoehe();
+  }
+
+  async function vorgangSeite(id) {
+    var v;
+    try { v = await api('GET', '/vorgaenge/' + id); } catch (e) { alert(e.message); return vorgaengeSeite(); }
+    var status = h('div');
+    var main = h('main', null,
+      h('p', null, h('button', { class: 'link', type: 'button', onclick: vorgaengeSeite, text: '‹ Alle Vorgänge' })),
+      h('div', { class: 'feld' },
+        h('div', { class: 'chips' }, h('span', { class: 'chip', text: v.art === 'verkauf' ? 'Anfrage Einkauf' : 'Projekt' }), v.nummer ? h('span', { class: 'chip', text: v.nummer }) : null),
+        h('h2', { text: v.titel }),
+        v.hinweis ? h('p', { style: 'white-space:pre-wrap', text: v.hinweis }) : null,
+        h('small', { class: 'mu', text: [v.start ? 'ab ' + datum(v.start) : '', v.ende ? (v.art === 'verkauf' ? 'Entscheidung bis ' : 'bis ') + datum(v.ende) : ''].filter(Boolean).join(' · ') })));
+
+    // Einkaufspreise (nur Verkäufe)
+    if (v.art === 'verkauf' && v.positionen.length) {
+      var zeilen = v.positionen.map(function (p) {
+        return { p: p, preis: h('input', { type: 'text', inputmode: 'decimal', placeholder: '0,00', 'aria-label': 'Einkaufspreis ' + p.artikel, style: 'width:110px;text-align:right' }),
+          einheit: h('input', { type: 'text', maxlength: '30', placeholder: 'kg, Stück …', 'aria-label': 'Einheit ' + p.artikel, style: 'width:110px' }) };
+      });
+      var mehrereAlt = new Set(v.positionen.map(function (p) { return p.alternative; })).size > 1;
+      var ek = h('form', { onsubmit: async function (ev) {
+        ev.preventDefault();
+        var pos = zeilen.filter(function (z) { return z.preis.value.trim(); }).map(function (z) { return { position_id: z.p.id, einkaufspreis: z.preis.value.trim(), einheit: z.einheit.value.trim() }; });
+        if (!pos.length) return meldung(status, 'Bitte mindestens einen Preis eintragen.');
+        try {
+          await api('POST', '/vorgaenge/' + id + '/beitraege', { art: 'einkaufspreis', titel: 'Einkaufspreise', positionen: pos, waehrung: ek.waehrung.value, gueltig_bis: ek.bis.value || null, text: ek.text.value });
+          vorgangSeite(id);
+        } catch (e) { meldung(status, e.message); }
+      } },
+        h('table', { class: 'tab' }, h('thead', null, h('tr', null, mehrereAlt ? h('th', { text: 'Variante' }) : null, h('th', { text: 'Artikel' }), h('th', { class: 'r', text: 'Menge' }), h('th', { class: 'r', text: 'Ihr Einkaufspreis' }), h('th', { text: 'Einheit' }))),
+          h('tbody', null, zeilen.map(function (z) { return h('tr', null, mehrereAlt ? h('td', { text: z.p.alternative }) : null, h('td', { text: z.p.artikel }), h('td', { class: 'r', text: Number(z.p.menge).toLocaleString('de-DE') }), h('td', { class: 'r' }, z.preis), h('td', null, z.einheit)); }))),
+        h('div', { class: 'zeilen' },
+          h('label', { class: 'f' }, 'Währung', h('select', { name: 'waehrung' }, ['EUR', 'CHF', 'USD', 'GBP'].map(function (w) { return h('option', { value: w, text: w }); }))),
+          h('label', { class: 'f' }, 'Preise gültig bis', h('input', { type: 'date', name: 'bis' }))),
+        h('label', { class: 'f' }, 'Bemerkung (Lieferzeit, Mindestmenge, Incoterm …)', h('textarea', { name: 'text', rows: '2', maxlength: '10000' })),
+        h('button', { class: 'btn pri', type: 'submit', text: 'Einkaufspreise einreichen' }));
+      main.append(h('div', { class: 'feld' }, h('h3', { text: 'Einkaufspreise' }), ek));
+    }
+
+    // Dateien: Spezifikationen, Analysen, Dokumente
+    var dateien = [];
+    var gewaehlt = h('p', { class: 'mu' });
+    var df = h('form', { onsubmit: async function (ev) {
+      ev.preventDefault();
+      if (!dateien.length) return meldung(status, 'Bitte Dateien auswählen.');
+      var fehler = [];
+      for (var i = 0; i < dateien.length; i++) {
+        var d = dateien[i];
+        meldung(status, 'Lädt ' + (i + 1) + ' von ' + dateien.length + ': ' + d.name + ' …', 'mu');
+        try {
+          await api('POST', '/vorgaenge/' + id + '/dateien', d, Object.assign({ 'content-type': 'application/octet-stream', 'x-typ': d.type || 'application/octet-stream',
+            'x-dateiname': encodeURIComponent(d.name), 'x-art': df.art.value, 'x-text': encodeURIComponent(df.text.value) },
+            dateien.length === 1 && df.titel.value ? { 'x-titel': encodeURIComponent(df.titel.value) } : {}));
+        } catch (e) { fehler.push(d.name + ': ' + e.message); }
+      }
+      if (fehler.length) return meldung(status, fehler.join(' '));
+      vorgangSeite(id);
+    } },
+      h('label', { class: 'ablage', ondragover: function (e) { e.preventDefault(); }, ondrop: function (e) { e.preventDefault(); waehlen([].slice.call(e.dataTransfer.files)); } },
+        h('input', { type: 'file', multiple: true, onchange: function (e) { waehlen([].slice.call(e.target.files)); } }),
+        h('b', { text: 'Dateien hier ablegen oder klicken' }), h('br'), h('small', { class: 'mu', text: 'PDF, Word, Excel, Bilder … je höchstens 25 MB.' })), gewaehlt,
+      h('div', { class: 'zeilen' },
+        h('label', { class: 'f' }, 'Art', h('select', { name: 'art' }, (v.art === 'verkauf' ? ['spezifikation', 'analyse', 'dokument'] : ['dokument', 'spezifikation', 'analyse'])
+          .map(function (a) { return h('option', { value: a, text: ART[a] }); }))),
+        h('label', { class: 'f' }, 'Titel (bei einer Datei)', h('input', { name: 'titel', maxlength: '200' }))),
+      h('label', { class: 'f' }, 'Bemerkung', h('textarea', { name: 'text', rows: '2', maxlength: '10000' })),
+      h('button', { class: 'btn pri', type: 'submit', text: 'Hochladen' }));
+    function waehlen(l) { dateien = l; gewaehlt.textContent = l.length ? l.length + ' Datei(en): ' + l.map(function (x) { return x.name; }).join(', ') : ''; }
+    main.append(h('div', { class: 'feld' }, h('h3', { text: v.art === 'verkauf' ? 'Spezifikationen und Analysen' : 'Dokumente' }), df));
+
+    // Nachricht
+    var nf = h('form', { onsubmit: async function (ev) {
+      ev.preventDefault();
+      try { await api('POST', '/vorgaenge/' + id + '/beitraege', { art: 'nachricht', titel: nf.titel.value || 'Nachricht', text: nf.text.value }); vorgangSeite(id); }
+      catch (e) { meldung(status, e.message); }
+    } },
+      h('label', { class: 'f' }, 'Betreff', h('input', { name: 'titel', maxlength: '200' })),
+      h('label', { class: 'f' }, 'Nachricht', h('textarea', { name: 'text', rows: '3', required: true, maxlength: '10000' })),
+      h('button', { class: 'btn', type: 'submit', text: 'Senden' }));
+    main.append(h('div', { class: 'feld' }, h('h3', { text: 'Nachricht an uns' }), nf), status);
+
+    // Verlauf
+    var verlauf = h('div', { class: 'verlauf' });
+    if (!v.beitraege.length) verlauf.append(h('p', { class: 'mu', text: 'Noch keine Beiträge.' }));
+    v.beitraege.slice().reverse().forEach(function (b) {
+      var st = BSTATUS[b.status] || [b.status, ''];
+      verlauf.append(h('div', { class: 'feld beitrag' + (b.von === 'intern' ? ' wir' : '') },
+        h('div', { class: 'chips' }, h('b', { text: b.eigen ? 'Sie' : b.autor }), h('span', { class: 'chip', text: ART[b.art] || b.art }),
+          b.von === 'extern' && b.eigen ? h('span', { class: 'chip ' + st[1], text: st[0] }) : null, h('small', { class: 'mu', text: zeit(b.erstellt_am) })),
+        h('b', { text: b.titel }),
+        b.text ? h('p', { style: 'white-space:pre-wrap;margin:6px 0', text: b.text }) : null,
+        b.positionen.length ? h('table', { class: 'tab' }, h('tbody', null, b.positionen.map(function (p) {
+          return h('tr', null, h('td', { text: p.artikel }), h('td', { class: 'r', text: Number(p.einkaufspreis).toLocaleString('de-DE', { style: 'currency', currency: b.waehrung }) }), h('td', { text: p.einheit || '' }));
+        }))) : null,
+        b.gueltig_bis ? h('small', { class: 'mu', text: 'gültig bis ' + datum(b.gueltig_bis) }) : null,
+        b.datei_name ? h('p', null, h('a', { class: 'btn klein', href: '/api/portal/vorgaenge/' + id + '/beitraege/' + b.id + '/datei', download: b.datei_name, text: '⤓ ' + b.datei_name + ' (' + groesse(b.datei_groesse) + ')' })) : null,
+        b.pruef_notiz ? h('p', { class: 'mu', text: 'Unser Hinweis: ' + b.pruef_notiz }) : null,
+        b.eigen && b.status === 'eingereicht' ? h('button', { class: 'btn klein', type: 'button', onclick: async function () {
+          if (!confirm('„' + b.titel + '“ zurückziehen?')) return;
+          try { await api('DELETE', '/beitraege/' + b.id); vorgangSeite(id); } catch (e) { alert(e.message); }
+        }, text: 'Zurückziehen' }) : null));
+    });
+    main.append(h('h2', { text: 'Verlauf' }), verlauf);
+    leeren(app).append(h('header', { class: 'kopf' }, kopfleiste(false)), main);
+    scrollTo(0, 0);
+    hoehe();
   }
 
   // ------------------------------------------------------------ Uploads (Lieferanten, Fotografen, Agenturen)

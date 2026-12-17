@@ -86,6 +86,7 @@ function dbFehler(e: unknown): never {
   if (code === '42501') throw new ForbiddenException(msg);
   if (code === 'P0002') throw new NotFoundException(msg);
   if (code === '40001') throw new ConflictException(msg);
+  if (code === '22023') throw new BadRequestException(msg);
   if (code === '23505') throw new ConflictException(msg?.startsWith('Diese Datei') ? msg : 'Diese Angaben gibt es schon.');
   throw e;
 }
@@ -117,7 +118,8 @@ export const Konto = createParamDecorator(
   (_: unknown, ctx: ExecutionContext) => ctx.switchToHttp().getRequest<PortalAnfrage>().portalKonto!,
 );
 
-const ROLLEN = ['lieferant', 'fotograf', 'agentur', 'kunde'];
+const ROLLEN = ['lieferant', 'fotograf', 'agentur', 'kunde', 'partner'];
+const BEITRAG_ARTEN = ['einkaufspreis', 'nachricht'];
 
 function kopfText(req: Request, name: string, max = 2000): string | null {
   const roh = req.header(name);
@@ -352,6 +354,90 @@ export class PortalController {
     const r = await this.sys<{ datei_name: string; mime_typ: string; inhalt: Buffer }>('select * from app.portal_eigene_datei($1, $2)', [k.konto_id, uuid(idRoh)]);
     if (!r[0]) throw new NotFoundException('Nicht gefunden.');
     dateiSenden(res, r[0], 'inline');
+  }
+
+  // ---------------------------------------------------------------- Zusammenarbeit in Verkäufen und Projekten
+
+  /** Verkäufe und Projekte, zu denen wir dieses Konto eingeladen haben. */
+  @Get('vorgaenge')
+  vorgaenge(@Konto() k: PortalKonto) {
+    return this.sys('select * from app.portal_vorgaenge($1)', [k.konto_id]);
+  }
+
+  /** Ein Vorgang: was Externe sehen dürfen, Positionen (nur Artikel und Menge) und die sichtbaren Beiträge. */
+  @Get('vorgaenge/:id')
+  async vorgang(@Konto() k: PortalKonto, @Param('id') idRoh: string) {
+    const id = uuid(idRoh);
+    const v = (await this.sys<{ id: string; art: string }>('select * from app.portal_vorgaenge($1)', [k.konto_id])).find((x) => x.id === id);
+    if (!v) throw new ForbiddenException('Kein Zugriff (mehr) auf diesen Vorgang.');
+    const [positionen, beitraege] = await Promise.all([
+      v.art === 'verkauf' ? this.sys('select * from app.portal_positionen($1, $2)', [k.konto_id, id]) : Promise.resolve([]),
+      this.sys('select * from app.portal_beitraege($1, $2)', [k.konto_id, id]),
+    ]);
+    return { ...v, positionen, beitraege };
+  }
+
+  /**
+   * Beitrag ohne Datei: Einkaufspreise ({ art: 'einkaufspreis', titel, positionen: [{ position_id, einkaufspreis, einheit }],
+   * waehrung, gueltig_bis, text }) oder Nachricht ({ art: 'nachricht', titel, text }). Geht intern in die Freigabe.
+   */
+  @Post('vorgaenge/:id/beitraege')
+  async beitrag(@Konto() k: PortalKonto, @Param('id') idRoh: string, @Body() body: unknown) {
+    const id = uuid(idRoh);
+    const w = felder(body, ['art', 'titel', 'text', 'waehrung', 'gueltig_bis'], ['art']);
+    if (!BEITRAG_ARTEN.includes(String(w.art))) throw new BadRequestException('art ist ungültig.');
+    const roh = (body as Record<string, unknown>).positionen ?? [];
+    if (!Array.isArray(roh) || roh.length > 200) throw new BadRequestException('Höchstens 200 Positionen.');
+    const positionen = roh.map((p, i) => {
+      const q = felder(p, ['position_id', 'einkaufspreis', 'einheit'], ['position_id']);
+      const preis = q.einkaufspreis == null ? null : Number(String(q.einkaufspreis).replace(',', '.'));
+      if (preis != null && (!Number.isFinite(preis) || preis < 0 || preis > 1e9)) throw new BadRequestException(`Position ${i + 1}: Preis ist ungültig.`);
+      return { position_id: uuid(q.position_id, 'position_id'), einkaufspreis: preis, einheit: q.einheit == null ? null : String(q.einheit).slice(0, 30) };
+    });
+    const waehrung = w.waehrung == null ? 'EUR' : String(w.waehrung).toUpperCase();
+    if (!/^[A-Z]{3}$/.test(waehrung)) throw new BadRequestException('waehrung ist ungültig (z. B. EUR).');
+    const bis = w.gueltig_bis == null ? null : String(w.gueltig_bis);
+    if (bis && !/^\d{4}-\d{2}-\d{2}$/.test(bis)) throw new BadRequestException('gueltig_bis ist kein Datum.');
+    const titel = String(w.titel ?? (w.art === 'einkaufspreis' ? 'Einkaufspreise' : 'Nachricht')).slice(0, 200);
+    const r = await this.sys<{ id: string }>('select app.portal_beitrag_einreichen($1, $2, $3, $4, $5, $6, $7, $8, null, null, null, null) as id',
+      [k.konto_id, id, w.art, titel, w.text == null ? null : String(w.text).slice(0, 10000), JSON.stringify(positionen), waehrung, bis]);
+    return (await this.sys<{ id: string }>('select * from app.portal_beitraege($1, $2)', [k.konto_id, id])).find((b) => b.id === r[0].id);
+  }
+
+  /**
+   * Beitrag mit Datei (Spezifikation, Analyse, Dokument): Datei als Anfragekörper (application/octet-stream, höchstens 25 MB).
+   * Köpfe (URI-kodiert): X-Dateiname, X-Art (spezifikation|analyse|dokument), X-Titel, X-Text.
+   */
+  @Post('vorgaenge/:id/dateien')
+  async datei(@Konto() k: PortalKonto, @Param('id') idRoh: string, @Req() req: Request) {
+    const id = uuid(idRoh);
+    const inhalt = req.body;
+    if (!Buffer.isBuffer(inhalt) || !inhalt.length) throw new BadRequestException('Die Datei ist leer.');
+    if (inhalt.length > MEDIUM_MAX) throw new BadRequestException('Die Datei ist größer als 25 MB.');
+    const art = kopfText(req, 'x-art', 20) ?? 'dokument';
+    if (!['spezifikation', 'analyse', 'dokument'].includes(art)) throw new BadRequestException('X-Art ist ungültig.');
+    const name = dateiname(req.header('x-dateiname'));
+    const typ = (req.header('x-typ') ?? 'application/octet-stream').split(';')[0].trim().slice(0, 100) || 'application/octet-stream';
+    const titel = (kopfText(req, 'x-titel', 200) ?? name.replace(/\.[^.]+$/, '')) || name;
+    const r = await this.sys<{ id: string }>('select app.portal_beitrag_einreichen($1, $2, $3, $4, $5, null, null, null, $6, $7, $8, $9) as id',
+      [k.konto_id, id, art, titel, kopfText(req, 'x-text', 10000), name, typ, inhalt, createHash('sha256').update(inhalt).digest('hex')]);
+    return (await this.sys<{ id: string }>('select * from app.portal_beitraege($1, $2)', [k.konto_id, id])).find((b) => b.id === r[0].id);
+  }
+
+  @Get('vorgaenge/:id/beitraege/:beitrag/datei')
+  async beitragDatei(@Konto() k: PortalKonto, @Param('id') idRoh: string, @Param('beitrag') bRoh: string, @Res() res: Response) {
+    const r = await this.sys<{ datei_name: string; datei_typ: string; datei_inhalt: Buffer }>(
+      'select * from app.portal_beitrag_datei($1, $2, $3)', [k.konto_id, uuid(idRoh), uuid(bRoh, 'beitrag')]);
+    if (!r[0]) throw new NotFoundException('Nicht gefunden.');
+    dateiSenden(res, { datei_name: r[0].datei_name, mime_typ: 'application/octet-stream', inhalt: r[0].datei_inhalt }, 'attachment');
+  }
+
+  /** Eigenen Beitrag zurückziehen, solange wir ihn noch nicht freigegeben oder abgelehnt haben. */
+  @Delete('beitraege/:id')
+  @HttpCode(204)
+  async beitragZurueckziehen(@Konto() k: PortalKonto, @Param('id') idRoh: string) {
+    const r = await this.sys<{ ok: boolean }>('select app.portal_beitrag_zurueckziehen($1, $2) as ok', [k.konto_id, uuid(idRoh)]);
+    if (!r[0].ok) throw new ConflictException('Nicht gefunden oder schon geprüft.');
   }
 
   // ---------------------------------------------------------------- Shop

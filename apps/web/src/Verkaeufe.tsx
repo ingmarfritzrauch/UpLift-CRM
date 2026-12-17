@@ -4,6 +4,7 @@ import {
   Projekt, tag, Verkauf, VerkaufAlternative, VerkaufDetail, VerkaufListenwerte, VerkaufStatus,
 } from './api';
 import { AktivitaetenTabelle, Dateiablage, MedienKacheln } from './Dateiablage';
+import { Externe } from './Externe';
 import { Eintrag, Vorlage } from './Tagebuch';
 import { StiftKnopf } from './Stift';
 import { AnfragenTabelle } from './Anfragen';
@@ -321,6 +322,8 @@ export function Verkaufskarte({ id, ich, mandant, onZurueck, onGeloescht, onAnfr
         {v.medien.length > 0 && <><h3 className="kh">Medien aus Studio ({v.medien.length})</h3><MedienKacheln medien={v.medien} /></>}
       </div>
 
+      <Externe ziel="verkauf" id={v.id} mandantKurz={mandant.kurz} melden={melden} onGeaendert={() => void laden()} />
+
       <div className="karte">
         <h3 className="kh">Anfragen ({v.anfragen.length})</h3>
         {!v.anfragen.length ? <p className="leer">Keine Anfragen zu diesem Verkauf.</p> : <AnfragenTabelle zeilen={v.anfragen} onOeffnen={onAnfrage} />}
@@ -353,14 +356,17 @@ export function Verkaufskarte({ id, ich, mandant, onZurueck, onGeloescht, onAnfr
 }
 
 function AlternativeTabelle({ a }: { a: VerkaufAlternative }) {
+  // Einkaufspreise (intern; z. B. vom Lieferanten über das Portal nach Freigabe) nur zeigen, wenn es welche gibt.
+  const ek = a.positionen.some((p) => p.einkaufspreis != null);
   return (
     <div className="tabellenrahmen"><table>
-      <thead><tr><th>Artikel</th><th className="rechts">Menge</th><th className="rechts">Preis</th><th className="rechts">Summe</th></tr></thead>
+      <thead><tr><th>Artikel</th><th className="rechts">Menge</th>{ek && <th className="rechts">Einkauf</th>}<th className="rechts">Preis</th><th className="rechts">Summe</th></tr></thead>
       <tbody>{a.positionen.map((p, i) => p.ueberschrift
-        ? <tr key={i} className="ueberschrift"><td colSpan={4}><b>{p.artikel}</b></td></tr>
+        ? <tr key={i} className="ueberschrift"><td colSpan={ek ? 5 : 4}><b>{p.artikel}</b></td></tr>
         : <tr key={i}><td>{p.artikel}</td><td className="rechts">{Number(p.menge).toLocaleString('de-DE')}</td>
+          {ek && <td className="rechts ek" title={p.einkauf_quelle ?? ''}>{p.einkaufspreis != null ? eur2(p.einkaufspreis) : '–'}{p.einkauf_quelle && <small>{p.einkauf_quelle}</small>}</td>}
           <td className="rechts">{eur2(p.preis)}</td><td className="rechts">{eur2(p.summe ?? Number(p.menge) * Number(p.preis))}</td></tr>)}</tbody>
-      <tfoot><tr><td colSpan={3}>Summe</td><td className="rechts"><b>{eur2(a.summe)}</b></td></tr></tfoot>
+      <tfoot><tr><td colSpan={ek ? 4 : 3}>Summe</td><td className="rechts"><b>{eur2(a.summe)}</b></td></tr></tfoot>
     </table></div>
   );
 }
