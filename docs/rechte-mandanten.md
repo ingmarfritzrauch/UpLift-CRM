@@ -15,4 +15,4 @@ Studio → Medien: Bilder des eigenen Mandanten auswählen → „Rechte an Mand
 
 Rechte: Übertragen und entziehen darf, wer im Eigentümer-Mandanten schreiben darf (Vertrieb und höher).
 Quittieren darf, wer im Empfänger-Mandanten schreiben darf. Alles steht im Protokoll (app.protokoll).
-Technik: db/migrations/020_rechte_uebertragung.sql, apps/api/src/rechte.controller.ts, Tests apps/api/test/rechte.test.mjs.
+Technik: db/migrations/021_rechte_uebertragung.sql, apps/api/src/rechte.controller.ts, Tests apps/api/test/rechte.test.mjs.
