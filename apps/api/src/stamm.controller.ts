@@ -10,13 +10,13 @@ import { felder, suchbegriff, uuid } from './eingabe';
 export class StammController {
   constructor(private readonly db: DbService) {}
 
-  /** Angemeldeter Benutzer mit seinen Mandanten und Rollen. */
+  /** Angemeldeter Benutzer mit seinen Mandanten, Rollen und den sichtbaren Menüpunkten (menue) je Mandant. */
   @Get('ich')
   ich(@BenutzerId() b: string) {
     return this.db.alsBenutzer(b, async (c) => {
       const ich = await c.query('select id, name, email, kuerzel from app.benutzer where id = $1', [b]);
       const mandanten = await c.query(
-        `select m.id, m.name, m.kurz, m.farbe, bm.rolle
+        `select m.id, m.name, m.kurz, m.farbe, bm.rolle, app.menue(m.id) as menue
          from app.benutzer_mandant bm join app.mandant m on m.id = bm.mandant_id
          where bm.benutzer_id = $1 order by m.kurz`,
         [b],

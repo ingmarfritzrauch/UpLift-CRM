@@ -3,6 +3,7 @@ import type { Request } from 'express';
 import { randomBytes } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { AuthGuard, BenutzerId } from './auth';
+import { Bereich } from './bereich';
 import { DbService } from './db.service';
 import { felder, setzen, uuid } from './eingabe';
 import { nichtsGetroffen } from './firmen.controller';
@@ -66,6 +67,7 @@ async function einladen(c: PoolClient, id: string) {
 export class ExternController {
   constructor(private readonly db: DbService) {}
 
+  @Bereich('einstellungen')
   @Get('konten')
   konten(@BenutzerId() b: string, @Query('mandant') mandant?: string) {
     const m = uuid(mandant, 'mandant');
@@ -75,6 +77,7 @@ export class ExternController {
   }
 
   /** Intern angelegtes Konto: gleich freigegeben, mit Einladungslink zum Setzen des Passworts (7 Tage gültig). */
+  @Bereich('einstellungen')
   @Post('konten')
   anlegen(@BenutzerId() b: string, @Body() body: unknown) {
     const m = uuid(felder(body, ['mandant_id'], ['mandant_id']).mandant_id, 'mandant_id');
@@ -148,6 +151,7 @@ export class ExternController {
   }
 
   /** Neue Fassung (Mandantenleiter, Administratoren). Kunden müssen danach neu bestätigen. */
+  @Bereich('einstellungen')
   @Post('nutzungslizenz')
   nutzungslizenzNeu(@BenutzerId() b: string, @Body() body: unknown) {
     const w = felder(body, ['mandant_id', 'titel', 'text'], ['mandant_id', 'titel', 'text']);
@@ -197,6 +201,7 @@ export class ExternController {
   }
 
   /** Aussehen und Zugang speichern (Mandantenleiter, Administratoren). */
+  @Bereich('einstellungen')
   @Put('shop')
   shopSpeichern(@BenutzerId() b: string, @Body() body: unknown) {
     const roh = felder(body, ['mandant_id', 'aktiv', 'gaeste', 'titel', 'einleitung', 'farbe'], ['mandant_id']);
@@ -258,6 +263,7 @@ export class ExternController {
     });
   }
 
+  @Bereich('einstellungen')
   @Post('kollektionen')
   kollektionNeu(@BenutzerId() b: string, @Body() body: unknown) {
     const w = felder(body, ['mandant_id', 'name', 'beschreibung', 'schlagwort', 'reihenfolge'], ['mandant_id', 'name', 'schlagwort']);

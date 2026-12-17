@@ -28,6 +28,10 @@ Eigenes CRM für mehrere Mandanten mit Mandantenwechsel per Klick, gezielter Fre
 
 Eine Freigabe „bearbeiten“ erlaubt Änderungen, aber kein Löschen; sie gilt nur für Benutzer, die im Ziel-Mandanten schreiben dürfen.
 
+### Menüpunkte je Rolle und Benutzer
+
+Damit niemand mit Bereichen überfordert wird, die er nicht braucht, legen Mandantenleiter und Administratoren unter **Einstellungen → Menüpunkte & Benutzer** je Mandant fest, welche Menüpunkte jede Rolle sieht. Für einzelne Benutzer gibt es Ausnahmen (zusätzlich freischalten oder ausblenden), ebenfalls je Mandant. Ohne Einstellung sieht jeder alles. Ausgeblendete Bereiche sperrt auch die API (Listen und Anlegen im Bereich); was jemand mit Daten darf, regelt weiter die Rolle. „Einstellungen“ bleibt für Mandantenleiter und Administratoren immer sichtbar.
+
 ### Tagebuch
 
 Termine, Telefonate, Aufgaben und Notizen. Ein Eintrag gehört dem Mandanten, in dem er angelegt wurde, und darf auf eine Firma oder Person zeigen, die der Benutzer sieht – auch auf eine freigegebene Firma eines anderen Mandanten.

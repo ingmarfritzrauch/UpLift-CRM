@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import type { Request, Response } from 'express';
 import type { PoolClient } from 'pg';
 import { AuthGuard, BenutzerId } from './auth';
+import { Bereich } from './bereich';
 import { DbService } from './db.service';
 import { felder, setzen, uuid } from './eingabe';
 import { nichtsGetroffen } from './firmen.controller';
@@ -97,6 +98,7 @@ export class BelegeController {
   constructor(private readonly db: DbService) {}
 
   /** Belegeingang eines Mandanten: offen, zugeordnet oder verworfen. */
+  @Bereich('belege')
   @Get('belege')
   liste(@BenutzerId() b: string, @Query('mandant') mandant?: string) {
     const m = uuid(mandant, 'mandant');
@@ -108,6 +110,7 @@ export class BelegeController {
   }
 
   /** Freigegebene Aufträge, deren Beleg überfällig ist (Beleg-bis-Datum vorbei, keine Rechnung). */
+  @Bereich('belege')
   @Get('belege/fehlend')
   fehlend(@BenutzerId() b: string, @Query('mandant') mandant?: string) {
     const m = uuid(mandant, 'mandant');
@@ -130,6 +133,7 @@ export class BelegeController {
   }
 
   /** Datei hochladen: Inhalt als Anfragekörper (PDF, JPEG, PNG oder WebP, höchstens 10 MB). */
+  @Bereich('belege')
   @Post('belege')
   async hochladen(@BenutzerId() b: string, @Query('mandant') mandant: string | undefined, @Req() req: Request) {
     const m = uuid(mandant, 'mandant');

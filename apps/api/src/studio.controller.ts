@@ -6,6 +6,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Request, Response } from 'express';
 import type { PoolClient } from 'pg';
 import { AuthGuard, BenutzerId } from './auth';
+import { Bereich } from './bereich';
 import { dateiname } from './belege.controller';
 import { DbService } from './db.service';
 import { felder, setzen, uuid } from './eingabe';
@@ -127,6 +128,7 @@ export class StudioController {
   }
 
   /** Datei hochladen: Inhalt als Anfragekörper (JPEG, PNG, WebP, PDF oder MP4, höchstens 32 MB). Artikelnummern aus X-Artikel. */
+  @Bereich('studio')
   @Post('medien')
   async hochladen(@BenutzerId() b: string, @Query('mandant') mandant: string | undefined, @Req() req: Request) {
     const m = uuid(mandant, 'mandant');
@@ -242,6 +244,7 @@ export class StudioController {
       (await c.query(`${LIZENZEN} where l.mandant_id = $1 order by l.gueltig_bis nulls last, l.bezeichnung`, [m])).rows);
   }
 
+  @Bereich('studio')
   @Post('lizenzen')
   lizenzAnlegen(@BenutzerId() b: string, @Body() body: unknown) {
     const m = uuid(felder(body, ['mandant_id'], ['mandant_id']).mandant_id, 'mandant_id');

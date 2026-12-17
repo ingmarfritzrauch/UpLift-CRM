@@ -2,7 +2,15 @@
 // über den Kopf X-Benutzer übertragen; später ersetzt die Anmeldung über Microsoft 365 das.
 
 export type Rolle = 'leser' | 'vertrieb' | 'mandantenleiter' | 'administrator';
-export type Mandant = { id: string; name: string; kurz: string; farbe: string; rolle?: Rolle };
+/** menue: Bereiche, die der Benutzer in diesem Mandanten im Menü sieht (aus Rolle und persönlichen Ausnahmen). */
+export type Mandant = { id: string; name: string; kurz: string; farbe: string; rolle?: Rolle; menue?: string[] };
+
+/** Menüpunkte eines Mandanten verwalten: ausgeblendete Bereiche je Rolle, Ausnahmen je Benutzer. */
+export type MenueVerwaltung = {
+  bereiche: string[];
+  rollen: Record<Rolle, string[]>;
+  benutzer: { id: string; name: string; kuerzel: string | null; rolle: Rolle; an: string[]; aus: string[] }[];
+};
 export type Ich = { id: string; name: string; email: string; kuerzel: string | null; mandanten: Mandant[] };
 export type Benutzer = { id: string; name: string; kuerzel: string | null };
 

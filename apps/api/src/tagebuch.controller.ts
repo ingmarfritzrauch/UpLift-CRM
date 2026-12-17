@@ -3,6 +3,7 @@ import {
 } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { AuthGuard, BenutzerId } from './auth';
+import { Bereich } from './bereich';
 import { DbService } from './db.service';
 import { felder, setzen, uuid } from './eingabe';
 import { nichtsGetroffen } from './firmen.controller';
@@ -85,6 +86,7 @@ export class TagebuchController {
    * Mit firma oder person ist kein Zeitraum nötig. benutzer: Zuständiger oder Teilnehmer (Liste mit Kommas).
    * offen=1: nur unerledigte Aufgaben, Termine und Telefonate.
    */
+  @Bereich('tagebuch')
   @Get('aktivitaeten')
   liste(
     @BenutzerId() b: string,

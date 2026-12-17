@@ -1,6 +1,7 @@
 import { Controller, Get, Module } from '@nestjs/common';
 import { AuthGuard } from './auth';
 import { BelegeController } from './belege.controller';
+import { BereichGuard, MenueController } from './bereich';
 import { BudgetController } from './budget.controller';
 import { DbService } from './db.service';
 import { ExternController } from './extern.controller';
@@ -24,7 +25,7 @@ class GesundheitController {
 
 @Module({
   controllers: [GesundheitController, StammController, FirmenController, TagebuchController, ProjekteController, MarketingController, BelegeController,
-    BudgetController, StudioController, SchnittstelleController, ExternController, PortalOeffentlichController, PortalController, PortalSeiteController],
-  providers: [DbService, AuthGuard, ApiSchluesselGuard, PortalGuard],
+    BudgetController, StudioController, MenueController, SchnittstelleController, ExternController, PortalOeffentlichController, PortalController, PortalSeiteController],
+  providers: [DbService, AuthGuard, BereichGuard, ApiSchluesselGuard, PortalGuard],
 })
 export class AppModule {}

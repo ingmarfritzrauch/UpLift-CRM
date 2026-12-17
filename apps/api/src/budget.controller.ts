@@ -1,5 +1,6 @@
 import { BadRequestException, Body, Controller, Get, Param, Put, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard, BenutzerId } from './auth';
+import { Bereich } from './bereich';
 import { DbService } from './db.service';
 import { uuid } from './eingabe';
 import { AUSWAHL, betrag } from './projekte.controller';
@@ -13,6 +14,7 @@ import { AUSWAHL, betrag } from './projekte.controller';
 export class BudgetController {
   constructor(private readonly db: DbService) {}
 
+  @Bereich('budget')
   @Get('budget')
   uebersicht(
     @BenutzerId() b: string,

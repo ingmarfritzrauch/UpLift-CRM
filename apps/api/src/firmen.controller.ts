@@ -3,6 +3,7 @@ import {
 } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { AuthGuard, BenutzerId } from './auth';
+import { Bereich } from './bereich';
 import { DbService } from './db.service';
 import { felder, setzen, suchbegriff, uuid } from './eingabe';
 
@@ -92,6 +93,7 @@ export class FirmenController {
     });
   }
 
+  @Bereich('firma')
   @Post('firmen')
   anlegen(@BenutzerId() b: string, @Body() body: unknown) {
     const werte = felder(body, [...FIRMA_FELDER, 'mandant_id'], ['mandant_id', 'name']);
