@@ -3,6 +3,7 @@ import {
 } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { AuthGuard, BenutzerId } from './auth';
+import { Bereich } from './bereich';
 import { DbService } from './db.service';
 import { felder, setzen, uuid } from './eingabe';
 import { nichtsGetroffen } from './firmen.controller';
@@ -68,6 +69,7 @@ export class MarketingController {
     });
   }
 
+  @Bereich('dashboard')
   @Post('marketing-budgets')
   anlegen(@BenutzerId() b: string, @Body() body: unknown) {
     const w = budgetFelder(body, ['jahr', 'name', 'betrag']);

@@ -36,3 +36,8 @@
 .shop-vorschau .kacheln small { color: #646b7a; padding-bottom: 6px; }
 .einbettcode { white-space: pre-wrap; overflow-wrap: anywhere; }
 .einbettvorschau { width: 100%; height: 560px; border: 1px solid var(--ln); border-radius: 12px; background: #fff; }
+/* Menüpunkte je Rolle und Benutzer */
+.menue-tabelle { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+.menue-tabelle th, .menue-tabelle td { padding: 6px 10px; border-bottom: 1px solid var(--ln); text-align: left; }
+.menue-tabelle .mitte { text-align: center; }
+.menue-tabelle input[type=checkbox] { width: 18px; height: 18px; }

@@ -29,6 +29,12 @@ const NAVIGATOR: [string, string, boolean][] = [
   ['einstellungen', 'Einstellungen', true],
 ];
 
+function ansichtFuer(k: string): Ansicht {
+  return k === 'tagebuch' ? { art: 'tagebuch' } : k === 'dashboard' ? { art: 'dashboard' } : k === 'projekt' ? { art: 'projekte' }
+    : k === 'belege' ? { art: 'belege' } : k === 'budget' ? { art: 'budget' } : k === 'studio' ? { art: 'studio' }
+    : k === 'einstellungen' ? { art: 'einstellungen' } : { art: 'liste' };
+}
+
 export function App() {
   const [ich, setIch] = useState<Ich | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
@@ -65,6 +71,14 @@ export function App() {
   const bereich = ansicht.art === 'tagebuch' ? 'tagebuch' : ansicht.art === 'dashboard' ? 'dashboard'
     : ansicht.art === 'projekte' || ansicht.art === 'projekt' ? 'projekt' : ansicht.art === 'belege' ? 'belege'
     : ansicht.art === 'budget' ? 'budget' : ansicht.art === 'studio' ? 'studio' : ansicht.art === 'einstellungen' ? 'einstellungen' : 'firma';
+  /** Menüpunkte, die der Benutzer im aktiven Mandanten sieht (Rolle und persönliche Ausnahmen, verwaltet unter Einstellungen). */
+  const navigator = NAVIGATOR.filter(([k]) => !mandant?.menue || mandant.menue.includes(k));
+  const ausgeblendet = !!mandant?.menue && ansicht.art !== 'firma' && !mandant.menue.includes(bereich);
+  useEffect(() => {
+    if (!ausgeblendet) return;
+    const erster = navigator.find(([, , aktiv]) => aktiv);
+    setAnsicht(erster ? ansichtFuer(erster[0]) : { art: 'liste' });
+  }, [ausgeblendet]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Beim Wechsel von Benutzer oder Mandant: Listenansichten bleiben, Datensätze schließen. */
   const behalten = (a: Ansicht): Ansicht => (a.art === 'firma' ? { art: 'liste' } : a.art === 'projekt' ? { art: 'projekte' } : a);
 
@@ -104,11 +118,10 @@ export function App() {
 
       <div className="rumpf">
         <nav className="navigator" aria-label="Bereiche">
-          {NAVIGATOR.map(([k, label, aktiv]) => (
+          {navigator.map(([k, label, aktiv]) => (
             <button key={k} disabled={!aktiv} className={k === bereich ? 'an' : ''} aria-current={k === bereich ? 'page' : undefined}
               title={aktiv ? undefined : 'Kommt in einem späteren Schritt'}
-              onClick={() => aktiv && setAnsicht(k === 'tagebuch' ? { art: 'tagebuch' } : k === 'dashboard' ? { art: 'dashboard' }
-                : k === 'projekt' ? { art: 'projekte' } : k === 'belege' ? { art: 'belege' } : k === 'budget' ? { art: 'budget' } : k === 'studio' ? { art: 'studio' } : k === 'einstellungen' ? { art: 'einstellungen' } : { art: 'liste' })}>
+              onClick={() => aktiv && setAnsicht(ansichtFuer(k))}>
               {label}
             </button>
           ))}
@@ -142,7 +155,7 @@ export function App() {
           )}
           {mandant && ansicht.art === 'studio' && <Studio key={`${ich!.id}-${mandant.id}`} ich={ich!} mandant={mandant} melden={melden}
             onEinstellungen={() => setAnsicht({ art: 'einstellungen' })} />}
-          {mandant && ansicht.art === 'einstellungen' && <Einstellungen key={`${ich!.id}-${mandant.id}`} mandant={mandant} melden={melden} />}
+          {mandant && ansicht.art === 'einstellungen' && <Einstellungen key={`${ich!.id}-${mandant.id}`} mandant={mandant} melden={melden} onMenueGeaendert={() => void laden()} />}
           {mandant && ansicht.art === 'projekt' && (
             <Projektkarte key={ansicht.id} id={ansicht.id} mandant={mandant} melden={melden}
               onZurueck={() => setAnsicht({ art: 'projekte' })}

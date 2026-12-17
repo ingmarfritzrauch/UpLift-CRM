@@ -3,6 +3,7 @@ import {
 } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { AuthGuard, BenutzerId } from './auth';
+import { Bereich } from './bereich';
 import { DbService } from './db.service';
 import { felder, setzen, uuid } from './eingabe';
 import { nichtsGetroffen } from './firmen.controller';
@@ -149,6 +150,7 @@ export class ProjekteController {
     return this.db.alsBenutzer(b, (c) => eines(c, id));
   }
 
+  @Bereich('projekt')
   @Post('projekte')
   anlegen(@BenutzerId() b: string, @Body() body: unknown) {
     const w = projektFelder(body, ['name']);

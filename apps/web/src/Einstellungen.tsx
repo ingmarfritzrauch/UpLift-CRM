@@ -4,16 +4,17 @@ import {
   Nutzungslizenz, ShopDownload, shopBildHochladen, ShopVerwaltung,
 } from './api';
 import './einstellungen.css';
+import { Menue } from './Menue';
 
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion fehlgeschlagen');
 const zeit = (s: string | null) => (s ? new Date(s).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–');
-type Reiter = 'shop' | 'einbindung' | 'nutzung' | 'externe' | 'schnittstelle';
+type Reiter = 'shop' | 'einbindung' | 'nutzung' | 'externe' | 'schnittstelle' | 'menue';
 
 /**
  * Einstellungen je Mandant: Medien-Shop (Aussehen, Kollektionen, Einbindung in die eigene Website), Nutzungslizenz und Downloads,
  * Konten für Externe (Portal) und die Foto-Schnittstelle für NAV. Ändern dürfen Mandantenleiter und Administratoren.
  */
-export function Einstellungen({ mandant, melden }: { mandant: Mandant; melden: (s: string) => void }) {
+export function Einstellungen({ mandant, melden, onMenueGeaendert }: { mandant: Mandant; melden: (s: string) => void; onMenueGeaendert: () => void }) {
   const [reiter, setReiter] = useState<Reiter>('shop');
   const [medien, setMedien] = useState<Medienliste | null>(null);
   const [lizenzen, setLizenzen] = useState<Lizenz[]>([]);
@@ -34,6 +35,7 @@ export function Einstellungen({ mandant, melden }: { mandant: Mandant; melden: (
   const reiterListe: [Reiter, string][] = [
     ['shop', 'Medien-Shop'], ['einbindung', 'Einbindung in die Website'], ['nutzung', 'Nutzungslizenz & Downloads'],
     ['externe', 'Externe & Portal'], ...(medien?.rechte.schnittstelle ? [['schnittstelle', 'Schnittstelle (NAV)'] as [Reiter, string]] : []),
+    ...(mandant.rolle === 'mandantenleiter' || mandant.rolle === 'administrator' ? [['menue', 'Menüpunkte & Benutzer'] as [Reiter, string]] : []),
   ];
   return (
     <section className="einstellungen">
@@ -41,7 +43,7 @@ export function Einstellungen({ mandant, melden }: { mandant: Mandant; melden: (
         <div>
           <h1>Einstellungen</h1>
           <p className="mu">Für {mandant.name}: Medien-Shop gestalten und auf der eigenen Website einbinden, Zugänge für Kunden, Lieferanten,
-            Fotografen und Agenturen, Schnittstelle zu NAV.</p>
+            Fotografen und Agenturen, Schnittstelle zu NAV, Menüpunkte je Rolle und Benutzer.</p>
         </div>
       </div>
       <div className="reiter" role="tablist">
@@ -54,6 +56,7 @@ export function Einstellungen({ mandant, melden }: { mandant: Mandant; melden: (
           {reiter === 'nutzung' && <Nutzung mandant={mandant} medien={imShop} melden={melden} />}
           {reiter === 'externe' && <Externe mandant={mandant} lizenzen={lizenzen} melden={melden} />}
           {reiter === 'schnittstelle' && <Schnittstelle mandant={mandant} melden={melden} />}
+          {reiter === 'menue' && <Menue mandant={mandant} melden={melden} onGeaendert={onMenueGeaendert} />}
         </>}
       </div>
     </section>
