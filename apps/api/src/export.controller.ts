@@ -22,7 +22,7 @@ async function exportPruefen(c: PoolClient, mandant: string) {
 }
 
 /**
- * Exporte als CSV. Nur mit dem Recht „Daten exportieren“ (je Rolle und Benutzer, siehe Migration 012).
+ * Exporte als CSV. Nur mit dem Recht „Daten exportieren“ (je Rolle und Benutzer, siehe Migration 013).
  * Es wird nur exportiert, was der Benutzer ohnehin sehen darf (Row-Level-Security).
  */
 @Controller('api/export')

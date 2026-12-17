@@ -43,7 +43,7 @@ export class BereichGuard implements CanActivate {
   }
 }
 
-/** Funktionsrechte; muss zu app.rechte() in db/migrations/012_exportrecht.sql passen. */
+/** Funktionsrechte; muss zu app.rechte() in db/migrations/013_exportrecht.sql passen. */
 export const RECHTE = ['exportieren'] as const;
 
 function rechteWerte(body: unknown, nullErlaubt: boolean): [string, boolean | null][] {
