@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Reiterleiste, useReiter } from './Reiter';
 import {
   api, ApiFehler, Beleg, Belegeingang, belegAnsehen, belegHochladen, eur, eur2, FehlenderBeleg, Mandant, Projekt, ProjektDetail, tag,
   ZAHLWEGE,
@@ -13,10 +14,11 @@ const zeit = (s: string) => new Date(s).toLocaleString('de-DE', { dateStyle: 'sh
  * Belegeingang: Rechnungen hochladen, Angaben ergänzen und einem Projekt (und Auftrag) zuordnen.
  * Beim Zuordnen entsteht im Projekt eine Rechnung mit dem Nettobetrag.
  */
-export function Belege({ mandant, melden, onProjekt, start = 'offen' }: {
+export function Belege({ mandant, melden, onProjekt, start }: {
   mandant: Mandant; melden: (s: string) => void; onProjekt: (id: string) => void; start?: Reiter;
 }) {
-  const [reiter, setReiter] = useState<Reiter>(start);
+  const reiterListe = useReiter('belege', REITER);
+  const [reiter, setReiter] = useState<Reiter>(start ?? reiterListe[0][0]);
   const [daten, setDaten] = useState<Belegeingang | null>(null);
   const [fehlend, setFehlend] = useState<FehlenderBeleg[]>([]);
   const [projekte, setProjekte] = useState<Projekt[]>([]);
@@ -85,11 +87,8 @@ export function Belege({ mandant, melden, onProjekt, start = 'offen' }: {
         </div>
       )}
 
-      <div className="reiter" role="tablist">
-        {REITER.map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={reiter === k} onClick={() => setReiter(k)}>{l}<b>{anzahl(k)}</b></button>
-        ))}
-      </div>
+      <Reiterleiste ansicht="belege" aktiv={reiter} onWahl={(k) => setReiter(k as Reiter)}
+        reiter={reiterListe.map(([k, l]) => ({ key: k, inhalt: <>{l}<b>{anzahl(k)}</b></> }))} />
       <div className="reiterinhalt">
         {reiter === 'fehlt' ? <Fehlend liste={fehlend} onProjekt={onProjekt} />
           : !daten ? <p className="leer">Lädt …</p>

@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { abhakAnimation } from './Abhaken';
 import { Aktivitaet, AktivitaetTyp, aktivitaetDateiLaden, api, ApiFehler, Belegung, Benutzer, FirmaZeile, Ich, Mandant, Person } from './api';
 import { Dateiablage, groesse } from './Dateiablage';
 
@@ -174,7 +175,7 @@ function Kachel({ a, onOeffnen, onErledigen, kurz }: {
   return (
     <div className={`kachel t-${a.typ}${a.erledigt ? ' erledigt' : ''}`} style={{ '--c': a.mandant_farbe } as React.CSSProperties}>
       {abhakbar && (
-        <input type="checkbox" checked={a.erledigt} onChange={() => onErledigen(a)} aria-label={`${a.titel} erledigt`} />
+        <input type="checkbox" checked={a.erledigt} onChange={(e) => { if (!a.erledigt) abhakAnimation(e.currentTarget); onErledigen(a); }} aria-label={`${a.titel} erledigt`} />
       )}
       <button onClick={() => onOeffnen(a)}>
         <span className="zeile1">
@@ -285,7 +286,7 @@ function Liste({ eintraege, ich, mandant, von, bis, onOeffnen, onErledigen, onFi
     <tr key={a.id} className={a.erledigt ? 'aus' : ''} onClick={() => onOeffnen(a)}>
       <td onClick={(e) => e.stopPropagation()}>
         {a.typ !== 'notiz' && (
-          <input type="checkbox" checked={a.erledigt} disabled={!a.rechte.bearbeiten} onChange={() => onErledigen(a)} aria-label={`${a.titel} erledigt`} />
+          <input type="checkbox" checked={a.erledigt} disabled={!a.rechte.bearbeiten} onChange={(e) => { if (!a.erledigt) abhakAnimation(e.currentTarget); onErledigen(a); }} aria-label={`${a.titel} erledigt`} />
         )}
       </td>
       <td className={spaet ? 'spaet' : ''}>{langDatum(a.datum)}<br /><small className="mu">{zeit(a)}</small></td>
@@ -374,7 +375,7 @@ export function FirmenTagebuch({ firmaId, personen, ich, mandant, melden, onAnza
           {eintraege.map((a) => (
             <li key={a.id} className={a.erledigt ? 'erledigt' : ''}>
               {a.typ !== 'notiz' && (
-                <input type="checkbox" checked={a.erledigt} disabled={!a.rechte.bearbeiten} onChange={() => erledigen(a)} aria-label={`${a.titel} erledigt`} />
+                <input type="checkbox" checked={a.erledigt} disabled={!a.rechte.bearbeiten} onChange={(e) => { if (!a.erledigt) abhakAnimation(e.currentTarget); void erledigen(a); }} aria-label={`${a.titel} erledigt`} />
               )}
               <button onClick={() => (a.datei_name ? aktivitaetDateiLaden(a.id, a.datei_name).catch((e) => melden(fehlertext(e))) : setOffen(a))}
                 title={a.datei_name ? `${a.datei_name} herunterladen` : undefined}>
@@ -530,20 +531,23 @@ function Eintrag({ wert, mandant, ich, personenVorlage, onSchliessen }: {
                 </select>
               </label>
               {mitZeit && (
-                <fieldset className="teilnehmer">
-                  <legend>Weitere Teilnehmer</legend>
-                  {alleBenutzer.filter((b) => b.id !== zustaendig).map((b) => (
-                    <label key={b.id} className="schalter">
-                      <input type="checkbox" checked={teilnehmer.includes(b.id)}
-                        onChange={(e) => setTeilnehmer((t) => e.target.checked ? [...t, b.id] : t.filter((x) => x !== b.id))} /> {b.name}
-                    </label>
-                  ))}
-                </fieldset>
+                <div className="teilnehmerfeld">
+                  <span id="teilnehmer-titel">Weitere Teilnehmer</span>
+                  <div className="teilnehmer" role="group" aria-labelledby="teilnehmer-titel">
+                    {alleBenutzer.filter((b) => b.id !== zustaendig).map((b) => (
+                      <label key={b.id} className={`schalter${teilnehmer.includes(b.id) ? ' an' : ''}`}>
+                        <input type="checkbox" checked={teilnehmer.includes(b.id)}
+                          onChange={(e) => setTeilnehmer((t) => e.target.checked ? [...t, b.id] : t.filter((x) => x !== b.id))} /> {b.name}
+                      </label>
+                    ))}
+                  </div>
+                </div>
               )}
             </div>
             <label>Beschreibung<textarea name="beschreibung" rows={3} defaultValue={vorhanden?.beschreibung ?? ''} /></label>
             {typ !== 'notiz' && (
-              <label className="schalter"><input type="checkbox" name="erledigt" defaultChecked={vorhanden?.erledigt ?? false} /> Erledigt</label>
+              <label className="schalter"><input type="checkbox" name="erledigt" defaultChecked={vorhanden?.erledigt ?? false}
+                onChange={(e) => { if (e.target.checked) abhakAnimation(e.target); }} /> Erledigt</label>
             )}
             {vorhanden && (
               <p className="stempel mu">

@@ -3,15 +3,19 @@
 
 export type Rolle = 'leser' | 'vertrieb' | 'mandantenleiter' | 'administrator';
 /** menue: Bereiche, die der Benutzer in diesem Mandanten im Menü sieht (aus Rolle und persönlichen Ausnahmen). */
-export type Mandant = { id: string; name: string; kurz: string; farbe: string; rolle?: Rolle; menue?: string[] };
+export type Mandant = { id: string; name: string; kurz: string; farbe: string; rolle?: Rolle; menue?: string[]; exportieren?: boolean };
 
 /** Menüpunkte eines Mandanten verwalten: ausgeblendete Bereiche je Rolle, Ausnahmen je Benutzer. */
 export type MenueVerwaltung = {
   bereiche: string[];
   rollen: Record<Rolle, string[]>;
-  benutzer: { id: string; name: string; kuerzel: string | null; rolle: Rolle; an: string[]; aus: string[] }[];
+  /** wirksame Funktionsrechte je Rolle, z. B. { vertrieb: { exportieren: false } } */
+  rechte: Record<Rolle, Record<string, boolean>>;
+  /** rechte: Ausnahmen des Benutzers (fehlt = wie Rolle) */
+  benutzer: { id: string; name: string; kuerzel: string | null; rolle: Rolle; an: string[]; aus: string[]; rechte: Record<string, boolean> }[];
 };
-export type Ich = { id: string; name: string; email: string; kuerzel: string | null; mandanten: Mandant[] };
+/** reiter: eigene Reihenfolge der Reiter je Ansicht (z. B. firma, studio, belege, einstellungen). */
+export type Ich = { id: string; name: string; email: string; kuerzel: string | null; mandanten: Mandant[]; reiter?: Record<string, string[]> };
 export type Benutzer = { id: string; name: string; kuerzel: string | null };
 
 export type FirmaZeile = {
@@ -82,6 +86,20 @@ export async function api<T>(methode: string, pfad: string, body?: unknown): Pro
     throw new ApiFehler(res.status, Array.isArray(msg) ? msg.join(' ') : msg ?? `Fehler ${res.status}`);
   }
   return daten as T;
+}
+
+/** Lädt einen Export (CSV) herunter; nur mit dem Recht „Daten exportieren“. */
+export async function exportieren(art: 'firmen' | 'projekte', mandantId: string, dateiname: string) {
+  const res = await fetch(`/api/export/${art}?mandant=${mandantId}`, { headers: { 'x-benutzer': benutzer } });
+  if (!res.ok) {
+    const d = await res.json().catch(() => null);
+    throw new ApiFehler(res.status, d?.message ?? `Fehler ${res.status}`);
+  }
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url; a.download = dateiname;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export type AktivitaetTyp = 'termin' | 'telefonat' | 'aufgabe' | 'notiz' | 'dokument';

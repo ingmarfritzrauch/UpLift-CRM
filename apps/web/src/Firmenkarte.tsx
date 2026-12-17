@@ -1,8 +1,10 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { api, ApiFehler, Benutzer, Firma, Ich, Mandant } from './api';
 import { FirmenTagebuch } from './Tagebuch';
+import { Reiterleiste, sortiert } from './Reiter';
 
 type Reiter = 'tagebuch' | 'personen' | 'konten' | 'freigaben' | 'notiz';
+const FIRMA_REITER: Reiter[] = ['tagebuch', 'personen', 'konten', 'freigaben', 'notiz'];
 
 const FELDER: [keyof Firma, string][] = [
   ['kategorie', 'Kategorie'], ['strasse', 'Straße'], ['plz', 'PLZ'], ['ort', 'Ort'], ['land', 'Land'],
@@ -19,7 +21,8 @@ export function Firmenkarte({ id, ich, mandant, onZurueck, onGeloescht, melden }
   const [fehler, setFehler] = useState<string | null>(null);
   const [bearbeiten, setBearbeiten] = useState(false);
   const mandanten = ich.mandanten;
-  const [reiter, setReiter] = useState<Reiter>('tagebuch');
+  const ersterReiter = sortiert(FIRMA_REITER.map((k) => [k] as const), ich.reiter?.firma)[0][0];
+  const [reiter, setReiter] = useState<Reiter>(ersterReiter);
   const [anzahlTagebuch, setAnzahlTagebuch] = useState<number | null>(null);
   const [benutzer, setBenutzer] = useState<Benutzer[]>([]);
 
@@ -127,15 +130,10 @@ export function Firmenkarte({ id, ich, mandant, onZurueck, onGeloescht, melden }
         )}
       </form>
 
-      <div className="reiter" role="tablist">
-        {([['tagebuch', 'Tagebuch', anzahlTagebuch ?? 0], ['personen', 'Kontaktpersonen', firma.personen.length], ['konten', 'Kundenkonten', firma.kundenkonten.length],
-          ['freigaben', 'Freigaben', firma.freigaben.length], ['notiz', 'Notiz', firma.notiz ? 1 : 0]] as [Reiter, string, number][])
-          .map(([k, l, n]) => (
-            <button key={k} role="tab" aria-selected={reiter === k} onClick={() => setReiter(k)}>
-              {l}{n > 0 && <b>{n}</b>}
-            </button>
-          ))}
-      </div>
+      <Reiterleiste ansicht="firma" aktiv={reiter} onWahl={(k) => setReiter(k as Reiter)}
+        reiter={sortiert([['tagebuch', 'Tagebuch', anzahlTagebuch ?? 0], ['personen', 'Kontaktpersonen', firma.personen.length], ['konten', 'Kundenkonten', firma.kundenkonten.length],
+          ['freigaben', 'Freigaben', firma.freigaben.length], ['notiz', 'Notiz', firma.notiz ? 1 : 0]] as [Reiter, string, number][], ich.reiter?.firma)
+          .map(([k, l, n]) => ({ key: k, inhalt: <>{l}{n > 0 && <b>{n}</b>}</> }))} />
       <div className="reiterinhalt">
         {reiter === 'tagebuch' && (
           <FirmenTagebuch firmaId={firma.id} personen={firma.personen} ich={ich} mandant={mandant} melden={melden} onAnzahl={setAnzahlTagebuch} />
