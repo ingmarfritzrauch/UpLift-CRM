@@ -1,7 +1,7 @@
 # Anfragen (aufgebaut wie in SuperOffice)
 
 Menü und Bedienung sind dem Anfragen-Bereich von SuperOffice CRM Online nachempfunden (Aufbau und Abläufe, keine fremden Marken oder Grafiken).
-Migration `019_anfragen_wie_superoffice.sql`, Schnittstelle `apps/api/src/anfragen.controller.ts`, Oberfläche `apps/web/src/Anfragen.tsx`.
+Migration `020_anfragen_wie_superoffice.sql`, Schnittstelle `apps/api/src/anfragen.controller.ts`, Oberfläche `apps/web/src/Anfragen.tsx`.
 
 ## Seitenleiste links
 

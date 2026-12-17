@@ -6,11 +6,12 @@ import {
 } from './api';
 import './einstellungen.css';
 import { Menue } from './Menue';
+import { Briefbogen } from './Briefbogen';
 import { MailLink } from './Links';
 
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion fehlgeschlagen');
 const zeit = (s: string | null) => (s ? new Date(s).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–');
-type Reiter = 'shop' | 'einbindung' | 'nutzung' | 'externe' | 'schnittstelle' | 'menue';
+type Reiter = 'shop' | 'einbindung' | 'nutzung' | 'externe' | 'schnittstelle' | 'briefbogen' | 'menue';
 
 /**
  * Einstellungen je Mandant: Medien-Shop (Aussehen, Kollektionen, Einbindung in die eigene Website), Nutzungslizenz und Downloads,
@@ -38,6 +39,7 @@ export function Einstellungen({ mandant, melden, onMenueGeaendert }: { mandant: 
   const reiterListe: [Reiter, string][] = [
     ['shop', 'Medien-Shop'], ['einbindung', 'Einbindung in die Website'], ['nutzung', 'Nutzungslizenz & Downloads'],
     ['externe', 'Externe & Portal'], ...(medien?.rechte.schnittstelle ? [['schnittstelle', 'Schnittstelle (NAV)'] as [Reiter, string]] : []),
+    ['briefbogen', 'Briefbogen & Fußzeile'],
     ...(mandant.rolle === 'mandantenleiter' || mandant.rolle === 'administrator' ? [['menue', 'Menüpunkte, Rechte & Benutzer'] as [Reiter, string]] : []),
   ];
   return (
@@ -58,6 +60,7 @@ export function Einstellungen({ mandant, melden, onMenueGeaendert }: { mandant: 
           {reiter === 'nutzung' && <Nutzung mandant={mandant} medien={imShop} melden={melden} />}
           {reiter === 'externe' && <Externe mandant={mandant} lizenzen={lizenzen} melden={melden} />}
           {reiter === 'schnittstelle' && <Schnittstelle mandant={mandant} melden={melden} />}
+          {reiter === 'briefbogen' && <Briefbogen mandant={mandant} melden={melden} />}
           {reiter === 'menue' && <Menue mandant={mandant} melden={melden} onGeaendert={onMenueGeaendert} />}
         </>}
       </div>

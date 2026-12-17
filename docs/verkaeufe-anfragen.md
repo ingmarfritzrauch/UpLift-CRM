@@ -20,7 +20,7 @@ Menüpunkte „Verkauf“ und „Anfragen“; sichtbar je Rolle und Benutzer wie
 
 ## Anfrage
 
-Anfragen sind seit Migration 019 wie in SuperOffice aufgebaut: siehe [anfragen.md](anfragen.md).
+Anfragen sind seit Migration 020 wie in SuperOffice aufgebaut: siehe [anfragen.md](anfragen.md).
 Aktivitäten lassen sich weiter mit Verkauf und Anfrage verbinden; Dateien aus Anfragen gehen nie nach Studio.
 
 ## API
