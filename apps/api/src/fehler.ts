@@ -1,6 +1,6 @@
 import {
   ArgumentsHost, BadRequestException, Catch, ConflictException, ExceptionFilter,
-  ForbiddenException, HttpException, InternalServerErrorException, Logger, PayloadTooLargeException,
+  ForbiddenException, HttpException, InternalServerErrorException, Logger, NotFoundException, PayloadTooLargeException,
 } from '@nestjs/common';
 import type { Response } from 'express';
 
@@ -25,6 +25,7 @@ export class FehlerFilter implements ExceptionFilter {
       case '23514': return new BadRequestException('Pflichtangaben fehlen oder sind ungültig.');
       case '22P02': return new BadRequestException('Ungültiger Wert.');
       case 'P0001': return new BadRequestException((err as Error).message);
+      case 'P0002': return new NotFoundException((err as Error).message);
       default:
         this.log.error(err);
         return new InternalServerErrorException('Interner Fehler.');

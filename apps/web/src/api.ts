@@ -237,6 +237,25 @@ export type Medium = {
   projekt_id: string | null; projekt: string | null;
   firma_id: string | null; firma: string | null; person_id: string | null; person: string | null;
 };
+export type RechteMedium = {
+  medium_id: string; entzug_id: string | null;
+  abschrift: { titel: string; datei_name: string; artikelnummern: string[]; rechte: Rechte; rechte_bis: string | null; bildnachweis: string | null;
+    lizenzen: { bezeichnung: string; rechteinhaber: string | null; bildnachweis: string | null; vertrag: string | null;
+      gueltig_von: string | null; gueltig_bis: string | null; kanaele: string[] }[] };
+};
+export type RechteUebertragung = {
+  id: string; mandant_id: string; mandant_kurz: string; mandant_name: string; an_mandant_id: string; an_mandant_kurz: string; an_mandant_name: string;
+  kanaele: string[]; weitergabe_kunden: boolean; notiz: string | null; erstellt_am: string; erstellt_von_name: string | null;
+  medien: RechteMedium[]; aktiv: number; entziehen: boolean;
+  entzuege: { id: string; grund: string; entzogen_am: string; entzogen_von_name: string | null; kunden_informiert_am: string | null }[];
+};
+export type RechteHinweis = {
+  id: string; uebertragung_id: string; mandant_id: string; mandant_kurz: string; mandant_name: string; an_mandant_id: string; grund: string;
+  entzogen_am: string; entzogen_von_name: string | null; kunden_informiert_am: string | null; kunden_informiert_von_name: string | null;
+  kunden_info_notiz: string | null; quittieren: boolean;
+  medien: { medium_id: string; titel: string; artikelnummern: string[] }[];
+  kunden: { id: string; name: string; firma: string | null; email: string; downloads: number; zuletzt: string }[];
+};
 export type ExternRolle = 'lieferant' | 'fotograf' | 'agentur' | 'kunde';
 export const EXTERN_ROLLEN: Record<ExternRolle, string> = { lieferant: 'Lieferant', fotograf: 'Fotograf/in', agentur: 'Agentur', kunde: 'Kunde (Shop)' };
 export type ExternStatus = 'beantragt' | 'freigegeben' | 'gesperrt' | 'abgelehnt';
