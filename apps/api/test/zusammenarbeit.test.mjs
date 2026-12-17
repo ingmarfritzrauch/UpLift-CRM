@@ -275,6 +275,26 @@ describe('Zusammenarbeit mit Externen in Verkäufen und Projekten', { skip: !url
     assert.equal((await intern(LENA, 'GET', `/zusammenarbeit/offen?mandant=${MS}`)).status, 200);
   });
 
+  it('Person aus dem CRM einladen: Name, Firma, E-Mail aus der Kontaktperson; zweite Einladung nutzt dasselbe Konto', async () => {
+    const PETRA = '00000000-0000-4000-d000-000000000003';
+    const r = await intern(LENA, 'POST', '/zusammenarbeit/zugriffe', { projekt_id: PROJEKT, person_id: PETRA, rolle: 'partner', hinweis: 'Mitarbeit Messe' });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    konten.push(r.body.konto_id);
+    assert.equal(r.body.name, 'Petra Brenner');
+    assert.equal(r.body.firma, 'Alpenmarkt Brenner GmbH');
+    assert.equal(r.body.email, 'p.brenner@alpenmarkt.example');
+    assert.equal(r.body.person_id, PETRA);
+    assert.match(r.body.einladung_link, /einladung=/);
+    // Zum Verkauf eingeladen: dasselbe Konto, kein neuer Link
+    const r2 = await intern(ANNA, 'POST', '/zusammenarbeit/zugriffe', { verkauf_id: VERKAUF, person_id: PETRA, rolle: 'partner' });
+    assert.equal(r2.status, 201, JSON.stringify(r2.body));
+    assert.equal(r2.body.konto_id, r.body.konto_id);
+    assert.equal(r2.body.einladung_link, null);
+    assert.equal((await intern(ANNA, 'POST', '/zusammenarbeit/zugriffe', { verkauf_id: VERKAUF, person_id: PETRA })).status, 409);
+    // Leser dürfen nicht; Person eines anderen Mandanten geht nicht
+    assert.equal((await intern(LESER, 'POST', '/zusammenarbeit/zugriffe', { projekt_id: PROJEKT, person_id: '00000000-0000-4000-d000-000000000001' })).status, 403);
+  });
+
   it('gesperrtes Konto verliert den Zugriff sofort; eigener offener Beitrag lässt sich zurückziehen', async () => {
     const r = await partner('POST', `/vorgaenge/${partnerZugriff}/beitraege`, { art: 'nachricht', text: 'Frage zum Strom' });
     assert.equal(r.status, 201);

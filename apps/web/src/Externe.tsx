@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
-import { api, ApiFehler, testbenutzer } from './api';
+import { api, ApiFehler, Firma, FirmaZeile, testbenutzer } from './api';
 import { groesse } from './Dateiablage';
 
 /**
@@ -11,6 +11,7 @@ import { groesse } from './Dateiablage';
 type Zugriff = {
   id: string; konto_id: string; hinweis: string | null; bis: string | null; erteilt_am: string; erteilt_von_name: string | null;
   name: string; firma: string | null; email: string; rolle: string; konto_status: string; zuletzt_angemeldet: string | null; aktiv: boolean;
+  firma_id: string | null; person_id: string | null;
 };
 type Beitrag = {
   id: string; von: 'extern' | 'intern'; konto_id: string | null; an_konto_id: string | null; an_firma: string | null; autor: string;
@@ -37,8 +38,8 @@ async function dateiLaden(b: Beitrag) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function Externe({ ziel, id, mandantKurz, melden, onGeaendert }: {
-  ziel: 'verkauf' | 'projekt'; id: string; mandantKurz: string; melden: (s: string) => void; onGeaendert?: () => void;
+export function Externe({ ziel, id, mandantId, mandantKurz, melden, onGeaendert }: {
+  ziel: 'verkauf' | 'projekt'; id: string; mandantId: string; mandantKurz: string; melden: (s: string) => void; onGeaendert?: () => void;
 }) {
   const [u, setU] = useState<Uebersicht | null>(null);
   const [einladen, setEinladen] = useState(false);
@@ -54,16 +55,12 @@ export function Externe({ ziel, id, mandantKurz, melden, onGeaendert }: {
   const zielFeld = ziel === 'verkauf' ? { verkauf_id: id } : { projekt_id: id };
   const portal = `${location.origin}/portal/${mandantKurz.toLowerCase()}`;
 
-  async function einladenAbsenden(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
-    const body = f.konto_id ? { ...zielFeld, konto_id: f.konto_id, hinweis: f.hinweis, bis: f.bis }
-      : { ...zielFeld, hinweis: f.hinweis, bis: f.bis, neu: { rolle: f.rolle, name: f.name, firma: f.firma, email: f.email } };
+  async function einladenAbsenden(body: Record<string, unknown>) {
     try {
-      const r = await api<Zugriff & { einladung_link: string | null }>('POST', '/zusammenarbeit/zugriffe', body);
+      const r = await api<Zugriff & { einladung_link: string | null }>('POST', '/zusammenarbeit/zugriffe', { ...zielFeld, ...body });
       setEinladen(false);
       setLink(r.einladung_link ? location.origin + r.einladung_link : null);
-      melden(`${r.firma ?? r.name} eingeladen`);
+      melden(r.einladung_link ? `${r.firma ?? r.name} eingeladen – Link unten weiterleiten` : `${r.firma ?? r.name} eingeladen – sieht den Vorgang beim nächsten Anmelden`);
       await laden();
     } catch (err) { melden((err as Error).message); }
   }
@@ -91,30 +88,7 @@ export function Externe({ ziel, id, mandantKurz, melden, onGeaendert }: {
           <button className="btn klein" onClick={() => { void navigator.clipboard?.writeText(link); melden('Link kopiert'); }}>Kopieren</button></p>
       )}
 
-      {einladen && (
-        <form className="raster2" onSubmit={einladenAbsenden}>
-          <label>Vorhandenes Konto
-            <select name="konto_id" defaultValue="">
-              <option value="">– neues Konto anlegen –</option>
-              {u.konten.filter((k) => !u.zugriffe.some((z) => z.konto_id === k.id)).map((k) =>
-                <option key={k.id} value={k.id}>{k.firma ? `${k.firma} – ${k.name}` : k.name} ({ROLLE[k.rolle] ?? k.rolle})</option>)}
-            </select>
-          </label>
-          <label>Rolle (neu)
-            <select name="rolle" defaultValue={ziel === 'verkauf' ? 'lieferant' : 'partner'}>
-              {(ziel === 'verkauf' ? ['lieferant', 'agentur', 'partner'] : ['partner', 'lieferant', 'agentur', 'fotograf', 'kunde'])
-                .map((r) => <option key={r} value={r}>{ROLLE[r]}</option>)}
-            </select>
-          </label>
-          <label>Firma (neu)<input name="firma" maxLength={200} /></label>
-          <label>Name (neu)<input name="name" maxLength={200} /></label>
-          <label>E-Mail (neu)<input name="email" type="email" maxLength={200} /></label>
-          <label>Zugriff bis (optional)<input name="bis" type="date" /></label>
-          <label className="breit">Was brauchen wir? (sieht der Externe)<textarea name="hinweis" rows={2} maxLength={2000}
-            placeholder={ziel === 'verkauf' ? 'z. B. Bitte Einkaufspreise 2027, Spezifikation und aktuelle Analyse' : 'z. B. Standplan und Zeitplan für den Aufbau'} /></label>
-          <footer className="breit"><button type="button" className="btn" onClick={() => setEinladen(false)}>Abbrechen</button><button className="btn pri">Einladen</button></footer>
-        </form>
-      )}
+      {einladen && <Einladen ziel={ziel} mandantId={mandantId} u={u} onAbbrechen={() => setEinladen(false)} onSenden={einladenAbsenden} melden={melden} />}
 
       {nachricht && (
         <form className="raster2" onSubmit={async (e) => {
@@ -188,5 +162,114 @@ export function Externe({ ziel, id, mandantKurz, melden, onGeaendert }: {
         ))}
       </ul>
     </div>
+  );
+}
+
+/**
+ * Einladen in drei Wegen: 1. Firma und Person aus dem CRM (Standard), 2. vorhandenes Portal-Konto, 3. neu erfassen.
+ * Eingeladene sehen nur diesen Verkauf bzw. dieses Projekt und nur, was wir dort freigeben.
+ */
+function Einladen({ ziel, mandantId, u, onAbbrechen, onSenden, melden }: {
+  ziel: 'verkauf' | 'projekt'; mandantId: string; u: Uebersicht; onAbbrechen: () => void;
+  onSenden: (b: Record<string, unknown>) => Promise<void>; melden: (s: string) => void;
+}) {
+  const [weg, setWeg] = useState<'crm' | 'konto' | 'neu'>('crm');
+  const [suche, setSuche] = useState('');
+  const [treffer, setTreffer] = useState<FirmaZeile[]>([]);
+  const [firma, setFirma] = useState<Firma | null>(null);
+  const [person, setPerson] = useState('');
+  const rollen = ziel === 'verkauf' ? ['lieferant', 'agentur', 'partner'] : ['partner', 'lieferant', 'agentur', 'fotograf', 'kunde'];
+  const freieKonten = u.konten.filter((k) => !u.zugriffe.some((z) => z.konto_id === k.id));
+  const schonDa = new Set(u.zugriffe.map((z) => z.person_id).filter(Boolean));
+
+  useEffect(() => {
+    if (weg !== 'crm' || suche.trim().length < 2) { setTreffer([]); return; }
+    const t = setTimeout(() => api<FirmaZeile[]>('GET', `/firmen?mandant=${mandantId}&suche=${encodeURIComponent(suche)}`)
+      .then((l) => setTreffer(l.filter((f) => f.mandant_id === mandantId).slice(0, 12))).catch((e) => melden(e.message)), 250);
+    return () => clearTimeout(t);
+  }, [suche, weg, mandantId, melden]);
+
+  async function waehlen(f: FirmaZeile) {
+    try { setFirma(await api<Firma>('GET', `/firmen/${f.id}`)); setPerson(''); setTreffer([]); setSuche(f.name); } catch (e) { melden((e as Error).message); }
+  }
+
+  function absenden(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+    const basis = { hinweis: f.hinweis, bis: f.bis };
+    if (weg === 'crm') {
+      if (!person) { melden('Bitte eine Person der Firma wählen.'); return; }
+      void onSenden({ ...basis, person_id: person, rolle: f.rolle });
+    } else if (weg === 'konto') {
+      if (!f.konto_id) { melden('Bitte ein Konto wählen.'); return; }
+      void onSenden({ ...basis, konto_id: f.konto_id });
+    } else {
+      void onSenden({ ...basis, neu: { rolle: f.rolle, name: f.name, firma: f.firma, email: f.email } });
+    }
+  }
+
+  const personen = (firma?.personen ?? []).filter((p) => !p.ausgeschieden);
+  return (
+    <form className="raster2" onSubmit={absenden}>
+      <div className="breit segmente" role="tablist" aria-label="Wen einladen">
+        <button type="button" role="tab" aria-selected={weg === 'crm'} onClick={() => setWeg('crm')}>Aus Firmen &amp; Personen</button>
+        {freieKonten.length > 0 && <button type="button" role="tab" aria-selected={weg === 'konto'} onClick={() => setWeg('konto')}>Vorhandenes Portal-Konto</button>}
+        <button type="button" role="tab" aria-selected={weg === 'neu'} onClick={() => setWeg('neu')}>Neu erfassen</button>
+      </div>
+
+      {weg === 'crm' && <>
+        <label className="breit">Firma
+          <input value={suche} onChange={(e) => { setSuche(e.target.value); setFirma(null); setPerson(''); }} placeholder="Firmenname oder Ort suchen …" autoComplete="off" />
+        </label>
+        {treffer.length > 0 && !firma && (
+          <ul className="breit verlauf">{treffer.map((f) => (
+            <li key={f.id}><button type="button" onClick={() => void waehlen(f)}><b>{f.name}</b><small className="mu">{[f.kategorie, f.ort].filter(Boolean).join(' · ')}</small></button></li>))}</ul>
+        )}
+        {firma && (
+          <fieldset className="breit radios"><legend>Person bei {firma.name}</legend>
+            {!personen.length && <p className="leer">Bei dieser Firma sind keine Personen erfasst. Bitte zuerst an der Firma anlegen oder „Neu erfassen“.</p>}
+            {personen.map((p) => {
+              const nameP = [p.vorname, p.nachname].filter(Boolean).join(' ');
+              const grund = !p.email ? 'keine E-Mail hinterlegt' : schonDa.has(p.id) ? 'schon eingeladen' : '';
+              return (
+                <label key={p.id} className="schalter" title={grund}>
+                  <input type="radio" name="person" value={p.id} disabled={!!grund} checked={person === p.id} onChange={() => setPerson(p.id)} />
+                  {' '}{nameP}{p.funktion ? ` (${p.funktion})` : ''} <small className="mu">{grund || p.email}</small>
+                </label>);
+            })}
+          </fieldset>
+        )}
+        <label>Rolle im Portal
+          <select name="rolle" defaultValue={rollen[0]}>{rollen.map((r) => <option key={r} value={r}>{ROLLE[r]}</option>)}</select>
+        </label>
+      </>}
+
+      {weg === 'konto' && (
+        <label className="breit">Portal-Konto
+          <select name="konto_id" defaultValue="">
+            <option value="" disabled>Bitte wählen</option>
+            {freieKonten.map((k) => <option key={k.id} value={k.id}>{k.firma ? `${k.firma} – ${k.name}` : k.name} ({ROLLE[k.rolle] ?? k.rolle})</option>)}
+          </select>
+        </label>
+      )}
+
+      {weg === 'neu' && <>
+        <label>Rolle<select name="rolle" defaultValue={rollen[0]}>{rollen.map((r) => <option key={r} value={r}>{ROLLE[r]}</option>)}</select></label>
+        <label>Firma<input name="firma" maxLength={200} /></label>
+        <label>Name *<input name="name" maxLength={200} required /></label>
+        <label>E-Mail *<input name="email" type="email" maxLength={200} required /></label>
+        <p className="breit mu" style={{ margin: 0 }}>Nur wenn Firma oder Person noch nicht im CRM sind. Besser zuerst Firma und Person anlegen, dann über „Aus Firmen &amp; Personen“ einladen.</p>
+      </>}
+
+      <label>Zugriff bis (optional)<input name="bis" type="date" /></label>
+      <label className="breit">Was brauchen wir? (sieht der Externe)<textarea name="hinweis" rows={2} maxLength={2000}
+        placeholder={ziel === 'verkauf' ? 'z. B. Bitte Einkaufspreise 2027, Spezifikation und aktuelle Analyse' : 'z. B. Standplan und Zeitplan für den Aufbau'} /></label>
+      <p className="breit mu" style={{ margin: 0 }}>
+        {ziel === 'verkauf'
+          ? 'Der Externe sieht nur diesen Verkauf: Titel, Nummer, deinen Hinweis sowie Artikel und Mengen. Keine Verkaufspreise, keinen Kunden, keine Notizen und keine anderen Lieferanten.'
+          : 'Der Externe sieht nur dieses Projekt: Name, Zeitraum, Status und deinen Hinweis, dazu nur Beiträge, die ihr freigegeben habt. Keine Kosten, kein Budget, keine Notizen, keine Aktivitäten.'}
+      </p>
+      <footer className="breit"><button type="button" className="btn" onClick={onAbbrechen}>Abbrechen</button><button className="btn pri">Einladen</button></footer>
+    </form>
   );
 }
