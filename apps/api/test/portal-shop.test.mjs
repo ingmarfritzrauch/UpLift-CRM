@@ -5,6 +5,7 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import main from '../dist/main.js';
+import { aktuellerSchritt, code } from '../dist/totp.js';
 
 const url = process.env.DATABASE_URL;
 const OL = '00000000-0000-4000-a000-000000000005';
@@ -114,9 +115,17 @@ describe('Portal: externe Uploads und Medien-Shop', { skip: !url && 'DATABASE_UR
     const f = await intern(ADMIN, 'PATCH', `/extern/konten/${fotoKonto.id}`, { status: 'freigegeben', lizenz_id: BUYOUT });
     assert.equal(f.status, 200);
     assert.equal(f.body.freigegeben_von_name, 'Admin Test');
+    // Fotografen brauchen die Authenticator-App: mit Passwort allein geht es nicht, die Freigabe liefert den Link zum Einrichten.
+    assert.match(f.body.einladung_link, /^\/portal\/ol\?einladung=/);
     const falsch = await foto('POST', '/anmelden', { mandant: 'ol', email: fotoKonto.email, passwort: 'falsch-falsch-falsch' });
     assert.equal(falsch.status, 401);
-    const a = await foto('POST', '/anmelden', { mandant: 'ol', email: fotoKonto.email.toUpperCase(), passwort: PW });
+    const nurPw = await foto('POST', '/anmelden', { mandant: 'ol', email: fotoKonto.email.toUpperCase(), passwort: PW });
+    assert.equal(nurPw.status, 403);
+    assert.match(nurPw.body.message, /Authenticator-App/);
+    const token = new URL(f.body.einladung_link, basis).searchParams.get('einladung');
+    const e = await foto('POST', '/einladung', { token, passwort: PW });
+    assert.equal(e.body.schritt, 'einrichten');
+    const a = await foto('POST', '/anmelden/code', { vorgang: e.body.vorgang, code: code(e.body.geheimnis, aktuellerSchritt()) });
     assert.equal(a.status, 200);
     assert.match(a.setCookie, /HttpOnly; SameSite=Lax/);
     assert.equal(a.body.rolle, 'fotograf');

@@ -84,7 +84,7 @@ export function Externe({ ziel, id, mandantId, mandantKurz, melden, onGeaendert 
       </div>
 
       {link && (
-        <p className="feldhinweis">Einladungslink (7 Tage gültig, bitte selbst weiterleiten): <input readOnly value={link} onFocus={(e) => e.target.select()} style={{ width: '100%' }} />
+        <p className="feldhinweis">Einladungslink (7 Tage gültig, bitte selbst weiterleiten). Darüber legt die Person ihr Passwort fest und koppelt ihre Authenticator-App; ohne Code aus der App kommt niemand hinein: <input readOnly value={link} onFocus={(e) => e.target.select()} style={{ width: '100%' }} />
           <button className="btn klein" onClick={() => { void navigator.clipboard?.writeText(link); melden('Link kopiert'); }}>Kopieren</button></p>
       )}
 

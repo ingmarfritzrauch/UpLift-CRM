@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Patch, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { randomBytes } from 'node:crypto';
 import type { PoolClient } from 'pg';
@@ -26,6 +26,7 @@ const KONTEN = `
          k.erstellt_am, (select count(*)::int from app.medium m where m.extern_konto_id = k.id) as uploads,
          (select count(*)::int from app.medium m where m.extern_konto_id = k.id and m.pruefung = 'offen') as offen,
          (select count(*)::int from app.shop_download d where d.konto_id = k.id) as downloads,
+         k.totp_aktiv, k.totp_seit, app.portal_zwei_faktor_pflicht(k.id) as zwei_faktor_pflicht,
          app.darf_schreiben(k.mandant_id) as bearbeiten
   from app.extern_konto k
   left join app.lizenz l on l.id = k.lizenz_id
@@ -94,7 +95,10 @@ export class ExternController {
     });
   }
 
-  /** Freigeben, sperren, ablehnen oder Angaben ändern. Beim Sperren oder Ablehnen enden offene Sitzungen sofort. */
+  /**
+   * Freigeben, sperren, ablehnen oder Angaben ändern. Beim Sperren oder Ablehnen enden offene Sitzungen sofort.
+   * Beim Freigeben eines Kontos, das die Authenticator-App braucht, kommt der Einladungslink zum Einrichten mit.
+   */
   @Patch('konten/:id')
   aendern(@BenutzerId() b: string, @Param('id') idRoh: string, @Body() body: unknown) {
     const id = uuid(idRoh);
@@ -105,7 +109,10 @@ export class ExternController {
     return this.db.alsBenutzer(b, async (c) => {
       const r = await c.query(`update app.extern_konto set ${sql} where id = $1`, [id, ...params]);
       if (!r.rowCount) await nichtsGetroffen(c, 'extern_konto', id);
-      return konto(c, id);
+      const k = await konto(c, id);
+      // Freigegeben, aber Authenticator-App fehlt (z. B. selbst registrierter Fotograf): gleich den Link zum Einrichten mitgeben.
+      if (w.status === 'freigegeben' && k.zwei_faktor_pflicht && !k.totp_aktiv) return { ...k, einladung_link: await einladen(c, id) };
+      return k;
     });
   }
 
@@ -119,6 +126,28 @@ export class ExternController {
         await konto(c, id);
         throw new BadRequestException('Einladungslinks gibt es nur für freigegebene Konten, in deren Mandant man schreiben darf.');
       }
+      return { ...(await konto(c, id)), einladung_link: link };
+    });
+  }
+
+  /**
+   * Zwei-Faktor zurücksetzen (z. B. neues Handy): Passwort, App-Kopplung und Sitzungen gelten nicht mehr.
+   * Antwort mit neuem Einladungslink, über den die Person Passwort und App neu einrichtet.
+   */
+  @Post('konten/:id/zwei-faktor-zuruecksetzen')
+  @HttpCode(200)
+  zweiFaktorZuruecksetzen(@BenutzerId() b: string, @Param('id') idRoh: string) {
+    const id = uuid(idRoh);
+    return this.db.alsBenutzer(b, async (c) => {
+      try {
+        await c.query('select app.extern_zwei_faktor_zuruecksetzen($1)', [id]);
+      } catch (e) {
+        const code = (e as { code?: string }).code;
+        if (code === 'P0002') throw new NotFoundException('Konto nicht gefunden.');
+        if (code === '42501') throw new ForbiddenException('Keine Berechtigung.');
+        throw e;
+      }
+      const link = await einladen(c, id);
       return { ...(await konto(c, id)), einladung_link: link };
     });
   }

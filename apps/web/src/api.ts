@@ -266,6 +266,7 @@ export type ExternKonto = {
   nachricht: string | null; status: ExternStatus; herkunft: 'portal' | 'intern'; lizenz_id: string | null; lizenz: string | null;
   notiz: string | null; einladung_bis: string | null; zuletzt_angemeldet: string | null; freigegeben_am: string | null;
   freigegeben_von_name: string | null; erstellt_am: string; uploads: number; offen: number; downloads: number; bearbeiten: boolean;
+  totp_aktiv: boolean; totp_seit: string | null; zwei_faktor_pflicht: boolean;
   einladung_link?: string | null;
 };
 export type Nutzungslizenz = { id: string; version: number; titel: string; text: string; erstellt_am: string; erstellt_von_name: string | null; bestaetigungen: number };

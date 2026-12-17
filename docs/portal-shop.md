@@ -17,6 +17,13 @@ Zusammenarbeit in Verkäufen und Projekten (Einkaufspreise, Spezifikationen, Ana
 - **Intern anlegen:** Studio → Externe & Portal → „Anlegen und einladen“. Das Konto ist gleich freigegeben; der Einladungslink (7 Tage, einmal benutzbar) wird angezeigt und muss selbst verschickt werden (noch kein Mailversand). Derselbe Knopf „Einladungslink“ dient zum Zurücksetzen eines vergessenen Passworts.
 - **Sperren:** beendet offene Sitzungen sofort.
 - Passwörter: mindestens 10 Zeichen, gespeichert als scrypt-Hash. Nach 5 Fehlversuchen 15 Minuten Sperre; zusätzlich höchstens 20 Anmeldeversuche je IP in 10 Minuten.
+- **Zwei-Faktor-Anmeldung (Authenticator-App, TOTP)** ist Pflicht für Lieferanten, Fotografen, Agenturen, Projektpartner und jedes Konto, das zu einem Verkauf oder Projekt eingeladen ist (auch Shop-Kunden). Reine Shop-Kunden melden sich weiter nur mit Passwort an.
+  - Eingerichtet wird die App nur über den persönlichen Einladungslink: Passwort festlegen → QR-Code scannen (oder Schlüssel eintippen) → ersten Code eingeben. Erst dann gelten Passwort und App, und der Link ist verbraucht. Wer nur das Passwort hat, kann keine App koppeln.
+  - Jede Anmeldung: E-Mail + Passwort, danach 6-stelliger Code (Vorgang 5 Minuten, höchstens 5 Versuche, jeder Code nur einmal). Falsche Codes zählen wie falsche Passwörter (Sperre).
+  - Wird ein Shop-Kunde zu einem Projekt eingeladen, endet seine Sitzung ohne zweiten Faktor; die Einladung liefert den Link zum Koppeln. Beim Freigeben eines selbst registrierten Lieferanten oder Fotografen kommt der Link ebenfalls gleich mit.
+  - Neues Handy: Einstellungen › Externe › „Zwei-Faktor zurücksetzen“ (nur wer im Mandanten schreiben darf). Passwort, App und Sitzungen gelten dann nicht mehr; die Person richtet beides über den neuen Link neu ein.
+  - Das Geheimnis liegt in `extern_konto.totp_secret` und ist für die Anwendung (Rolle `crm_app`) wie der Passwort-Hash unsichtbar; geprüft wird über `app.portal_*`-Funktionen (Migration 031).
+- **Jeder Mandant hat sein eigenes Portal** unter `/portal/<kürzel>` (z. B. `/portal/ms`, `/portal/ar`, `/portal/ol`, `/portal/fg`) mit seinem Erscheinungsbild aus Einstellungen › Shop & Portal: Titelbild und Logo auf der Anmeldeseite und als Band über Zusammenarbeit und Uploads, Mandantenfarbe für Knöpfe, Kopfleiste und Markierungen, Titel „Portal <Mandant>“ (der Shop behält seinen eigenen Titel).
 - Externe sind keine CRM-Benutzer. Sie erreichen die Datenbank nur über die Funktionen `app.portal_*`.
 
 ## Uploads von Externen

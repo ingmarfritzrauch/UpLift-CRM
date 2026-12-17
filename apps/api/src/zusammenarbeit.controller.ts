@@ -170,6 +170,12 @@ export class ZusammenarbeitController {
       }
       const ins = await c.query(`insert into app.extern_zugriff (mandant_id, konto_id, ${z.spalte}, hinweis, bis)
                                  values ($1, $2, $3, $4, $5) returning id`, [mandant, konto, z.id, w.hinweis ?? null, w.bis ?? null]);
+      // Wer noch keine Authenticator-App gekoppelt hat (z. B. bisheriger Shop-Kunde), braucht dafür einen Link –
+      // außer es läuft schon eine gültige Einladung (die bleibt gültig, damit kein verschickter Link plötzlich ungültig wird).
+      const st = (await c.query('select totp_aktiv, einladung_bis > now() as offen from app.extern_konto where id = $1', [konto])).rows[0];
+      if (!link && st && !st.totp_aktiv && !st.offen) {
+        link = await einladen(c, konto);
+      }
       const zz = (await c.query(`${ZUGRIFFE} where z.id = $1`, [ins.rows[0].id])).rows[0];
       return { ...zz, einladung_link: link };
     });

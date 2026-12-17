@@ -5,6 +5,7 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import main from '../dist/main.js';
+import { aktuellerSchritt, code } from '../dist/totp.js';
 
 const url = process.env.DATABASE_URL;
 const MS = '00000000-0000-4000-a000-000000000001';
@@ -50,11 +51,13 @@ function portal() {
   };
 }
 
-/** Konto über den Einladungslink aktivieren und anmelden. */
-async function aktivieren(p, link, email) {
+/** Konto über den Einladungslink aktivieren: Passwort setzen, Authenticator-App koppeln (Code wie die App berechnen), angemeldet. */
+async function aktivieren(p, link) {
   const token = new URL(link, 'http://x').searchParams.get('einladung');
-  assert.equal((await p('POST', '/einladung', { token, passwort: PW })).status, 200);
-  const a = await p('POST', '/anmelden', { mandant: 'ms', email, passwort: PW });
+  const e = await p('POST', '/einladung', { token, passwort: PW });
+  assert.equal(e.status, 200);
+  assert.equal(e.body.schritt, 'einrichten');
+  const a = await p('POST', '/anmelden/code', { vorgang: e.body.vorgang, code: code(e.body.geheimnis, aktuellerSchritt()) });
   assert.equal(a.status, 200);
   return a.body;
 }
@@ -285,7 +288,7 @@ describe('Zusammenarbeit mit Externen in Verkäufen und Projekten', { skip: !url
     assert.equal(r.body.email, 'p.brenner@alpenmarkt.example');
     assert.equal(r.body.person_id, PETRA);
     assert.match(r.body.einladung_link, /einladung=/);
-    // Zum Verkauf eingeladen: dasselbe Konto, kein neuer Link
+    // Zum Verkauf eingeladen: dasselbe Konto, kein neuer Link (der erste gilt noch)
     const r2 = await intern(ANNA, 'POST', '/zusammenarbeit/zugriffe', { verkauf_id: VERKAUF, person_id: PETRA, rolle: 'partner' });
     assert.equal(r2.status, 201, JSON.stringify(r2.body));
     assert.equal(r2.body.konto_id, r.body.konto_id);

@@ -13,12 +13,16 @@ import { sha256 } from './schnittstelle.controller';
 import { MEDIUM_MAX, liste } from './studio.controller';
 import { zipErstellen } from './zip';
 import { ablageLesen, mediumSenden, mediumTyp } from './dateiablage';
+import * as QRCode from 'qrcode';
+import { neuesGeheimnis, otpauthLink, pruefen } from './totp';
 
 /**
  * Portal für Externe (Version 1):
  *   Lieferanten, Fotografen und Agenturen laden Medien mit Schlagwörtern ins Studio hoch,
  *   Kunden laden im Shop freigegebene Medien herunter, nachdem sie die Nutzungslizenz bestätigt haben.
  * Externe melden sich mit E-Mail und Passwort an (Sitzung im Cookie upl_portal, nur für /api/portal).
+ * Wer mehr als den Shop sieht (Lieferanten, Fotografen, Agenturen, Partner, zu Verkäufen/Projekten Eingeladene),
+ * braucht zusätzlich einen Code aus einer Authenticator-App. Die App wird nur über den persönlichen Einladungslink gekoppelt.
  * Sie sind keine CRM-Benutzer; die Datenbank erreichen sie nur über die Funktionen app.portal_*.
  */
 
@@ -152,6 +156,7 @@ export class PortalOeffentlichController {
     const a = (await this.db.system('select * from app.portal_aussehen($1)', [rows[0].id])).rows[0];
     const k = rows[0].kurz.toLowerCase();
     return { name: rows[0].name, kurz: rows[0].kurz, farbe: a.farbe ?? rows[0].farbe, titel: a.titel ?? `Medien-Shop ${rows[0].name}`,
+      portal: `Portal ${rows[0].name}`,
       einleitung: a.einleitung, logo: a.logo ? `/api/portal/bild/${k}/logo` : null,
       hintergrund: a.hintergrund ? `/api/portal/bild/${k}/hintergrund` : null, shop_offen: a.aktiv, gaeste: a.aktiv && a.gaeste };
   }
@@ -238,12 +243,50 @@ export class PortalOeffentlichController {
     }
     if (k.status === 'beantragt') throw new ForbiddenException('Der Zugang ist noch nicht freigegeben. Wir melden uns.');
     if (k.status !== 'freigegeben') throw new ForbiddenException('Der Zugang ist gesperrt.');
+    const zf = (await this.db.system('select * from app.portal_zwei_faktor_stand($1)', [k.id])).rows[0];
+    if (zf?.pflicht) {
+      if (!zf.aktiv) {
+        throw new ForbiddenException('Für Ihren Zugang ist die Anmeldung mit Authenticator-App vorgeschrieben. ' +
+          'Bitte lassen Sie sich von Ihrer Ansprechperson einen neuen Einladungslink geben und richten Sie die App darüber ein.');
+      }
+      const vorgang = randomBytes(32).toString('base64url');
+      await this.db.system('select app.portal_code_vorgang($1, $2)', [k.id, sha256(vorgang)]);
+      return { schritt: 'code', vorgang };
+    }
     const token = randomBytes(32).toString('base64url');
     await this.db.system('select app.portal_anmeldung($1, true, $2, $3)',
       [k.id, sha256(token), new Date(Date.now() + SITZUNG_STUNDEN * 3600_000).toISOString()]);
     cookieSetzen(res, token, SITZUNG_STUNDEN * 3600);
     const ich = (await this.db.system('select * from app.portal_sitzung($1)', [sha256(token)])).rows[0];
     return ich;
+  }
+
+  /**
+   * Zweiter Schritt: sechsstelliger Code aus der Authenticator-App, zur Anmeldung oder zum Abschluss der Einrichtung.
+   * Der Vorgang gilt 5 Minuten (Einrichtung 15) und höchstens 5 Versuche; jeder Code nur einmal.
+   */
+  @Post('anmelden/code')
+  @HttpCode(200)
+  async anmeldenCode(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {
+    bremse(req, 'code');
+    const w = felder(body, ['vorgang', 'code'], ['vorgang', 'code']);
+    const abgelaufen = new UnauthorizedException('Die Anmeldung ist abgelaufen. Bitte noch einmal von vorn beginnen.');
+    if (!/^[A-Za-z0-9_-]{30,100}$/.test(String(w.vorgang))) throw abgelaufen;
+    const h = sha256(String(w.vorgang));
+    const v = (await this.db.system('select * from app.portal_vorgang($1)', [h])).rows[0];
+    if (!v) throw abgelaufen;
+    if (v.gesperrt) throw new HttpException('Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.', HttpStatus.TOO_MANY_REQUESTS);
+    const schritt = pruefen(v.secret, String(w.code), v.letzt == null ? null : Number(v.letzt));
+    if (schritt == null) {
+      await this.db.system('select app.portal_code_falsch($1)', [h]);
+      throw new UnauthorizedException('Der Code stimmt nicht. Bitte den aktuellen Code aus der App eingeben.');
+    }
+    const token = randomBytes(32).toString('base64url');
+    const ok = (await this.db.system('select app.portal_code_ok($1, $2, $3, $4) as id',
+      [h, schritt, sha256(token), new Date(Date.now() + SITZUNG_STUNDEN * 3600_000).toISOString()])).rows[0]?.id;
+    if (!ok) throw new UnauthorizedException('Dieser Code wurde schon verwendet. Bitte den nächsten Code abwarten und neu anmelden.');
+    cookieSetzen(res, token, SITZUNG_STUNDEN * 3600);
+    return (await this.db.system('select * from app.portal_sitzung($1)', [sha256(token)])).rows[0];
   }
 
   @Post('abmelden')
@@ -258,12 +301,16 @@ export class PortalOeffentlichController {
   async einladung(@Req() req: Request, @Param('token') token: string) {
     bremse(req, 'einladung');
     if (!/^[A-Za-z0-9_-]{30,100}$/.test(token)) throw new NotFoundException('Einladung ungültig oder abgelaufen.');
-    const { rows } = await this.db.system('select * from app.portal_einladung($1)', [sha256(token)]);
+    const { rows } = await this.db.system('select *, app.portal_einladung_zwei_faktor($1) as zwei_faktor from app.portal_einladung($1)', [sha256(token)]);
     if (!rows[0]) throw new NotFoundException('Einladung ungültig oder abgelaufen.');
     return rows[0];
   }
 
-  /** Passwort über den Einladungslink setzen (auch zum Zurücksetzen: intern neuen Link erzeugen). */
+  /**
+   * Passwort über den Einladungslink setzen (auch zum Zurücksetzen: intern neuen Link erzeugen).
+   * Braucht das Konto den zweiten Faktor, kommt zuerst das Koppeln der App: Antwort { schritt: 'einrichten', vorgang,
+   * geheimnis, qr }. Passwort und App gelten erst, wenn der erste Code stimmt (POST anmelden/code); bis dahin bleibt der Link gültig.
+   */
   @Post('einladung')
   @HttpCode(200)
   async einladungEinloesen(@Req() req: Request, @Body() body: unknown) {
@@ -271,7 +318,20 @@ export class PortalOeffentlichController {
     const w = felder(body, ['token'], ['token']);
     const pw = passwortRegeln((body as Record<string, unknown>).passwort);
     if (!/^[A-Za-z0-9_-]{30,100}$/.test(String(w.token))) throw new NotFoundException('Einladung ungültig oder abgelaufen.');
-    const { rows } = await this.db.system('select app.portal_einladung_einloesen($1, $2) as id', [sha256(String(w.token)), await passwortHash(pw)]);
+    const eh = sha256(String(w.token));
+    const e = (await this.db.system('select *, app.portal_einladung_zwei_faktor($1) as zwei_faktor from app.portal_einladung($1)', [eh])).rows[0];
+    if (!e) throw new NotFoundException('Einladung ungültig oder abgelaufen.');
+    if (e.zwei_faktor) {
+      const geheimnis = neuesGeheimnis();
+      const vorgang = randomBytes(32).toString('base64url');
+      const id = (await this.db.system('select app.portal_einrichten_vorgang($1, $2, $3, $4) as id',
+        [eh, sha256(vorgang), geheimnis, await passwortHash(pw)])).rows[0]?.id;
+      if (!id) throw new NotFoundException('Einladung ungültig oder abgelaufen.');
+      const link = otpauthLink(geheimnis, `Portal ${e.mandant_name}`, e.email);
+      const svg = await QRCode.toString(link, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
+      return { schritt: 'einrichten', vorgang, geheimnis, otpauth: link, qr: `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}` };
+    }
+    const { rows } = await this.db.system('select app.portal_einladung_einloesen($1, $2) as id', [eh, await passwortHash(pw)]);
     if (!rows[0]?.id) throw new NotFoundException('Einladung ungültig oder abgelaufen.');
     return { ok: true };
   }
