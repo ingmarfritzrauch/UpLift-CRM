@@ -30,13 +30,14 @@ async function ausAblage(dt: DataTransfer): Promise<File[]> {
 
 /**
  * Dateien oder ganze Ordner als Aktivitäten ablegen (Projekt, Firma oder Kontaktperson).
- * Im Projekt können Bilder, Videos und PDFs stattdessen nach Studio gehen, verbunden mit dem Projekt.
+ * Mit „In Studio übernehmen“ gehen Bilder, Videos und PDFs stattdessen nach Studio, verbunden mit dem Projekt, der Firma
+ * oder der Person. Im Projekt ist der Haken gesetzt, bei Firma und Person nicht.
  */
 export function Dateiablage({ ziel, id, studio, onFertig }: {
   ziel: 'projekt' | 'firma' | 'person'; id: string; studio?: boolean; onFertig: (meldung: string) => void;
 }) {
   const [dateien, setDateien] = useState<File[]>([]);
-  const [nachStudio, setNachStudio] = useState(true);
+  const [nachStudio, setNachStudio] = useState(ziel === 'projekt');
   const [status, setStatus] = useState<string | null>(null);
   const [laeuft, setLaeuft] = useState(false);
   const ordnerFeld = useRef<HTMLInputElement>(null);
@@ -82,7 +83,7 @@ export function Dateiablage({ ziel, id, studio, onFertig }: {
         </label>
         {studio && (
           <label className="klein"><input type="checkbox" checked={nachStudio} onChange={(e) => setNachStudio(e.target.checked)} /> <b>In Studio übernehmen</b>: Bilder, Videos und
-            PDFs landen in Studio, verbunden mit dem Projekt. Ohne Haken werden sie nur Dokumente unter Aktivitäten.</label>
+            PDFs landen in Studio, verbunden {ziel === 'projekt' ? 'mit dem Projekt' : ziel === 'firma' ? 'mit der Firma' : 'mit der Person und ihrer Firma'}. Ohne Haken werden sie nur Dokumente unter Aktivitäten.</label>
         )}
       </div>
       {dateien.length > 0 && (
@@ -99,6 +100,15 @@ export function Dateiablage({ ziel, id, studio, onFertig }: {
       )}
       {status && <p className="klein" role="status">{status}</p>}
     </div>
+  );
+}
+
+/** Studio-Medien als kleine Kacheln. */
+export function MedienKacheln({ medien }: { medien: Medium[] }) {
+  return (
+    <div className="medien">{medien.map((m) => (
+      <article key={m.id} className="medium"><div className="bild"><MediumBild m={m} /></div><div className="mtext"><b>{m.titel}</b><small className="mu">{m.datei_name}</small></div></article>
+    ))}</div>
   );
 }
 
@@ -157,9 +167,7 @@ export function ProjektAktivitaetenListe({ projektId, melden }: { projektId: str
       )}
       <h3 className="kh">Medien aus Studio ({d.medien.length})</h3>
       {!d.medien.length ? <p className="leer">Noch keine. Bilder, Videos und PDFs, die hier hochgeladen oder in Studio diesem Projekt zugeordnet werden, erscheinen hier und in Studio.</p>
-        : <div className="medien">{d.medien.map((m) => (
-          <article key={m.id} className="medium"><div className="bild"><MediumBild m={m} /></div><div className="mtext"><b>{m.titel}</b><small className="mu">{m.datei_name}</small></div></article>
-        ))}</div>}
+        : <MedienKacheln medien={d.medien} />}
     </>
   );
 }

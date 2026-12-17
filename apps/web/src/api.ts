@@ -233,6 +233,7 @@ export type Medium = {
   pruefung: 'offen' | 'ok' | 'abgelehnt'; pruef_notiz: string | null; shop: boolean; extern_konto_id: string | null;
   extern_name: string | null; extern_firma: string | null; extern_rolle: ExternRolle | null;
   projekt_id: string | null; projekt: string | null;
+  firma_id: string | null; firma: string | null; person_id: string | null; person: string | null;
 };
 export type ExternRolle = 'lieferant' | 'fotograf' | 'agentur' | 'kunde';
 export const EXTERN_ROLLEN: Record<ExternRolle, string> = { lieferant: 'Lieferant', fotograf: 'Fotograf/in', agentur: 'Agentur', kunde: 'Kunde (Shop)' };

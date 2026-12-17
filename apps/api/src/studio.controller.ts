@@ -71,10 +71,13 @@ export const MEDIEN = `
          coalesce((select array_agg(ml.lizenz_id) from app.medium_lizenz ml where ml.medium_id = m.id), '{}') as lizenzen,
          app.darf_schreiben(m.mandant_id) as bearbeiten,
          m.pruefung, m.pruef_notiz, m.shop, m.extern_konto_id, ek.name as extern_name, ek.firma as extern_firma, ek.rolle as extern_rolle,
-         m.projekt_id, pr.name as projekt
+         m.projekt_id, pr.name as projekt, m.firma_id, fi.name as firma, m.person_id,
+         nullif(concat_ws(' ', kp.vorname, kp.nachname), '') as person
   from app.medium m
   join app.mandant mm on mm.id = m.mandant_id
   left join app.projekt pr on pr.id = m.projekt_id
+  left join app.firma fi on fi.id = m.firma_id
+  left join app.kontaktperson kp on kp.id = m.person_id
   left join app.benutzer ev on ev.id = m.erstellt_von
   left join app.extern_konto ek on ek.id = m.extern_konto_id`;
 

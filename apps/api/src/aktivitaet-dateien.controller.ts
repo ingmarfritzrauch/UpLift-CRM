@@ -80,11 +80,29 @@ export class AktivitaetDateienController {
     });
   }
 
+  /** Studio-Medien, die mit einer Firma (auch über ihre Personen) verbunden sind. */
+  @Get('firmen/:id/medien')
+  firmaMedien(@BenutzerId() b: string, @Param('id') id: string) {
+    return this.medienVon(b, 'm.firma_id', uuid(id));
+  }
+
+  /** Studio-Medien, die mit einer Kontaktperson verbunden sind. */
+  @Get('personen/:id/medien')
+  personMedien(@BenutzerId() b: string, @Param('id') id: string) {
+    return this.medienVon(b, 'm.person_id', uuid(id));
+  }
+
+  private medienVon(b: string, spalte: 'm.firma_id' | 'm.person_id', id: string) {
+    return this.db.alsBenutzer(b, async (c) =>
+      (await c.query(`${MEDIEN} where ${spalte} = $1 order by m.erstellt_am desc limit 500`, [id])).rows);
+  }
+
   /**
    * Eine Datei als Aktivität ablegen (für Ordner: je Datei ein Aufruf) – im Projekt (?projekt=), bei einer Firma (?firma=)
    * oder einer Kontaktperson (?person=). Körper: Dateiinhalt als application/octet-stream, Köpfe X-Dateiname, X-Typ
    * (MIME-Typ der Datei) und X-Pfad (Pfad im hochgeladenen Ordner).
-   * Nur im Projekt und mit ?studio=1 werden Bilder, Videos und PDFs Medien in Studio, verbunden mit dem Projekt.
+   * Mit ?studio=1 werden Bilder, Videos und PDFs Medien in Studio, verbunden mit dem Projekt, der Firma oder der Person
+   * (und deren Firma).
    * Alles andere wird eine Aktivität vom Typ „dokument“ mit der Datei.
    */
   @Post('aktivitaeten/dateien')
@@ -100,23 +118,27 @@ export class AktivitaetDateienController {
     const pfad = ordner(kopf(req, 'x-pfad', 700));
     const typ = kopf(req, 'x-typ', 100).toLowerCase().split(';')[0].trim() || 'application/octet-stream';
     const sha = createHash('sha256').update(inhalt).digest('hex');
-    const alsMedium = art === 'projekt' && q.studio === '1' && !!MEDIUM_TYPEN[typ] && MEDIUM_TYPEN[typ](inhalt);
+    const alsMedium = q.studio === '1' && !!MEDIUM_TYPEN[typ] && MEDIUM_TYPEN[typ](inhalt);
     return this.db.alsBenutzer(b, async (c) => {
       const z = await ziel(c, art, zielId);
       if (!z.schreiben) throw new ForbiddenException('Keine Berechtigung, hier hochzuladen.');
       if (alsMedium) {
-        const da = await c.query('select id, projekt_id from app.medium where mandant_id = $1 and sha256 = $2', [z.mandant_id, sha]);
+        const da = await c.query('select id, projekt_id, firma_id, person_id from app.medium where mandant_id = $1 and sha256 = $2',
+          [z.mandant_id, sha]);
         if (da.rows[0]) {
-          // Liegt schon in Studio: ohne Projekt mit diesem verbinden, sonst unverändert lassen.
-          if (!da.rows[0].projekt_id) await c.query('update app.medium set projekt_id = $2 where id = $1', [da.rows[0].id, zielId]);
-          const andersWo = da.rows[0].projekt_id && da.rows[0].projekt_id !== zielId;
-          return { art: 'medium', id: da.rows[0].id, vorhanden: true, anderes_projekt: !!andersWo };
+          // Liegt schon in Studio: fehlende Verknüpfungen ergänzen, vorhandene nicht überschreiben.
+          const v = da.rows[0];
+          await c.query(
+            `update app.medium set projekt_id = coalesce(projekt_id, $2), firma_id = coalesce(firma_id, $3), person_id = coalesce(person_id, $4)
+             where id = $1`, [v.id, z.projekt_id, z.firma_id, z.person_id]);
+          const andersWo = art === 'projekt' && v.projekt_id && v.projekt_id !== zielId;
+          return { art: 'medium', id: v.id, vorhanden: true, anderes_projekt: !!andersWo };
         }
         const titel = name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || name;
         const { rows } = await c.query(
-          `insert into app.medium (mandant_id, titel, datei_name, mime_typ, groesse, sha256, inhalt, projekt_id, kampagne)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
-          [z.mandant_id, titel.slice(0, 200), name, typ, inhalt.length, sha, inhalt, zielId, pfad],
+          `insert into app.medium (mandant_id, titel, datei_name, mime_typ, groesse, sha256, inhalt, projekt_id, firma_id, person_id, kampagne)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
+          [z.mandant_id, titel.slice(0, 200), name, typ, inhalt.length, sha, inhalt, z.projekt_id, z.firma_id, z.person_id, pfad],
         );
         return { art: 'medium', id: rows[0].id, vorhanden: false };
       }

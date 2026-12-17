@@ -1,7 +1,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { abhakAnimation } from './Abhaken';
-import { Aktivitaet, AktivitaetTyp, aktivitaetDateiLaden, api, ApiFehler, Belegung, Benutzer, FirmaZeile, Ich, Mandant, Person } from './api';
-import { Dateiablage, groesse } from './Dateiablage';
+import { Aktivitaet, AktivitaetTyp, aktivitaetDateiLaden, api, ApiFehler, Belegung, Benutzer, FirmaZeile, Ich, Mandant, Medium, Person } from './api';
+import { Dateiablage, groesse, MedienKacheln } from './Dateiablage';
 
 // ---------------------------------------------------------------- Datum
 
@@ -340,8 +340,10 @@ export function FirmenTagebuch({ firmaId, personen, ich, mandant, melden, onAnza
   const [offen, setOffen] = useState<Aktivitaet | Vorlage | null>(null);
   const [stand, setStand] = useState(0);
   const [ablage, setAblage] = useState(false);
+  const [medien, setMedien] = useState<Medium[]>([]);
 
   useEffect(() => {
+    api<Medium[]>('GET', `/firmen/${firmaId}/medien`).then(setMedien).catch(() => setMedien([]));
     api<Aktivitaet[]>('GET', `/aktivitaeten?firma=${firmaId}`)
       .then((l) => { setEintraege(l); onAnzahl?.(l.length); })
       .catch((e) => { setEintraege([]); melden(fehlertext(e)); });
@@ -368,7 +370,7 @@ export function FirmenTagebuch({ firmaId, personen, ich, mandant, melden, onAnza
         </div>
       )}
       {darfAnlegen && ablage && (
-        <Dateiablage ziel="firma" id={firmaId} onFertig={(m) => { melden(m); setAblage(false); setStand((s) => s + 1); }} />
+        <Dateiablage ziel="firma" id={firmaId} studio onFertig={(m) => { melden(m); setAblage(false); setStand((s) => s + 1); }} />
       )}
       {!eintraege ? <p className="leer">Lädt …</p> : !eintraege.length ? <p className="leer">Noch keine Einträge.</p> : (
         <ul className="verlauf">
@@ -387,6 +389,12 @@ export function FirmenTagebuch({ firmaId, personen, ich, mandant, melden, onAnza
             </li>
           ))}
         </ul>
+      )}
+      {medien.length > 0 && (
+        <>
+          <h3 className="kh">Medien aus Studio ({medien.length})</h3>
+          <MedienKacheln medien={medien} />
+        </>
       )}
       {offen && mandant && (
         <Eintrag wert={offen} mandant={mandant} ich={ich} personenVorlage={personen}

@@ -1,5 +1,5 @@
 // Dokumente und Medien als Aktivitäten: Dateien und Ordner im Projekt, bei Firmen und Personen hochladen;
-// Bilder, Videos und PDFs aus dem Projekt gehen auf Wunsch nach Studio und sind mit dem Projekt verbunden.
+// Bilder, Videos und PDFs gehen auf Wunsch („In Studio übernehmen“) nach Studio und sind mit Projekt, Firma oder Person verbunden.
 //   DATABASE_URL=postgresql://crm_app:...@host/db npm test -w apps/api
 // Angelegtes wird am Ende wieder gelöscht.
 import { after, before, describe, it } from 'node:test';
@@ -12,6 +12,7 @@ const KOELN = '00000000-0000-4000-f200-000000000001';
 const SPECKFEST = '00000000-0000-4000-f200-000000000002';
 const STUTTGART = '00000000-0000-4000-f200-000000000004';
 const HUBER = '00000000-0000-4000-c000-000000000001';
+const SABINE = '00000000-0000-4000-d000-000000000001';
 const ADMIN = 'admin@uplift.example';
 const ANNA = 'ap@uplift.example';
 
@@ -19,6 +20,7 @@ let app;
 let basis;
 const dokumente = [];
 const medien = [];
+const medienInhalt = new Map();
 
 async function api(benutzer, methode, pfad, body) {
   const res = await fetch(basis + pfad, {
@@ -41,7 +43,7 @@ async function hoch(benutzer, query, inhalt, name, typ, pfad = name) {
   });
   const body = await res.json().catch(() => null);
   if (res.ok && body?.art === 'dokument') dokumente.push(body.id);
-  if (res.ok && body?.art === 'medium' && !body.vorhanden) medien.push(body.id);
+  if (res.ok && body?.art === 'medium' && !body.vorhanden) { medien.push(body.id); medienInhalt.set(body.id, inhalt); }
   return { status: res.status, body };
 }
 
@@ -132,8 +134,8 @@ describe('Dokumente und Medien in Aktivitäten', { skip: !url && 'DATABASE_URL n
     assert.equal(los.body.projekt_id, null);
   });
 
-  it('bei einer Firma wird jede Datei ein Dokument im Tagebuch der Firma, nie ein Studio-Medium', async () => {
-    const r = await hoch(ANNA, `firma=${HUBER}&studio=1`, png(), 'Reklamation.png', 'image/png');
+  it('bei einer Firma wird eine Datei ohne Studio-Häkchen ein Dokument im Tagebuch der Firma', async () => {
+    const r = await hoch(ANNA, `firma=${HUBER}`, png(), 'Reklamation.png', 'image/png');
     assert.equal(r.status, 201);
     assert.equal(r.body.art, 'dokument');
     const t = await api(ANNA, 'GET', `/api/aktivitaeten?firma=${HUBER}`);
@@ -141,6 +143,33 @@ describe('Dokumente und Medien in Aktivitäten', { skip: !url && 'DATABASE_URL n
     assert.ok(d);
     assert.equal(d.typ, 'dokument');
     assert.equal(d.datei_name, 'Reklamation.png');
+  });
+
+  it('mit Studio-Häkchen gehen Bilder einer Firma oder Person nach Studio, verbunden mit Firma bzw. Person', async () => {
+    const f = await hoch(ANNA, `firma=${HUBER}&studio=1`, png(), 'Ladenfront.png', 'image/png');
+    assert.equal(f.status, 201, JSON.stringify(f.body));
+    assert.equal(f.body.art, 'medium');
+    const p = await hoch(ANNA, `person=${SABINE}&studio=1`, png(), 'Portrait.png', 'image/png');
+    assert.equal(p.body.art, 'medium');
+
+    const fm = await api(ANNA, 'GET', `/api/firmen/${HUBER}/medien`);
+    assert.equal(fm.status, 200);
+    const ids = fm.body.map((m) => m.id);
+    assert.ok(ids.includes(f.body.id) && ids.includes(p.body.id), 'Firma zeigt auch die Medien ihrer Personen');
+    const pm = await api(ANNA, 'GET', `/api/personen/${SABINE}/medien`);
+    assert.deepEqual(pm.body.map((m) => m.id), [p.body.id]);
+    assert.equal(pm.body[0].person, 'Sabine Huber');
+    assert.equal(pm.body[0].firma, fm.body.find((m) => m.id === p.body.id).firma);
+    assert.equal(pm.body[0].projekt_id, null);
+
+    // Schon in Studio: Firma wird ergänzt, Projekt bleibt
+    const imProjekt = await hoch(ANNA, `projekt=${KOELN}&studio=1`, png(), 'Messe.png', 'image/png');
+    const bild = medienInhalt.get(imProjekt.body.id);
+    const nochmal = await hoch(ANNA, `firma=${HUBER}&studio=1`, bild, 'Messe.png', 'image/png');
+    assert.equal(nochmal.body.vorhanden, true);
+    const m = (await api(ANNA, 'GET', `/api/firmen/${HUBER}/medien`)).body.find((x) => x.id === imProjekt.body.id);
+    assert.equal(m.projekt_id, KOELN);
+    assert.equal(m.firma_id, HUBER);
   });
 
   it('Rechte: Leser und fremde Mandanten dürfen nicht hochladen, genau ein Ziel ist Pflicht', async () => {
