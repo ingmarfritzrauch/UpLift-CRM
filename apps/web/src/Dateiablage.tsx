@@ -1,5 +1,7 @@
 import { DragEvent, useEffect, useRef, useState } from 'react';
-import { api, ApiFehler, aktivitaetDateiHochladen, aktivitaetDateiLaden, dateiPfad, Medium, mediumUrl, ProjektAktivitaeten, tag } from './api';
+import {
+  api, ApiFehler, aktivitaetDateiHochladen, aktivitaetDateiLaden, DateiZiel, dateiPfad, Medium, mediumUrl, ProjektAktivitaet, ProjektAktivitaeten, tag,
+} from './api';
 
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Hochladen fehlgeschlagen');
 export const groesse = (b: number | null) => (b == null ? '' : b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
@@ -30,13 +32,18 @@ async function ausAblage(dt: DataTransfer): Promise<File[]> {
 
 /**
  * Dateien oder ganze Ordner als Aktivitäten ablegen (Projekt, Firma oder Kontaktperson).
- * Im Projekt können Bilder, Videos und PDFs stattdessen nach Studio gehen, verbunden mit dem Projekt.
+ * Mit „In Studio übernehmen“ gehen Bilder, Videos und PDFs stattdessen nach Studio, verbunden mit dem Projekt, der Firma
+ * oder der Person. Im Projekt ist der Haken gesetzt, bei Firma und Person nicht.
  */
+const ZIEL_STUDIO: Record<DateiZiel, string> = {
+  projekt: 'mit dem Projekt', firma: 'mit der Firma', person: 'mit der Person und ihrer Firma', verkauf: 'mit dem Verkauf und seinem Projekt', anfrage: '',
+};
+
 export function Dateiablage({ ziel, id, studio, onFertig }: {
-  ziel: 'projekt' | 'firma' | 'person'; id: string; studio?: boolean; onFertig: (meldung: string) => void;
+  ziel: DateiZiel; id: string; studio?: boolean; onFertig: (meldung: string) => void;
 }) {
   const [dateien, setDateien] = useState<File[]>([]);
-  const [nachStudio, setNachStudio] = useState(true);
+  const [nachStudio, setNachStudio] = useState(ziel === 'projekt');
   const [status, setStatus] = useState<string | null>(null);
   const [laeuft, setLaeuft] = useState(false);
   const ordnerFeld = useRef<HTMLInputElement>(null);
@@ -58,7 +65,7 @@ export function Dateiablage({ ziel, id, studio, onFertig }: {
     for (const [i, d] of dateien.entries()) {
       setStatus(`Lädt ${i + 1} von ${dateien.length}: ${dateiPfad(d)} …`);
       try {
-        const r = await aktivitaetDateiHochladen(ziel, id, d, !!studio && nachStudio);
+        const r = await aktivitaetDateiHochladen(ziel, id, d, !!studio && ziel !== 'anfrage' && nachStudio);
         if (r.art === 'medium') med++; else dok++;
       } catch (e) { probleme.push(`${d.name}: ${fehlertext(e)}`); }
     }
@@ -80,9 +87,10 @@ export function Dateiablage({ ziel, id, studio, onFertig }: {
         <label className="btn klein">Ordner wählen
           <input ref={ordnerFeld} type="file" multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; dazu(f); }} />
         </label>
-        {studio && (
+        {ziel === 'anfrage' && <span className="klein mu">Dateien aus Anfragen gehen nie nach Studio (oft Reklamationen).</span>}
+        {studio && ziel !== 'anfrage' && (
           <label className="klein"><input type="checkbox" checked={nachStudio} onChange={(e) => setNachStudio(e.target.checked)} /> <b>In Studio übernehmen</b>: Bilder, Videos und
-            PDFs landen in Studio, verbunden mit dem Projekt. Ohne Haken werden sie nur Dokumente unter Aktivitäten.</label>
+            PDFs landen in Studio, verbunden {ZIEL_STUDIO[ziel]}. Ohne Haken werden sie nur Dokumente unter Aktivitäten.</label>
         )}
       </div>
       {dateien.length > 0 && (
@@ -99,6 +107,15 @@ export function Dateiablage({ ziel, id, studio, onFertig }: {
       )}
       {status && <p className="klein" role="status">{status}</p>}
     </div>
+  );
+}
+
+/** Studio-Medien als kleine Kacheln. */
+export function MedienKacheln({ medien }: { medien: Medium[] }) {
+  return (
+    <div className="medien">{medien.map((m) => (
+      <article key={m.id} className="medium"><div className="bild"><MediumBild m={m} /></div><div className="mtext"><b>{m.titel}</b><small className="mu">{m.datei_name}</small></div></article>
+    ))}</div>
   );
 }
 
@@ -128,10 +145,6 @@ export function ProjektAktivitaetenListe({ projektId, melden }: { projektId: str
   useEffect(() => {
     api<ProjektAktivitaeten>('GET', `/projekte/${projektId}/aktivitaeten`).then(setD).catch((e) => melden(fehlertext(e)));
   }, [projektId, stand, melden]);
-  async function entfernen(id: string, name: string) {
-    if (!window.confirm(`„${name}“ löschen?`)) return;
-    try { await api('DELETE', `/aktivitaeten/${id}/datei`); setStand((x) => x + 1); melden('Gelöscht'); } catch (e) { melden(fehlertext(e)); }
-  }
   if (!d) return <p className="leer">Lädt …</p>;
   return (
     <>
@@ -140,26 +153,37 @@ export function ProjektAktivitaetenListe({ projektId, melden }: { projektId: str
         {d.hochladen && <button className="btn klein" aria-expanded={ablage} onClick={() => setAblage(!ablage)}>⇪ Dateien oder Ordner hochladen</button>}
       </div>
       {ablage && <Dateiablage ziel="projekt" id={projektId} studio onFertig={(m) => { melden(m); setAblage(false); setStand((x) => x + 1); }} />}
-      {!d.aktivitaeten.length ? <p className="leer">Noch keine Aktivitäten. Mails, PDFs oder ganze Ordner hier hochladen.</p> : (
-        <div className="tabellenrahmen"><table>
-          <thead><tr><th>Datum</th><th>Typ</th><th>Beschreibung</th><th>Wer</th><th /></tr></thead>
-          <tbody>{d.aktivitaeten.map((a) => (
-            <tr key={a.id}>
-              <td>{tag(a.datum)}</td><td>{TYP[a.typ] ?? a.typ}</td>
-              <td>{a.datei_name
-                ? <button className="link" onClick={() => aktivitaetDateiLaden(a.id, a.datei_name!).catch((e) => melden(fehlertext(e)))}>{a.titel}</button>
-                : a.titel}
-                {a.datei_name && <div className="mu klein">{[a.datei_pfad, a.datei_name, groesse(a.datei_groesse)].filter(Boolean).join(' · ')}</div>}</td>
-              <td>{a.zustaendig ?? a.erstellt_von_name ?? ''}</td>
-              <td>{a.typ === 'dokument' && a.loeschen && <button className="lnk" aria-label="Dokument löschen" onClick={() => entfernen(a.id, a.titel)}>×</button>}</td>
-            </tr>))}</tbody>
-        </table></div>
-      )}
+      <AktivitaetenTabelle aktivitaeten={d.aktivitaeten} melden={melden} onGeaendert={() => setStand((x) => x + 1)} />
       <h3 className="kh">Medien aus Studio ({d.medien.length})</h3>
       {!d.medien.length ? <p className="leer">Noch keine. Bilder, Videos und PDFs, die hier hochgeladen oder in Studio diesem Projekt zugeordnet werden, erscheinen hier und in Studio.</p>
-        : <div className="medien">{d.medien.map((m) => (
-          <article key={m.id} className="medium"><div className="bild"><MediumBild m={m} /></div><div className="mtext"><b>{m.titel}</b><small className="mu">{m.datei_name}</small></div></article>
-        ))}</div>}
+        : <MedienKacheln medien={d.medien} />}
     </>
+  );
+}
+
+/** Aktivitäten als Tabelle; hochgeladene Dokumente lassen sich herunterladen und löschen. */
+export function AktivitaetenTabelle({ aktivitaeten, melden, onGeaendert, onOeffnen, leer }: {
+  aktivitaeten: ProjektAktivitaet[]; melden: (s: string) => void; onGeaendert: () => void;
+  onOeffnen?: (a: ProjektAktivitaet) => void; leer?: string;
+}) {
+  async function entfernen(id: string, name: string) {
+    if (!window.confirm(`„${name}“ löschen?`)) return;
+    try { await api('DELETE', `/aktivitaeten/${id}/datei`); onGeaendert(); melden('Gelöscht'); } catch (e) { melden(fehlertext(e)); }
+  }
+  if (!aktivitaeten.length) return <p className="leer">{leer ?? 'Noch keine Aktivitäten. Mails, PDFs oder ganze Ordner hier hochladen.'}</p>;
+  return (
+    <div className="tabellenrahmen"><table>
+      <thead><tr><th>Datum</th><th>Typ</th><th>Beschreibung</th><th>Wer</th><th /></tr></thead>
+      <tbody>{aktivitaeten.map((a) => (
+        <tr key={a.id}>
+          <td>{tag(a.datum)}</td><td>{TYP[a.typ] ?? a.typ}</td>
+          <td>{a.datei_name
+            ? <button className="link" onClick={() => aktivitaetDateiLaden(a.id, a.datei_name!).catch((e) => melden(fehlertext(e)))}>{a.titel}</button>
+            : onOeffnen ? <button className="link" onClick={() => onOeffnen(a)}>{a.titel}</button> : a.titel}
+            {a.datei_name && <div className="mu klein">{[a.datei_pfad, a.datei_name, groesse(a.datei_groesse)].filter(Boolean).join(' · ')}</div>}</td>
+          <td>{a.zustaendig ?? a.erstellt_von_name ?? ''}</td>
+          <td>{a.typ === 'dokument' && a.loeschen && <button className="lnk" aria-label="Dokument löschen" onClick={() => entfernen(a.id, a.titel)}>×</button>}</td>
+        </tr>))}</tbody>
+    </table></div>
   );
 }

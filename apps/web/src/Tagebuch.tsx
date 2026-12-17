@@ -1,7 +1,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { abhakAnimation } from './Abhaken';
-import { Aktivitaet, AktivitaetTyp, aktivitaetDateiLaden, api, ApiFehler, Belegung, Benutzer, FirmaZeile, Ich, Mandant, Person } from './api';
-import { Dateiablage, groesse } from './Dateiablage';
+import { Aktivitaet, AktivitaetTyp, aktivitaetDateiLaden, api, ApiFehler, Belegung, Benutzer, FirmaZeile, Ich, Mandant, Medium, Person } from './api';
+import { Dateiablage, groesse, MedienKacheln } from './Dateiablage';
 
 // ---------------------------------------------------------------- Datum
 
@@ -42,7 +42,7 @@ const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion
 const beteiligt = (a: Aktivitaet, id: string) => a.zustaendig_id === id || a.teilnehmer.includes(id);
 
 type Ansicht = 'woche' | 'gruppe' | 'liste';
-type Vorlage = Partial<Pick<Aktivitaet, 'typ' | 'datum' | 'beginn' | 'firma_id' | 'person_id' | 'zustaendig_id'>>;
+export type Vorlage = Partial<Pick<Aktivitaet, 'typ' | 'datum' | 'beginn' | 'firma_id' | 'person_id' | 'zustaendig_id' | 'projekt_id' | 'verkauf_id' | 'anfrage_id'>>;
 
 // ---------------------------------------------------------------- Tagebuch
 
@@ -340,8 +340,10 @@ export function FirmenTagebuch({ firmaId, personen, ich, mandant, melden, onAnza
   const [offen, setOffen] = useState<Aktivitaet | Vorlage | null>(null);
   const [stand, setStand] = useState(0);
   const [ablage, setAblage] = useState(false);
+  const [medien, setMedien] = useState<Medium[]>([]);
 
   useEffect(() => {
+    api<Medium[]>('GET', `/firmen/${firmaId}/medien`).then(setMedien).catch(() => setMedien([]));
     api<Aktivitaet[]>('GET', `/aktivitaeten?firma=${firmaId}`)
       .then((l) => { setEintraege(l); onAnzahl?.(l.length); })
       .catch((e) => { setEintraege([]); melden(fehlertext(e)); });
@@ -368,7 +370,7 @@ export function FirmenTagebuch({ firmaId, personen, ich, mandant, melden, onAnza
         </div>
       )}
       {darfAnlegen && ablage && (
-        <Dateiablage ziel="firma" id={firmaId} onFertig={(m) => { melden(m); setAblage(false); setStand((s) => s + 1); }} />
+        <Dateiablage ziel="firma" id={firmaId} studio onFertig={(m) => { melden(m); setAblage(false); setStand((s) => s + 1); }} />
       )}
       {!eintraege ? <p className="leer">Lädt …</p> : !eintraege.length ? <p className="leer">Noch keine Einträge.</p> : (
         <ul className="verlauf">
@@ -388,6 +390,12 @@ export function FirmenTagebuch({ firmaId, personen, ich, mandant, melden, onAnza
           ))}
         </ul>
       )}
+      {medien.length > 0 && (
+        <>
+          <h3 className="kh">Medien aus Studio ({medien.length})</h3>
+          <MedienKacheln medien={medien} />
+        </>
+      )}
       {offen && mandant && (
         <Eintrag wert={offen} mandant={mandant} ich={ich} personenVorlage={personen}
           onSchliessen={(g) => { setOffen(null); if (g) { melden(g); setStand((s) => s + 1); } }} />
@@ -398,7 +406,7 @@ export function FirmenTagebuch({ firmaId, personen, ich, mandant, melden, onAnza
 
 // ---------------------------------------------------------------- Dialog
 
-function Eintrag({ wert, mandant, ich, personenVorlage, onSchliessen }: {
+export function Eintrag({ wert, mandant, ich, personenVorlage, onSchliessen }: {
   wert: Aktivitaet | Vorlage; mandant: Mandant; ich: Ich; personenVorlage?: Person[];
   onSchliessen: (meldung?: string) => void;
 }) {
@@ -409,6 +417,10 @@ function Eintrag({ wert, mandant, ich, personenVorlage, onSchliessen }: {
   const [typ, setTyp] = useState<AktivitaetTyp>(wert.typ ?? 'termin');
   const [firmaId, setFirmaId] = useState(wert.firma_id ?? '');
   const [personId, setPersonId] = useState(wert.person_id ?? '');
+  const [verkaufId, setVerkaufId] = useState(wert.verkauf_id ?? '');
+  const [anfrageId, setAnfrageId] = useState(wert.anfrage_id ?? '');
+  const [verkaeufe, setVerkaeufe] = useState<{ id: string; titel: string; firma_id: string | null }[]>([]);
+  const [anfragen, setAnfragen] = useState<{ id: string; betreff: string; firma_id: string | null; status: string }[]>([]);
   const [beginn, setBeginn] = useState(wert.beginn ?? (!vorhanden && ['termin', 'telefonat'].includes(wert.typ ?? 'termin') ? '09:00' : ''));
   const [teilnehmer, setTeilnehmer] = useState<string[]>(vorhanden?.teilnehmer ?? []);
   const [firmen, setFirmen] = useState<FirmaZeile[]>([]);
@@ -423,6 +435,9 @@ function Eintrag({ wert, mandant, ich, personenVorlage, onSchliessen }: {
     api<FirmaZeile[]>('GET', `/firmen?mandant=${mandantId}`).then(setFirmen).catch(() => undefined);
     api<Benutzer[]>('GET', `/benutzer?mandant=${mandantId}`).then(setMitarbeiter).catch(() => undefined);
     api<Benutzer[]>('GET', '/benutzer').then(setAlleBenutzer).catch(() => undefined);
+    // Verkauf und Anfrage nur, wenn der Bereich im Mandanten sichtbar ist (sonst bleibt die Liste leer).
+    api<{ id: string; titel: string; firma_id: string | null }[]>('GET', `/verkaeufe?mandant=${mandantId}`).then(setVerkaeufe).catch(() => undefined);
+    api<{ id: string; betreff: string; firma_id: string | null; status: string }[]>('GET', `/anfragen?mandant=${mandantId}`).then(setAnfragen).catch(() => undefined);
   }, [mandantId, nurLesen]);
 
   useEffect(() => {
@@ -444,7 +459,8 @@ function Eintrag({ wert, mandant, ich, personenVorlage, onSchliessen }: {
       dauer_min: (mitZeit || beginn) && beginn && f.get('dauer_min') ? Number(f.get('dauer_min')) : null,
       ort: typ === 'termin' ? f.get('ort') : null,
       zustaendig_id: f.get('zustaendig_id'), teilnehmer,
-      firma_id: firmaId || null, person_id: personId || null,
+      firma_id: firmaId || null, person_id: personId || null, verkauf_id: verkaufId || null, anfrage_id: anfrageId || null,
+      ...(!vorhanden && wert.projekt_id ? { projekt_id: wert.projekt_id } : {}),
       erledigt: f.get('erledigt') === 'on',
     };
     setLaeuft(true);
@@ -525,6 +541,26 @@ function Eintrag({ wert, mandant, ich, personenVorlage, onSchliessen }: {
               </label>
             </div>
             <div className="zwei">
+              <label>Verkauf
+                <select value={verkaufId} onChange={(e) => setVerkaufId(e.target.value)}>
+                  <option value="">–</option>
+                  {verkaeufe.filter((v) => !firmaId || !v.firma_id || v.firma_id === firmaId || v.id === verkaufId)
+                    .map((v) => <option key={v.id} value={v.id}>{v.titel}</option>)}
+                  {vorhanden?.verkauf_id && !verkaeufe.some((v) => v.id === vorhanden.verkauf_id) &&
+                    <option value={vorhanden.verkauf_id}>{vorhanden.verkauf ?? '(nicht sichtbar)'}</option>}
+                </select>
+              </label>
+              <label>Anfrage
+                <select value={anfrageId} onChange={(e) => setAnfrageId(e.target.value)}>
+                  <option value="">–</option>
+                  {anfragen.filter((a) => !firmaId || !a.firma_id || a.firma_id === firmaId || a.id === anfrageId)
+                    .map((a) => <option key={a.id} value={a.id}>{a.betreff}{a.status === 'Erledigt' ? ' (erledigt)' : ''}</option>)}
+                  {vorhanden?.anfrage_id && !anfragen.some((a) => a.id === vorhanden.anfrage_id) &&
+                    <option value={vorhanden.anfrage_id}>{vorhanden.anfrage ?? '(nicht sichtbar)'}</option>}
+                </select>
+              </label>
+            </div>
+            <div className="zwei">
               <label>Zuständig
                 <select name="zustaendig_id" defaultValue={zustaendig} key={mitarbeiterAuswahl.length}>
                   {mitarbeiterAuswahl.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
@@ -578,6 +614,9 @@ function Ansehen({ a }: { a: Aktivitaet }) {
     ['Ort', a.ort],
     ['Firma', a.firma],
     ['Person', a.person],
+    ['Projekt', a.projekt],
+    ['Verkauf', a.verkauf],
+    ['Anfrage', a.anfrage],
     ['Zuständig', a.zustaendig],
     ['Teilnehmer', a.teilnehmer_namen.map((t) => t.name).join(', ')],
     ['Status', a.typ === 'notiz' ? null : a.erledigt ? 'erledigt' : 'offen'],

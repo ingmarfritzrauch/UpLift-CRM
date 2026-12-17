@@ -33,9 +33,9 @@ export function ordner(roh: string): string | null {
   return o || null;
 }
 
-const DOKUMENTE = `
+export const DOKUMENTE = `
   select a.id, a.mandant_id, a.typ, a.titel, a.beschreibung, to_char(a.datum, 'YYYY-MM-DD') as datum, a.erledigt,
-         a.zustaendig_id, z.name as zustaendig, a.firma_id, f.name as firma, a.person_id, a.projekt_id,
+         a.zustaendig_id, z.name as zustaendig, a.firma_id, f.name as firma, a.person_id, a.projekt_id, a.verkauf_id, a.anfrage_id,
          a.datei_name, a.datei_pfad, a.datei_typ, a.datei_groesse, a.erstellt_am, ev.name as erstellt_von_name,
          app.darf_loeschen(a.mandant_id) or (a.erstellt_von = app.aktueller_benutzer() and app.darf_schreiben(a.mandant_id)) as loeschen
   from app.aktivitaet a
@@ -43,17 +43,25 @@ const DOKUMENTE = `
   left join app.benutzer ev on ev.id = a.erstellt_von
   left join app.firma f on f.id = a.firma_id`;
 
-type Ziel = { mandant_id: string; schreiben: boolean; projekt_id: string | null; firma_id: string | null; person_id: string | null };
+type Ziel = {
+  mandant_id: string; schreiben: boolean; projekt_id: string | null; firma_id: string | null; person_id: string | null;
+  verkauf_id: string | null; anfrage_id: string | null;
+};
+export const ZIELE = ['projekt', 'firma', 'person', 'verkauf', 'anfrage'] as const;
+type ZielArt = (typeof ZIELE)[number];
+const ZIEL_NAME: Record<ZielArt, string> = { projekt: 'Projekt', firma: 'Firma', person: 'Kontaktperson', verkauf: 'Verkauf', anfrage: 'Anfrage' };
 
 /** Wohin die Datei gehört: Mandant und Verknüpfungen der neuen Aktivität. */
-async function ziel(c: PoolClient, art: 'projekt' | 'firma' | 'person', id: string): Promise<Ziel> {
+async function ziel(c: PoolClient, art: ZielArt, id: string): Promise<Ziel> {
   const sql = {
-    projekt: 'select mandant_id, id as projekt_id, null::uuid as firma_id, null::uuid as person_id from app.projekt where id = $1',
-    firma: 'select mandant_id, null::uuid as projekt_id, id as firma_id, null::uuid as person_id from app.firma where id = $1',
-    person: 'select mandant_id, null::uuid as projekt_id, firma_id, id as person_id from app.kontaktperson where id = $1',
+    projekt: 'select mandant_id, id as projekt_id, null::uuid as firma_id, null::uuid as person_id, null::uuid as verkauf_id, null::uuid as anfrage_id from app.projekt where id = $1',
+    firma: 'select mandant_id, null::uuid as projekt_id, id as firma_id, null::uuid as person_id, null::uuid as verkauf_id, null::uuid as anfrage_id from app.firma where id = $1',
+    person: 'select mandant_id, null::uuid as projekt_id, firma_id, id as person_id, null::uuid as verkauf_id, null::uuid as anfrage_id from app.kontaktperson where id = $1',
+    verkauf: 'select mandant_id, projekt_id, firma_id, person_id, id as verkauf_id, null::uuid as anfrage_id from app.verkauf where id = $1',
+    anfrage: 'select mandant_id, null::uuid as projekt_id, firma_id, person_id, verkauf_id, id as anfrage_id from app.anfrage where id = $1',
   }[art];
   const { rows } = await c.query(`select x.*, app.darf_schreiben(x.mandant_id) as schreiben from (${sql}) x`, [id]);
-  if (!rows[0]) throw new NotFoundException(art === 'projekt' ? 'Projekt nicht gefunden.' : art === 'firma' ? 'Firma nicht gefunden.' : 'Kontaktperson nicht gefunden.');
+  if (!rows[0]) throw new NotFoundException(`${ZIEL_NAME[art]} nicht gefunden.`);
   return rows[0];
 }
 
@@ -80,17 +88,36 @@ export class AktivitaetDateienController {
     });
   }
 
+  /** Studio-Medien, die mit einer Firma (auch über ihre Personen) verbunden sind. */
+  @Get('firmen/:id/medien')
+  firmaMedien(@BenutzerId() b: string, @Param('id') id: string) {
+    return this.medienVon(b, 'm.firma_id', uuid(id));
+  }
+
+  /** Studio-Medien, die mit einer Kontaktperson verbunden sind. */
+  @Get('personen/:id/medien')
+  personMedien(@BenutzerId() b: string, @Param('id') id: string) {
+    return this.medienVon(b, 'm.person_id', uuid(id));
+  }
+
+  private medienVon(b: string, spalte: 'm.firma_id' | 'm.person_id', id: string) {
+    return this.db.alsBenutzer(b, async (c) =>
+      (await c.query(`${MEDIEN} where ${spalte} = $1 order by m.erstellt_am desc limit 500`, [id])).rows);
+  }
+
   /**
    * Eine Datei als Aktivität ablegen (für Ordner: je Datei ein Aufruf) – im Projekt (?projekt=), bei einer Firma (?firma=)
    * oder einer Kontaktperson (?person=). Körper: Dateiinhalt als application/octet-stream, Köpfe X-Dateiname, X-Typ
    * (MIME-Typ der Datei) und X-Pfad (Pfad im hochgeladenen Ordner).
-   * Nur im Projekt und mit ?studio=1 werden Bilder, Videos und PDFs Medien in Studio, verbunden mit dem Projekt.
+   * Auch beim Verkauf (?verkauf=) und bei einer Anfrage (?anfrage=); die Aktivität übernimmt deren Firma, Person usw.
+   * Mit ?studio=1 werden Bilder, Videos und PDFs Medien in Studio, verbunden mit Projekt, Firma, Person bzw. Verkauf (und
+   * dessen Projekt). Bei Anfragen nie: dort bleibt jede Datei ein Dokument.
    * Alles andere wird eine Aktivität vom Typ „dokument“ mit der Datei.
    */
   @Post('aktivitaeten/dateien')
   async hochladen(@BenutzerId() b: string, @Query() q: Record<string, string | undefined>, @Req() req: Request) {
-    const ziele = (['projekt', 'firma', 'person'] as const).filter((k) => q[k]);
-    if (ziele.length !== 1) throw new BadRequestException('Bitte genau eines angeben: projekt, firma oder person.');
+    const ziele = ZIELE.filter((k) => q[k]);
+    if (ziele.length !== 1) throw new BadRequestException('Bitte genau eines angeben: projekt, firma, person, verkauf oder anfrage.');
     const art = ziele[0];
     const zielId = uuid(q[art], art);
     const inhalt = req.body;
@@ -100,38 +127,46 @@ export class AktivitaetDateienController {
     const pfad = ordner(kopf(req, 'x-pfad', 700));
     const typ = kopf(req, 'x-typ', 100).toLowerCase().split(';')[0].trim() || 'application/octet-stream';
     const sha = createHash('sha256').update(inhalt).digest('hex');
-    const alsMedium = art === 'projekt' && q.studio === '1' && !!MEDIUM_TYPEN[typ] && MEDIUM_TYPEN[typ](inhalt);
+    // Dateien aus Anfragen werden nie Studio-Medien (oft Reklamationen).
+    const alsMedium = art !== 'anfrage' && q.studio === '1' && !!MEDIUM_TYPEN[typ] && MEDIUM_TYPEN[typ](inhalt);
     return this.db.alsBenutzer(b, async (c) => {
       const z = await ziel(c, art, zielId);
       if (!z.schreiben) throw new ForbiddenException('Keine Berechtigung, hier hochzuladen.');
       if (alsMedium) {
-        const da = await c.query('select id, projekt_id from app.medium where mandant_id = $1 and sha256 = $2', [z.mandant_id, sha]);
+        // Medium aus einem Verkauf: mit Verkauf und dessen Projekt verbinden, nicht mit dessen Firma oder Person.
+        const fi = art === 'verkauf' ? null : z.firma_id, pe = art === 'verkauf' ? null : z.person_id;
+        const da = await c.query('select id, projekt_id, firma_id, person_id from app.medium where mandant_id = $1 and sha256 = $2',
+          [z.mandant_id, sha]);
         if (da.rows[0]) {
-          // Liegt schon in Studio: ohne Projekt mit diesem verbinden, sonst unverändert lassen.
-          if (!da.rows[0].projekt_id) await c.query('update app.medium set projekt_id = $2 where id = $1', [da.rows[0].id, zielId]);
-          const andersWo = da.rows[0].projekt_id && da.rows[0].projekt_id !== zielId;
-          return { art: 'medium', id: da.rows[0].id, vorhanden: true, anderes_projekt: !!andersWo };
+          // Liegt schon in Studio: fehlende Verknüpfungen ergänzen, vorhandene nicht überschreiben.
+          const v = da.rows[0];
+          await c.query(
+            `update app.medium set projekt_id = coalesce(projekt_id, $2), firma_id = coalesce(firma_id, $3), person_id = coalesce(person_id, $4),
+               verkauf_id = coalesce(verkauf_id, $5) where id = $1`, [v.id, z.projekt_id, fi, pe, z.verkauf_id]);
+          const andersWo = art === 'projekt' && v.projekt_id && v.projekt_id !== zielId;
+          return { art: 'medium', id: v.id, vorhanden: true, anderes_projekt: !!andersWo };
         }
         const titel = name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || name;
         const { rows } = await c.query(
-          `insert into app.medium (mandant_id, titel, datei_name, mime_typ, groesse, sha256, inhalt, projekt_id, kampagne)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
-          [z.mandant_id, titel.slice(0, 200), name, typ, inhalt.length, sha, inhalt, zielId, pfad],
+          `insert into app.medium (mandant_id, titel, datei_name, mime_typ, groesse, sha256, inhalt, projekt_id, firma_id, person_id, verkauf_id, kampagne)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id`,
+          [z.mandant_id, titel.slice(0, 200), name, typ, inhalt.length, sha, inhalt, z.projekt_id, fi, pe, z.verkauf_id, pfad],
         );
         return { art: 'medium', id: rows[0].id, vorhanden: false };
       }
       const da = await c.query(
         `select id from app.aktivitaet where datei_sha256 = $1 and mandant_id = $2
-           and projekt_id is not distinct from $3 and firma_id is not distinct from $4 and person_id is not distinct from $5 limit 1`,
-        [sha, z.mandant_id, z.projekt_id, z.firma_id, z.person_id]);
+           and projekt_id is not distinct from $3 and firma_id is not distinct from $4 and person_id is not distinct from $5
+           and verkauf_id is not distinct from $6 and anfrage_id is not distinct from $7 limit 1`,
+        [sha, z.mandant_id, z.projekt_id, z.firma_id, z.person_id, z.verkauf_id, z.anfrage_id]);
       if (da.rows[0]) throw new ConflictException({ message: `„${name}“ liegt hier schon.`, id: da.rows[0].id });
       const titel = name.replace(/\.[^.]+$/, '').trim() || name;
       const { rows } = await c.query(
-        `insert into app.aktivitaet (mandant_id, typ, titel, datum, erledigt, projekt_id, firma_id, person_id, datei_name, datei_pfad, datei_typ,
-                                     datei_groesse, datei_sha256, datei_inhalt, beschreibung)
-         values ($1, 'dokument', $2, current_date, true, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id`,
-        [z.mandant_id, titel.slice(0, 200), z.projekt_id, z.firma_id, z.person_id, name, pfad, typ, inhalt.length, sha, inhalt,
-          pfad ? `Ordner: ${pfad}` : null],
+        `insert into app.aktivitaet (mandant_id, typ, titel, datum, erledigt, projekt_id, firma_id, person_id, verkauf_id, anfrage_id,
+                                     datei_name, datei_pfad, datei_typ, datei_groesse, datei_sha256, datei_inhalt, beschreibung)
+         values ($1, 'dokument', $2, current_date, true, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) returning id`,
+        [z.mandant_id, titel.slice(0, 200), z.projekt_id, z.firma_id, z.person_id, z.verkauf_id, z.anfrage_id, name, pfad, typ, inhalt.length,
+          sha, inhalt, pfad ? `Ordner: ${pfad}` : null],
       );
       return { art: 'dokument', id: rows[0].id };
     });

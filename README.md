@@ -78,7 +78,11 @@ Studio verwaltet Fotos und andere Medien (JPEG, PNG, WebP, PDF, MP4, höchstens 
 
 ### Dokumente und Medien in Aktivitäten
 
-Im Projekt und im Tagebuch einer Firma lassen sich Dateien und ganze Ordner hochladen (Mails, PDFs, Bilder, Office-Dateien, je höchstens 32 MB). Jede Datei wird eine Aktivität „Dokument“ mit Datei und Ordnerpfad. Im Projekt können Bilder, Videos und PDFs stattdessen nach Studio gehen, verbunden mit dem Projekt; Medien, die in Studio einem Projekt zugeordnet werden, erscheinen im Projekt. Einzelheiten: [docs/dokumente.md](docs/dokumente.md).
+Im Projekt, im Tagebuch einer Firma, im Verkauf und in einer Anfrage lassen sich Dateien und ganze Ordner hochladen (Mails, PDFs, Bilder, Office-Dateien, je höchstens 32 MB). Jede Datei wird eine Aktivität „Dokument“ mit Datei und Ordnerpfad. Mit „In Studio übernehmen“ (im Projekt vorausgewählt, bei Firma, Person und Verkauf zuerst aus) gehen Bilder, Videos und PDFs stattdessen nach Studio, verbunden mit dem Datensatz; aus Anfragen nie. Einzelheiten: [docs/dokumente.md](docs/dokumente.md).
+
+## Verkäufe und Anfragen
+
+Verkäufe mit Stufen, Angebotspositionen und Verlustgrund; Anfragen mit Verlauf. Jede Aktivität lässt sich mit einem Verkauf und einer Anfrage verbinden und erscheint dort. Einzelheiten: [docs/verkaeufe-anfragen.md](docs/verkaeufe-anfragen.md).
 
 ### Portal für Externe und Medien-Shop
 
