@@ -8,8 +8,13 @@ Alles, was sie eintragen, kommt als Aufgabe **„Freigabe: …“** in die Aktiv
 
 Verkauf oder Projekt öffnen → Bereich **„Lieferanten & Externe“** bzw. **„Externe Beteiligte“** → **+ Externe einladen**:
 
-- vorhandenes Portal-Konto wählen oder neues anlegen (Rolle, Firma, Name, E-Mail). Neue Konten sind gleich freigegeben;
-  der Einladungslink (7 Tage) erscheint und muss noch selbst verschickt werden (Mailversand folgt).
+1. **Aus Firmen & Personen** (Standard): Firma suchen, Kontaktperson wählen, Rolle wählen. Name, Firma und E-Mail kommen
+   aus der Person (ohne E-Mail an der Person geht es nicht). Das Portal-Konto bleibt mit Firma und Person verbunden; wird
+   dieselbe Person später zu einem anderen Verkauf oder Projekt eingeladen, nutzt sie dasselbe Konto (kein neuer Link).
+2. **Vorhandenes Portal-Konto** wählen.
+3. **Neu erfassen** (Rolle, Firma, Name, E-Mail) – nur, wenn Firma oder Person noch nicht im CRM sind.
+
+Neue Konten sind gleich freigegeben; der Einladungslink (7 Tage) erscheint und muss noch selbst verschickt werden (Mailversand folgt).
 - **Was brauchen wir?** – dieser Hinweis ist das Einzige, was der Externe außer Titel und Zeitraum von uns liest
   (z. B. „Bitte Einkaufspreise 2027, Spezifikation und aktuelle Analyse“). Interne Notizen sieht er nie.
 - optional **Zugriff bis** (danach ist der Vorgang im Portal weg).
@@ -50,6 +55,7 @@ in Projekten – allen Eingeladenen. Nachrichten von uns brauchen keine Freigabe
 
 ## Technik
 
+- Migration `030_externe_aus_firmen.sql`: `extern_konto.firma_id/person_id` (gleicher Mandant).
 - Migration `026_externe_zusammenarbeit.sql`: `app.extern_zugriff` (Konto ↔ Verkauf/Projekt), `app.extern_beitrag`,
   `verkauf_position.einkaufspreis/einkauf_quelle`, Rolle `partner`.
 - Externe erreichen die Daten nur über `app.portal_vorgaenge/portal_positionen/portal_beitraege/portal_beitrag_*`.
