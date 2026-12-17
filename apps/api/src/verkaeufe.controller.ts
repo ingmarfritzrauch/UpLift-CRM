@@ -5,6 +5,7 @@ import type { PoolClient } from 'pg';
 import { DOKUMENTE } from './aktivitaet-dateien.controller';
 import { AuthGuard, BenutzerId } from './auth';
 import { Bereich } from './bereich';
+import { betreuungFilter } from './betreuung.controller';
 import { DbService } from './db.service';
 import { felder, setzen, uuid } from './eingabe';
 import { nichtsGetroffen } from './firmen.controller';
@@ -69,6 +70,7 @@ export const VERKAEUFE = `
          v.wahrscheinlichkeit, to_char(v.abschluss_bis, 'YYYY-MM-DD') as abschluss_bis, v.betrag, ${UMSATZ} as umsatz,
          v.besitzer_id, bs.name as besitzer, v.verlust_kategorie, v.verlust_grund, v.notiz, v.abgeschlossen_am, v.version_basis,
          v.erstellt_am, ev.name as erstellt_von_name, v.geaendert_am, gv.name as geaendert_von_name,
+         app.betreuung('verkauf', v.id) as betreuung,
          json_build_object('bearbeiten', app.darf_schreiben(v.mandant_id), 'loeschen', app.darf_loeschen(v.mandant_id)) as rechte
   from app.verkauf v
   join app.mandant m on m.id = v.mandant_id
@@ -199,16 +201,19 @@ export class VerkaeufeController {
   @Bereich('verkauf')
   @Get('verkaeufe')
   liste(@BenutzerId() b: string, @Query('mandant') mandant?: string, @Query('firma') firma?: string, @Query('projekt') projekt?: string,
-    @Query('status') status?: string) {
+    @Query('status') status?: string, @Query('betreuung') betreuung?: string, @Query('meine') meine?: string) {
     const f = firma ? uuid(firma, 'firma') : null;
     const p = projekt ? uuid(projekt, 'projekt') : null;
     const m = f || p ? (mandant ? uuid(mandant, 'mandant') : null) : uuid(mandant, 'mandant');
     if (status && !['offen', 'gewonnen', 'verloren'].includes(status)) throw new BadRequestException('status ist unbekannt.');
+    const st = betreuungFilter(betreuung);
     return this.db.alsBenutzer(b, async (c) => (await c.query(
       `select * from (${VERKAEUFE}) x
        where ($1::uuid is null or x.mandant_id = $1) and ($2::uuid is null or x.firma_id = $2) and ($3::uuid is null or x.projekt_id = $3)
-         and ($4::text is null or x.status = $4)
-       order by x.status <> 'offen', x.abschluss_bis nulls last, x.titel limit 1000`, [m, f, p, status || null])).rows);
+         and ($4::text is null or x.status = $4) and ($5::text is null or x.betreuung->>'status' = $5)
+         and (not $6 or x.besitzer_id = app.aktueller_benutzer())
+       order by x.status <> 'offen', x.abschluss_bis nulls last, x.titel limit 1000`,
+      [m, f, p, status || null, st, meine === '1' || meine === 'true'])).rows);
   }
 
   @Get('verkaeufe/:id')

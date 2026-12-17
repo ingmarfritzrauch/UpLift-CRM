@@ -7,6 +7,7 @@ import { AktivitaetenTabelle, Dateiablage, MedienKacheln } from './Dateiablage';
 import { Externe } from './Externe';
 import { Eintrag, Vorlage } from './Tagebuch';
 import { StiftKnopf } from './Stift';
+import { BetreuungFilter, betreuungParameter, Smiley } from './Betreuung';
 import { AnfragenTabelle } from './Anfragen';
 
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion fehlgeschlagen');
@@ -97,10 +98,13 @@ export function Verkaufsliste({ mandant, onOeffnen, melden }: { mandant: Mandant
   const [fehler, setFehler] = useState<string | null>(null);
   const [neu, setNeu] = useState(false);
   const darf = mandant.rolle && mandant.rolle !== 'leser';
+  const [betreuung, setBetreuung] = useState('');
+  const [meine, setMeine] = useState(false);
   useEffect(() => {
     setZeilen(null);
-    api<Verkauf[]>('GET', `/verkaeufe?mandant=${mandant.id}${status ? `&status=${status}` : ''}`).then(setZeilen).catch((e) => setFehler(fehlertext(e)));
-  }, [mandant.id, status]);
+    const p = new URLSearchParams({ mandant: mandant.id, ...(status ? { status } : {}), ...betreuungParameter(betreuung, meine) });
+    api<Verkauf[]>('GET', `/verkaeufe?${p}`).then(setZeilen).catch((e) => setFehler(fehlertext(e)));
+  }, [mandant.id, status, betreuung, meine]);
   const summe = (zeilen ?? []).reduce((s, v) => s + Number(v.umsatz ?? 0), 0);
   const gewichtet = (zeilen ?? []).reduce((s, v) => s + Number(v.umsatz ?? 0) * (v.wahrscheinlichkeit ?? 0) / 100, 0);
   return (
@@ -108,6 +112,7 @@ export function Verkaufsliste({ mandant, onOeffnen, melden }: { mandant: Mandant
       <div className="kopfzeile">
         <div><h1>Verkäufe</h1><p className="mu">{mandant.name}</p></div>
         <div className="aktionen">
+          <BetreuungFilter status={betreuung} meine={meine} onStatus={setBetreuung} onMeine={setMeine} meineText="Nur Verkäufe, bei denen ich Verkäufer bin" />
           <div className="segmente" role="radiogroup" aria-label="Status">
             {([['offen', 'Offen'], ['gewonnen', 'Verkauft'], ['verloren', 'Verloren'], ['', 'Alle']] as const).map(([k, l]) => (
               <button key={k} type="button" role="radio" aria-checked={status === k} onClick={() => setStatus(k)}>{l}</button>
@@ -121,7 +126,7 @@ export function Verkaufsliste({ mandant, onOeffnen, melden }: { mandant: Mandant
       {zeilen && zeilen.length > 0 && (
         <div className="karte liste tabellenrahmen">
           <VerkaeufeTabelle zeilen={zeilen} onOeffnen={onOeffnen}
-            fuss={<tr><td colSpan={3}>{zeilen.length} Verkäufe{status === 'offen' ? ` · gewichtet ${eur(gewichtet)}` : ''}</td><td className="rechts"><b>{eur(summe)}</b></td><td colSpan={3} /></tr>} />
+            fuss={<tr><td colSpan={4}>{zeilen.length} Verkäufe{status === 'offen' ? ` · gewichtet ${eur(gewichtet)}` : ''}</td><td className="rechts"><b>{eur(summe)}</b></td><td colSpan={3} /></tr>} />
         </div>
       )}
       {neu && <NeuerVerkauf mandant={mandant} onAbbrechen={() => setNeu(false)} onAngelegt={(id) => { setNeu(false); melden('Verkauf angelegt'); onOeffnen(id); }} />}
@@ -132,10 +137,11 @@ export function Verkaufsliste({ mandant, onOeffnen, melden }: { mandant: Mandant
 export function VerkaeufeTabelle({ zeilen, onOeffnen, fuss }: { zeilen: Verkauf[]; onOeffnen: (id: string) => void; fuss?: React.ReactNode }) {
   return (
     <table className="karten">
-      <thead><tr><th>Titel</th><th>Firma</th><th>Stufe</th><th className="rechts">Umsatz</th><th className="rechts">%</th><th>Abschluss bis</th><th>Verkäufer</th></tr></thead>
+      <thead><tr><th className="smiley-sp" title="Betreuung"></th><th>Titel</th><th>Firma</th><th>Stufe</th><th className="rechts">Umsatz</th><th className="rechts">%</th><th>Abschluss bis</th><th>Verkäufer</th></tr></thead>
       <tbody>
         {zeilen.map((v) => (
           <tr key={v.id} onClick={() => onOeffnen(v.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOeffnen(v.id)} className={v.status !== 'offen' ? 'aus' : ''}>
+            <td className="smiley-sp"><Smiley b={v.betreuung} /></td>
             <td className="kt"><b>{v.nr} - {v.titel}</b>{v.projekt && <div className="mu klein">Projekt {v.projekt}</div>}</td>
             <td data-l="Firma">{v.firma ?? <span className="mu">–</span>}</td>
             <td data-l="Stufe">{v.phase}</td>
@@ -238,7 +244,7 @@ export function Verkaufskarte({ id, ich, mandant, onZurueck, onGeloescht, onAnfr
           <div className="vk-titel">
             <span className="vk-symbol" aria-hidden="true">€</span>
             <div>
-              {bearbeiten ? <input className="kt" name="titel" defaultValue={v.titel} required aria-label="Titel" /> : <h1><span className="vk-nr">{v.nr} - </span>{v.titel}</h1>}
+              {bearbeiten ? <input className="kt" name="titel" defaultValue={v.titel} required aria-label="Titel" /> : <h1><span className="vk-nr">{v.nr} - </span>{v.titel} <Smiley b={v.betreuung} groesse={24} /></h1>}
               <div className="chips">
                 <span className="mk" style={{ '--c': v.mandant_farbe } as React.CSSProperties}>{v.mandant_kurz}</span>
               </div>

@@ -1,23 +1,33 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { api, ApiFehler, exportieren, FirmaZeile, Mandant } from './api';
+import { BetreuungFilter, betreuungParameter, Smiley } from './Betreuung';
 
 export function Firmenliste({ mandant, onOeffnen }: { mandant: Mandant; onOeffnen: (id: string) => void }) {
   const [zeilen, setZeilen] = useState<FirmaZeile[] | null>(null);
   const [filter, setFilter] = useState('');
   const [fehler, setFehler] = useState<string | null>(null);
+  const [betreuung, setBetreuung] = useState('');
+  const [meine, setMeine] = useState(false);
+  const [kategorie, setKategorie] = useState('');
+  const [kategorien, setKategorien] = useState<string[]>([]);
+  useEffect(() => { setKategorie(''); }, [mandant.id]);
 
   useEffect(() => {
     const t = window.setTimeout(async () => {
-      const p = new URLSearchParams({ mandant: mandant.id, ...(filter.trim() ? { suche: filter } : {}) });
+      const p = new URLSearchParams({
+        mandant: mandant.id, ...(filter.trim() ? { suche: filter } : {}), ...(kategorie ? { kategorie } : {}), ...betreuungParameter(betreuung, meine),
+      });
       try {
-        setZeilen(await api<FirmaZeile[]>('GET', `/firmen?${p}`));
+        const z = await api<FirmaZeile[]>('GET', `/firmen?${p}`);
+        setZeilen(z);
+        if (!kategorie) setKategorien((alt) => [...new Set([...alt, ...z.map((f) => f.kategorie?.trim()).filter((k): k is string => !!k)])].sort());
         setFehler(null);
       } catch (e) {
         setFehler(e instanceof Error ? e.message : 'Laden fehlgeschlagen');
       }
     }, filter ? 200 : 0);
     return () => window.clearTimeout(t);
-  }, [mandant.id, filter]);
+  }, [mandant.id, filter, betreuung, meine, kategorie]);
 
   return (
     <section>
@@ -26,24 +36,32 @@ export function Firmenliste({ mandant, onOeffnen }: { mandant: Mandant; onOeffne
           <h1>Firmen</h1>
           <p className="mu">{mandant.name} · Rolle: {mandant.rolle}</p>
         </div>
-        <input type="search" className="filter" placeholder="Liste filtern" value={filter}
-          onChange={(e) => setFilter(e.target.value)} aria-label="Liste filtern" />
+        <div className="aktionen">
+          <input type="search" className="filter" placeholder="Liste filtern" value={filter}
+            onChange={(e) => setFilter(e.target.value)} aria-label="Liste filtern" />
+          <select className="filter" value={kategorie} onChange={(e) => setKategorie(e.target.value)} aria-label="Kategorie" title="Nach Kategorie filtern">
+            <option value="">Kategorie: alle</option>
+            {kategorien.map((k) => <option key={k}>{k}</option>)}
+          </select>
+          <BetreuungFilter status={betreuung} meine={meine} onStatus={setBetreuung} onMeine={setMeine} meineText="Nur Firmen, bei denen ich Betreuer bin" />
         {mandant.exportieren && (
           <button className="btn" title="Alle Firmen dieses Mandanten als CSV für Excel"
             onClick={() => exportieren('firmen', mandant.id, `Firmen ${mandant.kurz}.csv`).catch((e) => setFehler(e instanceof ApiFehler ? e.message : 'Export fehlgeschlagen'))}>
             ⇩ Exportieren</button>
         )}
+        </div>
       </div>
       {fehler && <p className="fehler">{fehler}</p>}
-      {zeilen && !zeilen.length && <p className="leer">Keine Firmen.</p>}
+      {zeilen && !zeilen.length && <p className="leer">{betreuung || meine || kategorie ? 'Keine Firmen für diese Auswahl.' : 'Keine Firmen.'}</p>}
       {zeilen && zeilen.length > 0 && (
         <div className="karte liste">
           <table>
-            <thead><tr><th>Name</th><th>Kategorie</th><th>Ort</th><th>Telefon</th><th>Betreuer</th><th></th></tr></thead>
+            <thead><tr><th className="smiley-sp" title="Betreuung"></th><th>Name</th><th>Kategorie</th><th>Ort</th><th>Telefon</th><th>Betreuer</th><th></th></tr></thead>
             <tbody>
               {zeilen.map((f) => (
                 <tr key={f.id} onClick={() => onOeffnen(f.id)} tabIndex={0}
                   onKeyDown={(e) => e.key === 'Enter' && onOeffnen(f.id)}>
+                  <td className="smiley-sp"><Smiley b={f.betreuung} /></td>
                   <td><b>{f.name}</b></td>
                   <td>{f.kategorie}</td>
                   <td>{[f.plz, f.ort].filter(Boolean).join(' ')}{f.land ? ` (${f.land})` : ''}</td>

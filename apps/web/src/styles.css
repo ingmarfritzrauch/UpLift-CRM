@@ -420,3 +420,18 @@ td.nowrap { white-space: nowrap; }
 .chip.ok { border-color: #9bd3a8; background: #eaf7ee; color: #1c5a2b; }
 .chip.bad { border-color: #e6a3a3; background: #fdeeee; color: #7a1d1d; }
 td.ek small { display: block; color: var(--mu); font-size: 11.5px; }
+
+/* Betreuungsstatus: Smileys in Listen und Karten, Filter, Einstellungen */
+.smiley { vertical-align: middle; flex: none; }
+h1 .smiley { vertical-align: -3px; margin-left: 4px; }
+th.smiley-sp, td.smiley-sp { width: 26px; padding-right: 0; text-align: center; }
+.betreuung-filter { display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; }
+.aktionen { flex-wrap: wrap; align-items: center; }
+.betreuung-regeln .betreuung-block { margin: 12px 0; padding: 12px 14px; }
+.betreuung-regeln .betreuung-block h3 { margin: 0 0 8px; }
+.betreuung-regeln table { width: 100%; border-collapse: collapse; }
+.betreuung-regeln th, .betreuung-regeln td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--ln); vertical-align: middle; }
+.betreuung-regeln input.zahl { width: 72px; }
+.betreuung-regeln .typen { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.betreuung-regeln form.zeile { display: flex; gap: 8px; margin-top: 10px; }
+.betreuung-regeln form.zeile input { min-width: 240px; }
