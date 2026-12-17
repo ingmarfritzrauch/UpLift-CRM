@@ -1,10 +1,10 @@
 import { DragEvent, useEffect, useRef, useState } from 'react';
 import {
-  api, ApiFehler, aktivitaetDateiHochladen, aktivitaetDateiLaden, DateiZiel, dateiPfad, Medium, mediumUrl, ProjektAktivitaet, ProjektAktivitaeten, tag,
+  anzeigbar, api, ApiFehler, aktivitaetDateiHochladen, aktivitaetDateiLaden, DateiZiel, dateiPfad, Medium, mediumUrl, ProjektAktivitaet, ProjektAktivitaeten, tag,
 } from './api';
 
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Hochladen fehlgeschlagen');
-export const groesse = (b: number | null) => (b == null ? '' : b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
+export const groesse = (b: number | null) => (b == null ? '' : b > 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
 
 type Eintrag = { webkitGetAsEntry?: () => FileSystemEntry | null };
 
@@ -81,7 +81,7 @@ export function Dateiablage({ ziel, id, studio, onFertig }: {
       <label className="ablage" onDragOver={(e) => e.preventDefault()} onDrop={ablegen}>
         <input type="file" multiple onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; dazu(f); }} />
         <span>Dateien oder ganze Ordner hier ablegen oder klicken</span>
-        <small className="mu">Mails (.eml, .msg), PDFs, Bilder, Office-Dateien, je höchstens 32 MB. Jede Datei wird eine Aktivität „Dokument“.</small>
+        <small className="mu">Mails (.eml, .msg), PDFs, Bilder, Office-Dateien, je höchstens 25 MB. Jede Datei wird eine Aktivität „Dokument“.</small>
       </label>
       <div className="chips">
         <label className="btn klein">Ordner wählen
@@ -123,7 +123,7 @@ export function MedienKacheln({ medien }: { medien: Medium[] }) {
 export function MediumBild({ m }: { m: Medium }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
-    if (!m.mime_typ.startsWith('image/')) return;
+    if (!anzeigbar(m)) return;
     let u: string | null = null;
     mediumUrl(m.id).then((x) => { u = x; setUrl(x); }).catch(() => undefined);
     return () => { if (u) URL.revokeObjectURL(u); };

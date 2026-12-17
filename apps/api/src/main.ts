@@ -89,8 +89,20 @@ export async function erstelleApp(env = process.env) {
   const web = resolve(env.WEB_DIST ?? join(__dirname, '../../web/dist'));
   if (existsSync(join(web, 'index.html'))) oberflaeche(app, web);
 
-  // Belege, Studio-Medien und Dateien für Aktivitäten (application/octet-stream) kommen als Datei im Anfragekörper; die Grenze je Zweck prüft der Controller (Belege 10 MB, Medien 32 MB).
-  app.useBodyParser('raw', { type: [...new Set([...Object.keys(BELEG_TYPEN), ...Object.keys(MEDIUM_TYPEN), AKTIVITAET_DATEI_TYP])], limit: MEDIUM_MAX });
+  // Belege, Studio-Medien und Dateien für Aktivitäten (application/octet-stream) kommen als Datei im Anfragekörper; die Grenze je
+  // Zweck prüft der Controller (Belege 10 MB, sonst 25 MB). Uploads in Studio (POST /api/medien) liest der Controller selbst als
+  // Datenstrom, weil sie mehrere GB groß sein können.
+  const rohTypen = new Set([...Object.keys(BELEG_TYPEN), ...Object.keys(MEDIUM_TYPEN), AKTIVITAET_DATEI_TYP]);
+  app.useBodyParser('raw', {
+    limit: MEDIUM_MAX,
+    type: (req: Request) => {
+      if (req.method === 'POST' && /^\/api\/medien(\?|$)/.test(req.url ?? '')) return false;
+      return rohTypen.has(String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase());
+    },
+  });
+  // Große Uploads dauern: Anfrage-Zeitlimit von Node (Standard 5 Minuten) auf 4 Stunden.
+  const server = app.getHttpServer() as import('node:http').Server;
+  server.requestTimeout = 4 * 60 * 60 * 1000;
   app.useGlobalFilters(new FehlerFilter());
   app.enableShutdownHooks();
   return app;

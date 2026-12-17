@@ -10,8 +10,9 @@ import { dateiname } from './belege.controller';
 import { DbService } from './db.service';
 import { felder, uuid } from './eingabe';
 import { sha256 } from './schnittstelle.controller';
-import { MEDIUM_MAX, MEDIUM_TYPEN, liste } from './studio.controller';
+import { MEDIUM_MAX, liste } from './studio.controller';
 import { zipErstellen } from './zip';
+import { ablageLesen, mediumSenden, mediumTyp } from './dateiablage';
 
 /**
  * Portal für Externe (Version 1):
@@ -183,7 +184,7 @@ export class PortalOeffentlichController {
   async gastVorschau(@Param('kurz') kurz: string, @Param('id') idRoh: string, @Res() res: Response) {
     const m = await this.mandantId(kurz);
     const { rows } = await this.db.system('select * from app.portal_gast_vorschau($1, $2)', [m, uuid(idRoh)]);
-    if (!rows[0]) throw new NotFoundException('Nicht gefunden.');
+    if (!rows[0]?.inhalt) throw new NotFoundException('Keine Vorschau.');
     dateiSenden(res, { ...rows[0], datei_name: 'vorschau' }, 'inline');
   }
 
@@ -303,12 +304,10 @@ export class PortalController {
   @Post('uploads')
   async hochladen(@Konto() k: PortalKonto, @Req() req: Request) {
     if (k.rolle === 'kunde') throw new ForbiddenException('Dieses Konto darf nicht hochladen.');
-    const typ = String(req.header('content-type') ?? '').split(';')[0].trim().toLowerCase();
     const inhalt = req.body;
-    if (!MEDIUM_TYPEN[typ]) throw new BadRequestException('Bitte ein Bild (JPEG, PNG, WebP), eine PDF-Datei oder ein Video (MP4) hochladen.');
     if (!Buffer.isBuffer(inhalt) || !inhalt.length) throw new BadRequestException('Die Datei ist leer.');
-    if (inhalt.length > MEDIUM_MAX) throw new BadRequestException('Die Datei ist größer als 32 MB.');
-    if (!MEDIUM_TYPEN[typ](inhalt)) throw new BadRequestException('Der Dateiinhalt passt nicht zum Dateityp.');
+    if (inhalt.length > MEDIUM_MAX) throw new BadRequestException('Die Datei ist größer als 25 MB.');
+    const typ = mediumTyp(dateiname(req.header('x-dateiname')), req.header('x-typ') ?? req.header('content-type'), inhalt.subarray(0, 64));
     const name = dateiname(req.header('x-dateiname'));
     const schlagwoerter = liste(kopfText(req, 'x-schlagwoerter') ?? '', 'schlagwoerter');
     if (!schlagwoerter.length) throw new BadRequestException('Bitte mindestens ein Schlagwort angeben.');
@@ -399,8 +398,9 @@ export class PortalController {
     if (!ids.length) throw new BadRequestException('ids fehlt.');
     const dateien: { name: string; inhalt: Buffer }[] = [];
     for (const id of ids) {
-      const r = await this.sys<{ datei_name: string; inhalt: Buffer }>('select * from app.portal_shop_datei($1, $2)', [k.konto_id, id]);
-      if (r[0]) dateien.push({ name: r[0].datei_name, inhalt: r[0].inhalt });
+      const r = await this.sys<{ datei_name: string; sha256: string; inhalt: Buffer | null }>('select * from app.portal_shop_datei($1, $2)', [k.konto_id, id]);
+      // Große Dateien liegen in der Ablage; ins ZIP nur bis 200 MB je Datei, größere bitte einzeln herunterladen.
+      if (r[0]) dateien.push({ name: r[0].datei_name, inhalt: r[0].inhalt ?? await ablageLesen(r[0].sha256, 200 * 1024 * 1024) });
     }
     if (!dateien.length) throw new NotFoundException('Downloads abgelaufen oder Medien nicht mehr verfügbar. Bitte im Shop erneut bestätigen.');
     const name = `medien-${k.mandant_kurz.toLowerCase()}-${new Date().toISOString().slice(0, 10)}.zip`;
@@ -410,7 +410,7 @@ export class PortalController {
   @Get('shop/:id/vorschau')
   async vorschau(@Konto() k: PortalKonto, @Param('id') idRoh: string, @Res() res: Response) {
     const r = await this.sys<{ mime_typ: string; inhalt: Buffer }>('select * from app.portal_shop_vorschau($1, $2)', [k.konto_id, uuid(idRoh)]);
-    if (!r[0]) throw new NotFoundException('Nicht gefunden.');
+    if (!r[0]?.inhalt) throw new NotFoundException('Keine Vorschau.');
     dateiSenden(res, { ...r[0], datei_name: 'vorschau' }, 'inline');
   }
 
@@ -431,8 +431,13 @@ export class PortalController {
 
   @Get('downloads/:id/datei')
   async download(@Konto() k: PortalKonto, @Param('id') idRoh: string, @Res() res: Response) {
-    const r = await this.sys<{ datei_name: string; mime_typ: string; inhalt: Buffer }>('select * from app.portal_shop_datei($1, $2)', [k.konto_id, uuid(idRoh)]);
+    const r = await this.sys<{ datei_name: string; mime_typ: string; sha256: string; inhalt: Buffer | null }>(
+      'select * from app.portal_shop_datei($1, $2)', [k.konto_id, uuid(idRoh)]);
     if (!r[0]) throw new NotFoundException('Download abgelaufen oder Medium nicht mehr verfügbar. Bitte im Shop erneut bestätigen.');
-    dateiSenden(res, r[0], 'attachment');
+    // Große Dateien kommen aus der Ablage (mit Range, damit abgebrochene Downloads weiterlaufen).
+    mediumSenden(res, r[0], {
+      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(r[0].datei_name)}`,
+      'Cache-Control': 'private, no-store', 'Content-Security-Policy': "default-src 'none'; sandbox",
+    });
   }
 }

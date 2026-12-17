@@ -72,13 +72,13 @@ Alle Projekte eines Mandanten mit Budget oder Kosten, gefiltert nach Jahr, Statu
 
 ### Studio und Foto-Schnittstelle für NAV
 
-Studio verwaltet Fotos und andere Medien (JPEG, PNG, WebP, PDF, MP4, höchstens 32 MB) mit Artikelnummern, Schlagwörtern und Lizenzen. Ein Medium gehört einem Mandanten und kann weiteren Mandanten freigegeben werden. Der Rechtestatus ergibt sich aus den zugeordneten Lizenzen (gültig, läuft in 60 Tagen ab, abgelaufen, noch nicht gültig, keine Lizenz).
+Studio verwaltet Fotos und andere Medien (JPG, PNG, WebP, GIF, TIF, HEIC, PSD/PSB, AI, EPS, PS, INDD, PDF, DOCX, MP4, M4V, MOV, MKV, AVI, WebM, MP3 und Altdateien mit Endung .file; auch Filme mit mehreren GB, Grenze `MEDIUM_MAX_GB`, Standard 20 GB) mit Artikelnummern, Schlagwörtern und Lizenzen. Ein Medium gehört einem Mandanten und kann weiteren Mandanten freigegeben werden. Der Rechtestatus ergibt sich aus den zugeordneten Lizenzen (gültig, läuft in 60 Tagen ab, abgelaufen, noch nicht gültig, keine Lizenz). Dateien bis 25 MB liegen in der Datenbank, größere in der Dateiablage (`DATEI_VERZEICHNIS`, auf dem Server das Volume `dateien`; gehört in die Server-Sicherung, nicht in den täglichen pg_dump).
 
-Über `/api/v1` holt NAV (oder jedes andere System) die Fotos eines Mandanten ab, mit einem API-Schlüssel je Mandant (Studio → Schnittstelle, nur Mandantenleiter und Administratoren). Geliefert werden nur Bilder mit Artikelnummer und gültiger Lizenz. Beschreibung für die NAV-Seite: [docs/schnittstelle-nav.md](docs/schnittstelle-nav.md).
+Über `/api/v1` holt NAV (oder jedes andere System) die Fotos eines Mandanten ab, mit einem API-Schlüssel je Mandant (Studio → Schnittstelle, nur Mandantenleiter und Administratoren). Geliefert werden Medien aller Dateitypen mit Artikelnummer und gültiger Lizenz bis 25 MB. OpenAPI-Beschreibung: `/api/v1/openapi.json` (Kopie in [docs/openapi.json](docs/openapi.json)). Beschreibung für die NAV-Seite: [docs/schnittstelle-nav.md](docs/schnittstelle-nav.md).
 
 ### Dokumente und Medien in Aktivitäten
 
-Im Projekt, im Tagebuch einer Firma, im Verkauf und in einer Anfrage lassen sich Dateien und ganze Ordner hochladen (Mails, PDFs, Bilder, Office-Dateien, je höchstens 32 MB). Jede Datei wird eine Aktivität „Dokument“ mit Datei und Ordnerpfad. Mit „In Studio übernehmen“ (im Projekt vorausgewählt, bei Firma, Person und Verkauf zuerst aus) gehen Bilder, Videos und PDFs stattdessen nach Studio, verbunden mit dem Datensatz; aus Anfragen nie. Einzelheiten: [docs/dokumente.md](docs/dokumente.md).
+Im Projekt, im Tagebuch einer Firma, im Verkauf und in einer Anfrage lassen sich Dateien und ganze Ordner hochladen (Mails, PDFs, Bilder, Office-Dateien, je höchstens 25 MB; größere Dateien direkt in Studio). Jede Datei wird eine Aktivität „Dokument“ mit Datei und Ordnerpfad. Mit „In Studio übernehmen“ (im Projekt vorausgewählt, bei Firma, Person und Verkauf zuerst aus) gehen Bilder, Videos und PDFs stattdessen nach Studio, verbunden mit dem Datensatz; aus Anfragen nie. Einzelheiten: [docs/dokumente.md](docs/dokumente.md).
 
 ## Verkäufe und Anfragen
 

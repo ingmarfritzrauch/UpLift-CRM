@@ -546,7 +546,7 @@ const SKRIPT = String.raw`'use strict';
         var d = dateien[i];
         meldung(status, 'Lädt ' + (i + 1) + ' von ' + dateien.length + ': ' + d.name + ' …', 'mu');
         try {
-          await api('POST', '/uploads', d, Object.assign({ 'content-type': d.type || 'application/octet-stream', 'x-dateiname': encodeURIComponent(d.name),
+          await api('POST', '/uploads', d, Object.assign({ 'content-type': 'application/octet-stream', 'x-typ': d.type || 'application/octet-stream', 'x-dateiname': encodeURIComponent(d.name),
             'x-schlagwoerter': encodeURIComponent(f.schlagwoerter.value), 'x-artikel': encodeURIComponent(f.artikel.value),
             'x-urheber': encodeURIComponent(f.urheber.value), 'x-beschreibung': encodeURIComponent(f.beschreibung.value) },
             dateien.length === 1 && f.titel.value ? { 'x-titel': encodeURIComponent(f.titel.value) } : {}));
@@ -557,8 +557,8 @@ const SKRIPT = String.raw`'use strict';
       if (ok) { dateien = []; gewaehlt.textContent = ''; f.reset(); laden(); }
     } },
       h('label', { class: 'ablage', ondragover: function (e) { e.preventDefault(); }, ondrop: function (e) { e.preventDefault(); waehlen([].slice.call(e.dataTransfer.files)); } },
-        h('input', { type: 'file', multiple: true, accept: 'image/jpeg,image/png,image/webp,application/pdf,video/mp4', onchange: function (e) { waehlen([].slice.call(e.target.files)); } }),
-        h('b', { text: 'Dateien hier ablegen oder klicken' }), h('br'), h('small', { class: 'mu', text: 'JPEG, PNG, WebP, PDF oder MP4, je höchstens 32 MB.' })), gewaehlt,
+        h('input', { type: 'file', multiple: true, accept: '.jpg,.jpeg,.jpe,.png,.webp,.gif,.tif,.tiff,.psd,.psb,.heic,.heif,.pdf,.ai,.eps,.ps,.indd,.docx,.mov,.qt,.m4v,.mp4,.webm,.mkv,.avi,.mp3,.file', onchange: function (e) { waehlen([].slice.call(e.target.files)); } }),
+        h('b', { text: 'Dateien hier ablegen oder klicken' }), h('br'), h('small', { class: 'mu', text: 'Bilder (JPG, PNG, TIF, HEIC, PSD …), Grafik (AI, EPS, INDD), PDF, Videos (MP4, MOV …), je höchstens 25 MB.' })), gewaehlt,
       h('div', { class: 'zeilen' },
         h('label', { class: 'f' }, 'Schlagwörter * (durch Komma getrennt)', h('input', { name: 'schlagwoerter', required: true, placeholder: 'Speck, Freisteller, Weihnachten' })),
         h('label', { class: 'f' }, 'Artikelnummern (falls bekannt)', h('input', { name: 'artikel', placeholder: '10012, 10013' })),
