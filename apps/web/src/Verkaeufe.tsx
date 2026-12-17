@@ -1,14 +1,15 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import {
-  Aktivitaet, aktivitaetDateiLaden, Anfrage, AnfrageDetail, api, ApiFehler, Benutzer, eur, eur2, Firma, FirmaZeile, Ich, Mandant, ProjektAktivitaet,
+  Aktivitaet, aktivitaetDateiLaden, api, ApiFehler, Benutzer, eur, eur2, Firma, FirmaZeile, Ich, Mandant, ProjektAktivitaet,
   Projekt, tag, Verkauf, VerkaufAlternative, VerkaufDetail, VerkaufListenwerte, VerkaufStatus,
 } from './api';
 import { AktivitaetenTabelle, Dateiablage, MedienKacheln } from './Dateiablage';
 import { Eintrag, Vorlage } from './Tagebuch';
 import { StiftKnopf } from './Stift';
+import { AnfragenTabelle } from './Anfragen';
 
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion fehlgeschlagen');
-const leerZuNull = (o: Record<string, FormDataEntryValue>) =>
+export const leerZuNull = (o: Record<string, FormDataEntryValue>) =>
   Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'string' && v.trim() === '' ? null : v]));
 const heute = () => new Date().toISOString().slice(0, 10);
 const STATUS_NAME: Record<VerkaufStatus, string> = { offen: 'Offen', gewonnen: 'Verkauft', verloren: 'Verloren' };
@@ -21,7 +22,7 @@ function useListenwerte() {
 }
 
 /** Firmen, Personen und Kundenkonten der gewählten Firma, Projekte und Benutzer des Mandanten für die Auswahlfelder. */
-function useStamm(mandant: Mandant, firmaId: string) {
+export function useStamm(mandant: Mandant, firmaId: string) {
   const [firmen, setFirmen] = useState<FirmaZeile[]>([]);
   const [firma, setFirma] = useState<Firma | null>(null);
   const [projekte, setProjekte] = useState<Projekt[]>([]);
@@ -41,7 +42,7 @@ function useStamm(mandant: Mandant, firmaId: string) {
 }
 
 /** Firma und Kontaktperson (Person nur aus der gewählten Firma). */
-function FirmaPerson({ stamm, firmaId, setFirmaId, personId }: {
+export function FirmaPerson({ stamm, firmaId, setFirmaId, personId }: {
   stamm: ReturnType<typeof useStamm>; firmaId: string; setFirmaId: (id: string) => void; personId?: string | null;
 }) {
   return (
@@ -57,7 +58,7 @@ function FirmaPerson({ stamm, firmaId, setFirmaId, personId }: {
 }
 
 /** Aktivitäten-Bereich mit „+ Aktivität“ und Datei-Upload; öffnet Einträge im Tagebuch-Dialog. */
-function Aktivitaeten({ ziel, id, aktivitaeten, vorlage, ich, mandant, darf, studio, melden, onGeaendert }: {
+export function Aktivitaeten({ ziel, id, aktivitaeten, vorlage, ich, mandant, darf, studio, melden, onGeaendert }: {
   ziel: 'verkauf' | 'anfrage'; id: string; aktivitaeten: ProjektAktivitaet[]; vorlage: Vorlage; ich: Ich; mandant: Mandant; darf: boolean;
   studio: boolean; melden: (s: string) => void; onGeaendert: () => void;
 }) {
@@ -475,185 +476,5 @@ function AngebotDialog({ v, onAbbrechen, onGespeichert }: { v: VerkaufDetail; on
         </footer>
       </form>
     </div>
-  );
-}
-
-// ---------------------------------------------------------------- Anfragen
-
-export function AnfragenTabelle({ zeilen, onOeffnen }: { zeilen: Anfrage[]; onOeffnen: (id: string) => void }) {
-  return (
-    <div className="tabellenrahmen">
-      <table className="karten">
-        <thead><tr><th>Betreff</th><th>Firma</th><th>Kategorie</th><th>Priorität</th><th>Status</th><th>Eingang</th></tr></thead>
-        <tbody>{zeilen.map((a) => (
-          <tr key={a.id} onClick={() => onOeffnen(a.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOeffnen(a.id)} className={a.status === 'Erledigt' ? 'aus' : ''}>
-            <td className="kt"><b>{a.betreff}</b>{a.verkauf && <div className="mu klein">Verkauf {a.verkauf}</div>}</td>
-            <td data-l="Firma">{a.firma ?? <span className="mu">–</span>}</td>
-            <td data-l="Kategorie">{a.kategorie}</td>
-            <td data-l="Priorität">{a.prioritaet === 'Hoch' ? <span className="chip warn">Hoch</span> : a.prioritaet}</td>
-            <td data-l="Status">{a.status}</td>
-            <td data-l="Eingang">{tag(a.eingang)}</td>
-          </tr>))}</tbody>
-      </table>
-    </div>
-  );
-}
-
-export function Anfragenliste({ mandant, onOeffnen, melden }: { mandant: Mandant; onOeffnen: (id: string) => void; melden: (s: string) => void }) {
-  const [nurOffen, setNurOffen] = useState(true);
-  const [zeilen, setZeilen] = useState<Anfrage[] | null>(null);
-  const [fehler, setFehler] = useState<string | null>(null);
-  const [neu, setNeu] = useState(false);
-  const darf = mandant.rolle && mandant.rolle !== 'leser';
-  useEffect(() => {
-    api<Anfrage[]>('GET', `/anfragen?mandant=${mandant.id}${nurOffen ? '&offen=1' : ''}`).then(setZeilen).catch((e) => setFehler(fehlertext(e)));
-  }, [mandant.id, nurOffen]);
-  return (
-    <section>
-      <div className="kopfzeile">
-        <div><h1>Anfragen</h1><p className="mu">{mandant.name}</p></div>
-        <div className="aktionen">
-          <label className="schalter"><input type="checkbox" checked={nurOffen} onChange={(e) => setNurOffen(e.target.checked)} /> Nur offene</label>
-          {darf && <button className="btn pri" onClick={() => setNeu(true)}>+ Anfrage</button>}
-        </div>
-      </div>
-      {fehler && <p className="fehler">{fehler}</p>}
-      {zeilen && !zeilen.length && <p className="leer">Keine Anfragen.</p>}
-      {zeilen && zeilen.length > 0 && <div className="karte liste"><AnfragenTabelle zeilen={zeilen} onOeffnen={onOeffnen} /></div>}
-      {neu && <AnfrageDialog mandant={mandant} onAbbrechen={() => setNeu(false)}
-        onGespeichert={(id) => { setNeu(false); melden('Anfrage angelegt'); onOeffnen(id); }} />}
-    </section>
-  );
-}
-
-export function AnfrageDialog({ mandant, a, firmaVorgabe, onAbbrechen, onGespeichert }: {
-  mandant: Mandant; a?: AnfrageDetail; firmaVorgabe?: string; onAbbrechen: () => void; onGespeichert: (id: string) => void;
-}) {
-  const [firmaId, setFirmaId] = useState(a?.firma_id ?? firmaVorgabe ?? '');
-  const stamm = useStamm(mandant, firmaId);
-  const werte = useListenwerte();
-  const [fehler, setFehler] = useState<string | null>(null);
-  async function absenden(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const w = leerZuNull(Object.fromEntries(new FormData(e.currentTarget)));
-    try {
-      const r = a ? await api<{ id: string }>('PATCH', `/anfragen/${a.id}`, w) : await api<{ id: string }>('POST', '/anfragen', { ...w, mandant_id: mandant.id });
-      onGespeichert(r.id);
-    } catch (err) { setFehler(fehlertext(err)); }
-  }
-  return (
-    <div className="dialog-hg" onMouseDown={(e) => e.target === e.currentTarget && onAbbrechen()}>
-      <form className="dialog" onSubmit={absenden}>
-        <h2>{a ? 'Anfrage bearbeiten' : `Neue Anfrage in ${mandant.kurz}`}</h2>
-        <label>Betreff *<input name="betreff" required autoFocus defaultValue={a?.betreff ?? ''} /></label>
-        <FirmaPerson stamm={stamm} firmaId={firmaId} setFirmaId={setFirmaId} personId={a?.person_id} />
-        <label>Verkauf<select name="verkauf_id" defaultValue={a?.verkauf_id ?? ''}>
-          <option value="">–</option>
-          {stamm.verkaeufe.filter((v) => !firmaId || !v.firma_id || v.firma_id === firmaId || v.id === a?.verkauf_id)
-            .map((v) => <option key={v.id} value={v.id}>{v.titel}</option>)}</select></label>
-        <div className="drei">
-          <label>Kategorie<select name="kategorie" defaultValue={a?.kategorie ?? 'Information'} key={werte.anfrage_kategorien.length}>
-            {werte.anfrage_kategorien.map((k) => <option key={k}>{k}</option>)}</select></label>
-          <label>Priorität<select name="prioritaet" defaultValue={a?.prioritaet ?? 'Normal'} key={werte.prioritaeten.length}>
-            {werte.prioritaeten.map((k) => <option key={k}>{k}</option>)}</select></label>
-          <label>Eingang<input type="date" name="eingang" defaultValue={a?.eingang ?? heute()} required /></label>
-        </div>
-        <label>Anliegen<textarea name="anliegen" rows={4} defaultValue={a?.anliegen ?? ''} /></label>
-        {fehler && <p className="fehler">{fehler}</p>}
-        <footer>
-          <button type="button" className="btn" onClick={onAbbrechen}>Abbrechen</button>
-          <button className="btn pri">{a ? 'Speichern' : 'Anlegen'}</button>
-        </footer>
-      </form>
-    </div>
-  );
-}
-
-export function Anfragekarte({ id, ich, mandant, onZurueck, onGeloescht, onVerkauf, melden }: {
-  id: string; ich: Ich; mandant: Mandant; onZurueck: () => void; onGeloescht: () => void; onVerkauf: (id: string) => void;
-  melden: (s: string) => void;
-}) {
-  const [a, setA] = useState<AnfrageDetail | null>(null);
-  const [fehler, setFehler] = useState<string | null>(null);
-  const [bearbeiten, setBearbeiten] = useState(false);
-  const werte = useListenwerte();
-  const laden = useCallback(async () => {
-    try { setA(await api<AnfrageDetail>('GET', `/anfragen/${id}`)); setFehler(null); } catch (e) {
-      setFehler(e instanceof ApiFehler && e.status === 404 ? 'Diese Anfrage gibt es nicht oder du darfst sie nicht sehen.' : fehlertext(e));
-    }
-  }, [id]);
-  useEffect(() => { void laden(); }, [laden]);
-  async function aktion(fn: () => Promise<unknown>, ok: string) {
-    try { await fn(); melden(ok); await laden(); return true; } catch (e) { melden(fehlertext(e)); return false; }
-  }
-  async function loeschen() {
-    if (!a || !confirm(`Anfrage „${a.betreff}“ löschen?`)) return;
-    try { await api('DELETE', `/anfragen/${id}`); onGeloescht(); } catch (e) { melden(fehlertext(e)); }
-  }
-
-  if (fehler) return <section><button className="lnk" onClick={onZurueck}>‹ Zurück zur Liste</button><p className="fehler">{fehler}</p></section>;
-  if (!a) return <p className="leer">Lädt …</p>;
-  const r = a.rechte;
-  return (
-    <section>
-      <button className="lnk" onClick={onZurueck}>‹ Zurück zur Liste</button>
-      <div className="karte">
-        <div className="kartenkopf">
-          <div>
-            <div className="mu klein">Anfrage · {a.kategorie}</div>
-            <h1>{a.betreff}</h1>
-            <div className="chips">
-              <span className="mk" style={{ '--c': a.mandant_farbe } as React.CSSProperties}>{a.mandant_kurz}</span>
-              {a.prioritaet === 'Hoch' && <span className="chip warn">Priorität hoch</span>}
-              {r.bearbeiten ? (
-                <select aria-label="Status" value={a.status} onChange={(e) => void aktion(() => api('PATCH', `/anfragen/${id}`, { status: e.target.value }), `Status: ${e.target.value}`)}>
-                  {werte.anfrage_status.map((s) => <option key={s}>{s}</option>)}
-                </select>
-              ) : <span className="chip">{a.status}</span>}
-            </div>
-          </div>
-          <div className="aktionen">
-            {r.bearbeiten && <StiftKnopf onClick={() => setBearbeiten(true)} />}
-            {r.loeschen && <button className="btn gefahr" onClick={loeschen}>Löschen</button>}
-          </div>
-        </div>
-        <dl className="felder">
-          <div><dt>Firma</dt><dd>{a.firma || '–'}</dd></div>
-          <div><dt>Kontaktperson</dt><dd>{a.person || '–'}</dd></div>
-          <div><dt>Verkauf</dt><dd>{a.verkauf_id ? <button className="link" onClick={() => onVerkauf(a.verkauf_id!)}>{a.verkauf}</button> : '–'}</dd></div>
-          <div><dt>Eingang</dt><dd>{tag(a.eingang)}</dd></div>
-        </dl>
-        <h3 className="kh">Verlauf</h3>
-        <div className="nachrichten">
-          {a.anliegen && <div className="nachricht"><small className="mu">Kunde · {tag(a.eingang)}</small><p>{a.anliegen}</p></div>}
-          {a.nachrichten.map((n) => (
-            <div key={n.id} className={`nachricht${n.von === 'wir' ? ' wir' : ''}`}>
-              <small className="mu">{n.von === 'wir' ? (n.erstellt_von_name ?? 'Wir') : 'Kunde'} · {tag(n.datum)}</small><p>{n.text}</p>
-            </div>
-          ))}
-        </div>
-        {r.bearbeiten && (
-          <form className="nachricht-neu" onSubmit={async (e) => {
-            e.preventDefault();
-            const f = e.currentTarget;
-            const w = Object.fromEntries(new FormData(f));
-            if (await aktion(() => api('POST', `/anfragen/${id}/nachrichten`, w), 'Im Verlauf ergänzt')) f.reset();
-          }}>
-            <textarea name="text" rows={2} required placeholder="Nachricht im Verlauf ergänzen …" aria-label="Nachricht" />
-            <div className="chips">
-              <select name="von" defaultValue="wir" aria-label="Von"><option value="wir">Antwort von uns</option><option value="kunde">Vom Kunden</option></select>
-              <button className="btn klein">Ergänzen</button>
-            </div>
-          </form>
-        )}
-      </div>
-      <div className="karte">
-        <Aktivitaeten ziel="anfrage" id={a.id} aktivitaeten={a.aktivitaeten} ich={ich} mandant={mandant} darf={r.bearbeiten} studio={false} melden={melden}
-          onGeaendert={() => void laden()}
-          vorlage={{ anfrage_id: a.id, firma_id: a.firma_id ?? undefined, person_id: a.person_id ?? undefined, verkauf_id: a.verkauf_id ?? undefined }} />
-      </div>
-      {bearbeiten && <AnfrageDialog mandant={mandant} a={a} onAbbrechen={() => setBearbeiten(false)}
-        onGespeichert={() => { setBearbeiten(false); melden('Gespeichert'); void laden(); }} />}
-    </section>
   );
 }

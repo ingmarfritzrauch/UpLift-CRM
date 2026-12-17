@@ -11,6 +11,7 @@ import { nichtsGetroffen } from './firmen.controller';
 import { betrag, datum } from './projekte.controller';
 import { MEDIEN } from './studio.controller';
 import { angebotAlsPdf } from './angebot-pdf';
+import { ANFRAGE_KATEGORIEN, ANFRAGE_STATUS, ANFRAGEN, PRIORITAETEN } from './anfragen.controller';
 import { createHash } from 'node:crypto';
 
 /** Stufen wie im Prototyp; „verkauft“ und „verloren“ schließen den Verkauf ab. */
@@ -22,15 +23,11 @@ export const PHASE_PROZENT: Record<string, number> = {
   'schriftliche Zusage': 90, verkauft: 100, verloren: 0,
 };
 export const VERLUST_KATEGORIEN = ['Preis', 'Qualität', 'Exklusivität', 'Anforderung'];
-export const ANFRAGE_KATEGORIEN = ['Bestellung', 'Reklamation', 'Muster', 'Information'];
-export const PRIORITAETEN = ['Hoch', 'Normal', 'Niedrig'];
-export const ANFRAGE_STATUS = ['Neu', 'In Bearbeitung', 'Wartet', 'Erledigt'];
 
 const VERKAUF_FELDER = [
   'titel', 'firma_id', 'person_id', 'kundenkonto_id', 'projekt_id', 'phase', 'wahrscheinlichkeit', 'abschluss_bis', 'betrag', 'besitzer_id',
   'verlust_kategorie', 'verlust_grund', 'notiz',
 ] as const;
-const ANFRAGE_FELDER = ['betreff', 'firma_id', 'person_id', 'verkauf_id', 'kategorie', 'prioritaet', 'status', 'eingang', 'anliegen'] as const;
 
 function auswahl(v: unknown, liste: string[], feld: string) {
   if (v != null && !liste.includes(String(v))) throw new BadRequestException(`${feld} ist unbekannt.`);
@@ -51,16 +48,6 @@ function verkaufFelder(body: unknown, pflicht: string[]) {
   if (w.phase === 'verloren' && 'verlust_kategorie' in w && w.verlust_kategorie == null) {
     throw new BadRequestException('Für „verloren“ bitte eine Grund-Kategorie angeben.');
   }
-  return w;
-}
-
-function anfrageFelder(body: unknown, pflicht: string[]) {
-  const w = felder(body, ANFRAGE_FELDER, pflicht);
-  auswahl(w.kategorie, ANFRAGE_KATEGORIEN, 'kategorie');
-  auswahl(w.prioritaet, PRIORITAETEN, 'prioritaet');
-  auswahl(w.status, ANFRAGE_STATUS, 'status');
-  if ('eingang' in w) w.eingang = datum(w.eingang, 'eingang');
-  for (const f of ['firma_id', 'person_id', 'verkauf_id'] as const) if (w[f] != null) uuid(w[f], f);
   return w;
 }
 
@@ -87,20 +74,6 @@ export const VERKAEUFE = `
   left join app.benutzer bs on bs.id = v.besitzer_id
   left join app.benutzer ev on ev.id = v.erstellt_von
   left join app.benutzer gv on gv.id = v.geaendert_von`;
-
-export const ANFRAGEN = `
-  select a.id, a.mandant_id, m.kurz as mandant_kurz, m.farbe as mandant_farbe, a.betreff, a.firma_id, f.name as firma, a.person_id,
-         nullif(concat_ws(' ', kp.vorname, kp.nachname), '') as person, a.verkauf_id, v.titel as verkauf, a.kategorie, a.prioritaet,
-         a.status, to_char(a.eingang, 'YYYY-MM-DD') as eingang, a.anliegen,
-         (select count(*)::int from app.aktivitaet ak where ak.anfrage_id = a.id) as aktivitaeten,
-         a.erstellt_am, ev.name as erstellt_von_name, a.geaendert_am,
-         json_build_object('bearbeiten', app.darf_schreiben(a.mandant_id), 'loeschen', app.darf_loeschen(a.mandant_id)) as rechte
-  from app.anfrage a
-  join app.mandant m on m.id = a.mandant_id
-  left join app.firma f on f.id = a.firma_id
-  left join app.kontaktperson kp on kp.id = a.person_id
-  left join app.verkauf v on v.id = a.verkauf_id
-  left join app.benutzer ev on ev.id = a.erstellt_von`;
 
 async function verkauf(c: PoolClient, id: string) {
   const { rows } = await c.query(`${VERKAEUFE} where v.id = $1`, [id]);
@@ -179,17 +152,6 @@ async function schreibbar(c: PoolClient, id: string) {
   if (!v.rows[0]) throw new NotFoundException('Verkauf nicht gefunden.');
   if (!v.rows[0].ok) throw new ForbiddenException('Keine Berechtigung für diese Aktion.');
   return v.rows[0].mandant_id as string;
-}
-
-async function anfrage(c: PoolClient, id: string) {
-  const { rows } = await c.query(`${ANFRAGEN} where a.id = $1`, [id]);
-  if (!rows[0]) throw new NotFoundException('Anfrage nicht gefunden.');
-  const [nachr, akt] = await Promise.all([
-    c.query(`select n.id, n.von, n.text, to_char(n.datum, 'YYYY-MM-DD') as datum, b.name as erstellt_von_name, n.erstellt_am
-             from app.anfrage_nachricht n left join app.benutzer b on b.id = n.erstellt_von where n.anfrage_id = $1 order by n.datum, n.erstellt_am`, [id]),
-    c.query(`${DOKUMENTE} where a.anfrage_id = $1 order by a.datum desc, a.erstellt_am desc limit 1000`, [id]),
-  ]);
-  return { ...rows[0], nachrichten: nachr.rows, aktivitaeten: akt.rows };
 }
 
 async function einfuegen(c: PoolClient, tabelle: string, werte: Record<string, unknown>) {
@@ -333,82 +295,6 @@ export class VerkaeufeController {
       await angebotSpeichern(c, mandant, id, angebotFelder({ alternativen: rows[0].inhalt }));
       await c.query('update app.verkauf set version_basis = $2 where id = $1', [id, nummer]);
       return verkauf(c, id);
-    });
-  }
-
-  // ---------------------------------------------------------------- Anfragen
-
-  /** Anfragen eines Mandanten (oder einer Firma / eines Verkaufs). offen=1: alles außer „Erledigt“. */
-  @Bereich('anfragen')
-  @Get('anfragen')
-  anfragen(@BenutzerId() b: string, @Query('mandant') mandant?: string, @Query('firma') firma?: string, @Query('verkauf') verkaufId?: string,
-    @Query('status') status?: string, @Query('offen') offen?: string) {
-    const f = firma ? uuid(firma, 'firma') : null;
-    const v = verkaufId ? uuid(verkaufId, 'verkauf') : null;
-    const m = f || v ? (mandant ? uuid(mandant, 'mandant') : null) : uuid(mandant, 'mandant');
-    auswahl(status || null, ANFRAGE_STATUS, 'status');
-    return this.db.alsBenutzer(b, async (c) => (await c.query(
-      `${ANFRAGEN}
-       where ($1::uuid is null or a.mandant_id = $1) and ($2::uuid is null or a.firma_id = $2) and ($3::uuid is null or a.verkauf_id = $3)
-         and ($4::text is null or a.status = $4) and (not $5 or a.status <> 'Erledigt')
-       order by a.status = 'Erledigt', a.eingang desc, a.betreff limit 1000`,
-      [m, f, v, status || null, offen === '1' || offen === 'true'])).rows);
-  }
-
-  @Get('anfragen/:id')
-  anfrageDetail(@BenutzerId() b: string, @Param('id') idRoh: string) {
-    const id = uuid(idRoh);
-    return this.db.alsBenutzer(b, (c) => anfrage(c, id));
-  }
-
-  @Bereich('anfragen')
-  @Post('anfragen')
-  anfrageAnlegen(@BenutzerId() b: string, @Body() body: unknown) {
-    const w = anfrageFelder(body, ['betreff']);
-    const mandant = uuid((body as Record<string, unknown>).mandant_id, 'mandant_id');
-    return this.db.alsBenutzer(b, async (c) => anfrage(c, await einfuegen(c, 'anfrage', { ...w, mandant_id: mandant })));
-  }
-
-  @Patch('anfragen/:id')
-  anfrageAendern(@BenutzerId() b: string, @Param('id') idRoh: string, @Body() body: unknown) {
-    const id = uuid(idRoh);
-    const w = anfrageFelder(body, []);
-    for (const p of ['betreff', 'kategorie', 'prioritaet', 'status', 'eingang']) {
-      if (p in w && w[p] == null) throw new BadRequestException(`Feld ${p} darf nicht leer sein.`);
-    }
-    if (!Object.keys(w).length) throw new BadRequestException('Nichts zu ändern.');
-    const { sql, params } = setzen(w, 2);
-    return this.db.alsBenutzer(b, async (c) => {
-      const r = await c.query(`update app.anfrage set ${sql} where id = $1`, [id, ...params]);
-      if (!r.rowCount) await nichtsGetroffen(c, 'anfrage', id);
-      return anfrage(c, id);
-    });
-  }
-
-  @Delete('anfragen/:id')
-  @HttpCode(204)
-  async anfrageLoeschen(@BenutzerId() b: string, @Param('id') idRoh: string) {
-    const id = uuid(idRoh);
-    await this.db.alsBenutzer(b, async (c) => {
-      const r = await c.query('delete from app.anfrage where id = $1', [id]);
-      if (!r.rowCount) await nichtsGetroffen(c, 'anfrage', id);
-    });
-  }
-
-  /** Nachricht im Verlauf der Anfrage: von „kunde“ (eingegangen) oder „wir“ (Antwort). */
-  @Post('anfragen/:id/nachrichten')
-  nachricht(@BenutzerId() b: string, @Param('id') idRoh: string, @Body() body: unknown) {
-    const id = uuid(idRoh);
-    const w = felder(body, ['von', 'text', 'datum'], ['von', 'text']);
-    auswahl(w.von, ['kunde', 'wir'], 'von');
-    const tag = w.datum == null ? null : datum(w.datum, 'datum');
-    return this.db.alsBenutzer(b, async (c) => {
-      const a = await c.query('select mandant_id, app.darf_schreiben(mandant_id) as ok from app.anfrage where id = $1', [id]);
-      if (!a.rows[0]) throw new NotFoundException('Anfrage nicht gefunden.');
-      if (!a.rows[0].ok) throw new ForbiddenException('Keine Berechtigung für diese Aktion.');
-      await c.query('insert into app.anfrage_nachricht (mandant_id, anfrage_id, von, text, datum) values ($1, $2, $3, $4, coalesce($5::date, current_date))',
-        [a.rows[0].mandant_id, id, w.von, w.text, tag]);
-      return anfrage(c, id);
     });
   }
 }

@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Anfrage, api, ApiFehler, Benutzer, Firma, Ich, Mandant, Verkauf } from './api';
-import { AnfrageDialog, AnfragenTabelle, NeuerVerkauf, VerkaeufeTabelle } from './Verkaeufe';
+import { NeuerVerkauf, VerkaeufeTabelle } from './Verkaeufe';
+import { AnfrageDialog, AnfragenTabelle } from './Anfragen';
 import { FirmenTagebuch } from './Tagebuch';
 import { Reiterleiste, sortiert } from './Reiter';
 import { MailLink, WebLink } from './Links';
