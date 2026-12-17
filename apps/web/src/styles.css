@@ -313,3 +313,17 @@ pre.code { background: var(--pn); border-radius: 10px; padding: 10px 12px; overf
   table.karten tfoot tr { border-bottom: 0; }
   .liste table.karten tr { padding: 10px 8px; }
 }
+
+/* Studio: Bildrechte an Mandanten übertragen, entziehen, Hinweise */
+.medium .bild { position: relative; }
+.medium .waehlen { position: absolute; top: 6px; left: 6px; width: 36px; height: 36px; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--bg) 85%, transparent); border-radius: 8px; cursor: pointer; }
+.medium .waehlen input { width: 18px; height: 18px; }
+.medium.gewaehlt { outline: 3px solid var(--ac); }
+.auswahlleiste { position: sticky; bottom: 12px; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px;
+  padding: 8px 12px; border-radius: 12px; background: var(--ink); color: var(--bg); }
+.auswahlleiste .btn:not(.pri) { color: var(--ink); }
+.kasten { border: 1px solid var(--ln); border-radius: 12px; padding: 12px 14px; margin: 0 0 12px; background: var(--bg); }
+.kasten.offen { border-left: 6px solid #e6261f; }
+.kasten h3, .kasten h4 { margin: 4px 0 8px; }
+.hinweis-band { border-left: 6px solid #e6261f; background: color-mix(in srgb, #e6261f 8%, var(--bg)); padding: 10px 14px; border-radius: 8px; }

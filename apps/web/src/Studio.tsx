@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   api, ApiFehler, EXTERN_ROLLEN, Ich, Lizenz, Mandant, Medienliste, Medium,
-  mediumHochladen, mediumUrl, RECHTE, Rechte, tag,
+  mediumHochladen, mediumUrl, RECHTE, Rechte, RechteHinweis, RechteUebertragung, tag,
 } from './api';
 
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion fehlgeschlagen');
-type Reiter = 'medien' | 'eingang' | 'lizenzen';
+type Reiter = 'medien' | 'eingang' | 'lizenzen' | 'mandanten' | 'hinweise';
 const zeit = (s: string | null) => (s ? new Date(s).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–');
 const KLASSE: Record<Rechte, string> = { ok: 'ok', warn: 'warn', exp: 'aus', future: '', none: 'aus' };
 const Status = ({ r, bis }: { r: Rechte; bis?: string | null }) =>
@@ -24,15 +24,25 @@ export function Studio({ ich, mandant, melden, onEinstellungen }: {
   const [q, setQ] = useState('');
   const [fehler, setFehler] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [rechte, setRechte] = useState<{ abgegeben: RechteUebertragung[]; erhalten: RechteUebertragung[] }>({ abgegeben: [], erhalten: [] });
+  const [hinweise, setHinweise] = useState<RechteHinweis[]>([]);
+  const [auswahl, setAuswahl] = useState<string[]>([]);
+  const [uebertragen, setUebertragen] = useState(false);
 
   const laden = useCallback(async () => {
     try {
-      const [d, l] = await Promise.all([
+      const [d, l, r, h] = await Promise.all([
         api<Medienliste>('GET', `/medien?mandant=${mandant.id}&q=${encodeURIComponent(q)}`),
         api<Lizenz[]>('GET', `/lizenzen?mandant=${mandant.id}`),
+        api<{ abgegeben: RechteUebertragung[]; erhalten: RechteUebertragung[] }>('GET', `/rechte-uebertragungen?mandant=${mandant.id}`),
+        api<RechteHinweis[]>('GET', `/rechte-hinweise?mandant=${mandant.id}`),
       ]);
       setDaten(d);
       setLizenzen(l);
+      // Übertragungen, deren Medien alle gelöscht sind, zeigen wir nicht mehr.
+      setRechte({ abgegeben: r.abgegeben.filter((u) => u.medien.length), erhalten: r.erhalten.filter((u) => u.medien.length) });
+      setHinweise(h);
+      setAuswahl((a) => a.filter((id) => d.medien.some((m) => m.id === id)));
       setFehler(null);
     } catch (e) { setFehler(fehlertext(e)); }
   }, [mandant.id, q]);
@@ -52,9 +62,13 @@ export function Studio({ ich, mandant, melden, onEinstellungen }: {
   const alle = daten?.medien ?? [];
   const eingang = alle.filter((m) => m.pruefung !== 'ok');
   const medien = reiter === 'eingang' ? eingang : alle;
+  const offeneHinweise = hinweise.filter((h) => !h.kunden_informiert_am);
+  const eigene = (m: Medium) => m.mandant_id === mandant.id && m.bearbeiten;
   const reiterListe: [Reiter, string, number | null][] = [
     ['medien', 'Medien', alle.length], ['eingang', 'Eingang von Externen', eingang.filter((m) => m.pruefung === 'offen').length],
     ['lizenzen', 'Lizenzen', lizenzen.length],
+    ['mandanten', 'Rechte an Mandanten', rechte.abgegeben.filter((u) => u.aktiv > 0).length + rechte.erhalten.filter((u) => u.aktiv > 0).length],
+    ['hinweise', 'Hinweise', offeneHinweise.length],
   ];
 
   return (
@@ -69,6 +83,13 @@ export function Studio({ ich, mandant, melden, onEinstellungen }: {
         <input className="suchfeld" type="search" placeholder="Titel, Artikelnummer, Schlagwort …" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       {fehler && <p className="fehler">{fehler}</p>}
+      {offeneHinweise.length > 0 && reiter !== 'hinweise' && (
+        <p className="hinweis-band" role="alert">
+          <b>Bildrechte entzogen:</b> {[...new Set(offeneHinweise.map((h) => h.mandant_kurz))].join(', ')} hat {mandant.kurz} Rechte an{' '}
+          {((n) => `${n} Medi${n === 1 ? 'um' : 'en'}`)(offeneHinweise.reduce((n, h) => n + h.medien.length, 0))} entzogen. Bitte informieren Sie Ihre Kunden.{' '}
+          <button className="link" onClick={() => setReiter('hinweise')}>Zu den Hinweisen</button>
+        </p>
+      )}
       <div className="reiter" role="tablist">
         {reiterListe.map(([k, l, n]) => (
           <button key={k} role="tab" aria-selected={reiter === k} onClick={() => setReiter(k)}>{l}{n != null && <b>{n}</b>}</button>
@@ -89,12 +110,27 @@ export function Studio({ ich, mandant, melden, onEinstellungen }: {
             </label>
           )}
           {status && <p className="klein" role="status">{status}</p>}
+          {reiter === 'medien' && auswahl.length > 0 && (
+            <div className="auswahlleiste">
+              <b>{auswahl.length} ausgewählt</b>
+              <button className="btn klein pri" onClick={() => setUebertragen(true)}>Rechte an Mandanten übertragen …</button>
+              <button className="btn klein" onClick={() => setAuswahl([])}>Auswahl aufheben</button>
+            </div>
+          )}
+          {uebertragen && (
+            <Uebertragen mandant={mandant} medien={alle.filter((m) => auswahl.includes(m.id))} melden={melden}
+              onFertig={async (ok) => { setUebertragen(false); if (ok) { setAuswahl([]); setReiter('mandanten'); await laden(); } }} />
+          )}
           {!daten ? <p className="leer">Lädt …</p> : !medien.length ? <p className="leer">{reiter === 'eingang' ? 'Keine Uploads von Externen offen.' : 'Noch keine Medien.'}</p>
             : <div className="medien">{medien.map((m) => (
-              <MediumKarte key={m.id} m={m} lizenzen={lizenzen.filter((l) => l.mandant_id === m.mandant_id)} ich={ich}
+              <MediumKarte key={m.id} m={m} lizenzen={lizenzen.filter((l) => l.mandant_id === m.mandant_id)} ich={ich} mandant={mandant}
+                gewaehlt={reiter === 'medien' && eigene(m) ? auswahl.includes(m.id) : null}
+                onWaehlen={(x) => setAuswahl((a) => (x ? [...a, m.id] : a.filter((y) => y !== m.id)))}
                 melden={melden} onGeaendert={laden} />
             ))}</div>}
         </>)}
+        {reiter === 'mandanten' && <RechteListe mandant={mandant} rechte={rechte} melden={melden} onGeaendert={laden} />}
+        {reiter === 'hinweise' && <Hinweise hinweise={hinweise} melden={melden} onGeaendert={laden} />}
         {reiter === 'lizenzen' && <Lizenzen mandant={mandant} lizenzen={lizenzen} darf={!!daten?.rechte.hochladen} melden={melden} onGeaendert={laden} />}
       </div>
     </section>
@@ -112,21 +148,23 @@ function Vorschau({ m }: { m: Medium }) {
   return url ? <img src={url} alt={m.titel} /> : <span className="mu">{m.mime_typ === 'application/pdf' ? 'PDF' : m.mime_typ === 'video/mp4' ? 'Video' : '…'}</span>;
 }
 
-function MediumKarte({ m, lizenzen, ich, melden, onGeaendert }: {
-  m: Medium; lizenzen: Lizenz[]; ich: Ich; melden: (s: string) => void; onGeaendert: () => Promise<void>;
+function MediumKarte({ m, lizenzen, ich, mandant, gewaehlt, onWaehlen, melden, onGeaendert }: {
+  m: Medium; lizenzen: Lizenz[]; ich: Ich; mandant: Mandant; gewaehlt: boolean | null; onWaehlen: (x: boolean) => void;
+  melden: (s: string) => void; onGeaendert: () => Promise<void>;
 }) {
   const [offen, setOffen] = useState(false);
   const [w, setW] = useState({ titel: m.titel, artikelnummern: m.artikelnummern.join(', '), schlagwoerter: m.schlagwoerter.join(', '), urheber: m.urheber ?? '' });
-  const [geteilt, setGeteilt] = useState<string[]>(m.mandanten);
   const [shop, setShop] = useState(m.shop);
-  const andere = ich.mandanten.filter((x) => x.id !== m.mandant_id);
   async function tun(fn: () => Promise<unknown>, ok: string) {
     try { await fn(); melden(ok); await onGeaendert(); } catch (e) { melden(fehlertext(e)); }
   }
   const nav = m.mime_typ.startsWith('image/') && m.artikelnummern.length > 0;
   return (
-    <article className="medium">
-      <div className="bild"><Vorschau m={m} /></div>
+    <article className={`medium${gewaehlt ? ' gewaehlt' : ''}`}>
+      <div className="bild"><Vorschau m={m} />
+        {gewaehlt != null && <label className="waehlen" title="Für die Übertragung an einen Mandanten auswählen">
+          <input type="checkbox" checked={gewaehlt} onChange={(e) => onWaehlen(e.target.checked)} aria-label={`${m.titel} auswählen`} /></label>}
+      </div>
       <div className="mtext">
         <b>{m.titel}</b>
         <div className="chips">
@@ -136,7 +174,8 @@ function MediumKarte({ m, lizenzen, ich, melden, onGeaendert }: {
           {m.extern_konto_id && <span className="chip" title="Upload über das Portal">von {m.extern_firma || m.extern_name}</span>}
           {m.pruefung !== 'ok' && <span className={`chip ${m.pruefung === 'offen' ? 'warn' : 'aus'}`}>{m.pruefung === 'offen' ? 'in Prüfung' : 'abgelehnt'}</span>}
           {m.shop && <span className={`chip ${m.pruefung === 'ok' && ['ok', 'warn'].includes(m.rechte) ? 'ok' : 'aus'}`}>im Shop</span>}
-          {m.mandanten.length > 0 && <span className="chip">auch {m.mandanten.map((x) => ich.mandanten.find((y) => y.id === x)?.kurz ?? '?').join(', ')}</span>}
+          {m.mandant_id !== mandant.id && <span className="chip" title="Rechte übertragen vom Eigentümer-Mandanten, nur lesen">Abschrift von {m.mandant_kurz}</span>}
+          {m.mandant_id === mandant.id && m.mandanten.length > 0 && <span className="chip">übertragen an {m.mandanten.map((x) => ich.mandanten.find((y) => y.id === x)?.kurz ?? 'anderen Mandanten').join(', ')}</span>}
         </div>
         {m.bildnachweis && <small className="mu">{m.bildnachweis}</small>}
         {m.pruef_notiz && <small className="mu">Hinweis: {m.pruef_notiz}</small>}
@@ -159,17 +198,9 @@ function MediumKarte({ m, lizenzen, ich, melden, onGeaendert }: {
             <label>Schlagwörter<input value={w.schlagwoerter} onChange={(e) => setW({ ...w, schlagwoerter: e.target.value })} /></label>
             <label>Urheber<input value={w.urheber} onChange={(e) => setW({ ...w, urheber: e.target.value })} /></label>
           </div>
-          {andere.length > 0 && (
-            <div className="chips"><span className="mu klein">Auch für:</span>
-              {andere.map((x) => (
-                <label key={x.id} className="klein"><input type="checkbox" checked={geteilt.includes(x.id)}
-                  onChange={(e) => setGeteilt(e.target.checked ? [...geteilt, x.id] : geteilt.filter((y) => y !== x.id))} /> {x.kurz}</label>
-              ))}
-            </div>
-          )}
           <div className="chips">
             <label className="klein"><input type="checkbox" checked={shop} onChange={(e) => setShop(e.target.checked)} /> Im Shop für Kunden</label>
-            <button className="btn klein pri" onClick={() => tun(() => api('PATCH', `/medien/${m.id}`, { ...w, mandanten: geteilt, shop }), 'Gespeichert')}>Speichern</button>
+            <button className="btn klein pri" onClick={() => tun(() => api('PATCH', `/medien/${m.id}`, { ...w, shop }), 'Gespeichert')}>Speichern</button>
             <select className="klein" value="" onChange={(e) => e.target.value && tun(() => api('POST', `/medien/${m.id}/lizenzen`, { lizenz_id: e.target.value }), 'Lizenz zugeordnet')}>
               <option value="">Lizenz zuordnen …</option>
               {lizenzen.filter((l) => !m.lizenzen.includes(l.id)).map((l) => <option key={l.id} value={l.id}>{l.bezeichnung} ({RECHTE[l.status]})</option>)}
@@ -222,4 +253,123 @@ function Lizenzen({ mandant, lizenzen, darf, melden, onGeaendert }: {
       </table></div>
     )}
   </>);
+}
+
+/** Ausgewählte Medien an einen anderen Mandanten übertragen (Abschrift der Rechte). */
+function Uebertragen({ mandant, medien, melden, onFertig }: {
+  mandant: Mandant; medien: Medium[]; melden: (s: string) => void; onFertig: (ok: boolean) => Promise<void>;
+}) {
+  const [alleMandanten, setAlleMandanten] = useState<Mandant[]>([]);
+  const [an, setAn] = useState('');
+  const [kanaele, setKanaele] = useState('');
+  const [weitergabe, setWeitergabe] = useState(true);
+  const [notiz, setNotiz] = useState('');
+  useEffect(() => { api<Mandant[]>('GET', '/mandanten').then((l) => setAlleMandanten(l.filter((x) => x.id !== mandant.id))).catch(() => undefined); }, [mandant.id]);
+  const ohneRechte = medien.filter((m) => !['ok', 'warn'].includes(m.rechte));
+  async function los() {
+    try {
+      await api('POST', '/rechte-uebertragungen', { mandant_id: mandant.id, an_mandant_id: an, medien: medien.map((m) => m.id), kanaele, weitergabe_kunden: weitergabe, notiz });
+      melden(`Rechte an ${medien.length} Medien übertragen`);
+      await onFertig(true);
+    } catch (e) { melden(fehlertext(e)); }
+  }
+  return (
+    <div className="kasten">
+      <h3>Bildrechte an einen Mandanten übertragen</h3>
+      <p className="mu klein">{medien.length} Medien: {medien.map((m) => m.titel).join(', ')}. Der Mandant bekommt eine Abschrift der Rechte und kann die
+        Bilder nutzen (Studio, Shop, NAV). Datei und Lizenzen bleiben bei {mandant.kurz}. Sie können die Rechte jederzeit wieder entziehen;
+        der Mandant wird dann aufgefordert, seine Kunden zu informieren.</p>
+      {ohneRechte.length > 0 && <p className="fehler klein">Ohne gültige Lizenz: {ohneRechte.map((m) => m.titel).join(', ')}. Der Empfänger kann diese Bilder erst nutzen, wenn die Lizenz gilt.</p>}
+      <div className="felder eng">
+        <label>An Mandant<select value={an} onChange={(e) => setAn(e.target.value)}>
+          <option value="">– wählen –</option>
+          {alleMandanten.map((x) => <option key={x.id} value={x.id}>{x.kurz} · {x.name}</option>)}
+        </select></label>
+        <label>Erlaubte Kanäle<input value={kanaele} placeholder="Web, Print, Social" onChange={(e) => setKanaele(e.target.value)} /></label>
+        <label>Notiz<input value={notiz} onChange={(e) => setNotiz(e.target.value)} /></label>
+      </div>
+      <div className="chips">
+        <label className="klein"><input type="checkbox" checked={weitergabe} onChange={(e) => setWeitergabe(e.target.checked)} /> Darf an eigene Kunden weitergeben</label>
+        <button className="btn pri" disabled={!an} onClick={los}>Übertragen</button>
+        <button className="btn" onClick={() => void onFertig(false)}>Abbrechen</button>
+      </div>
+    </div>
+  );
+}
+
+/** Übertragene (abgegebene) und erhaltene Bildrechte; abgegebene lassen sich ganz oder je Medium entziehen. */
+function RechteListe({ mandant, rechte, melden, onGeaendert }: {
+  mandant: Mandant; rechte: { abgegeben: RechteUebertragung[]; erhalten: RechteUebertragung[] }; melden: (s: string) => void; onGeaendert: () => Promise<void>;
+}) {
+  async function entziehen(u: RechteUebertragung, medien: string[] | null) {
+    const grund = window.prompt(`Grund für den Entzug (sieht ${u.an_mandant_kurz} im Hinweis):`, 'Lizenz abgelaufen');
+    if (!grund?.trim()) return;
+    try {
+      await api('POST', `/rechte-uebertragungen/${u.id}/entziehen`, { grund, ...(medien ? { medien } : {}) });
+      melden(`Rechte entzogen. ${u.an_mandant_kurz} wird aufgefordert, seine Kunden zu informieren.`);
+      await onGeaendert();
+    } catch (e) { melden(fehlertext(e)); }
+  }
+  const karte = (u: RechteUebertragung, eigen: boolean) => (
+    <div key={u.id} className="kasten">
+      <div className="kopfzeile">
+        <div>
+          <b>{eigen ? `An ${u.an_mandant_kurz} · ${u.an_mandant_name}` : `Von ${u.mandant_kurz} · ${u.mandant_name}`}</b>
+          <div className="mu klein">übertragen {zeit(u.erstellt_am)} von {u.erstellt_von_name ?? '–'} · Kanäle: {u.kanaele.join(', ') || 'alle'} ·
+            {u.weitergabe_kunden ? ' Weitergabe an Kunden erlaubt' : ' keine Weitergabe an Kunden'}{u.notiz ? ` · ${u.notiz}` : ''}</div>
+        </div>
+        {eigen && u.entziehen && u.aktiv > 0 && <button className="btn klein gefahr" onClick={() => entziehen(u, null)}>Alle Rechte entziehen</button>}
+      </div>
+      <div className="tabellenrahmen"><table>
+        <thead><tr><th>Medium</th><th>Rechte (Abschrift)</th><th>Status</th><th></th></tr></thead>
+        <tbody>{u.medien.map((m) => {
+          const e = u.entzuege.find((x) => x.id === m.entzug_id);
+          return (
+            <tr key={m.medium_id}>
+              <td><b>{m.abschrift.titel}</b>{m.abschrift.artikelnummern.length > 0 && <div className="mu klein">Art. {m.abschrift.artikelnummern.join(', ')}</div>}</td>
+              <td className="klein">{m.abschrift.lizenzen.map((l) => `${l.bezeichnung}${l.rechteinhaber ? ` (${l.rechteinhaber})` : ''}, bis ${l.gueltig_bis ? tag(l.gueltig_bis) : 'unbefristet'}`).join('; ') || 'ohne Lizenz'}
+                {m.abschrift.bildnachweis && <div className="mu">{m.abschrift.bildnachweis}</div>}</td>
+              <td>{e ? <span className="chip aus" title={e.grund}>entzogen {zeit(e.entzogen_am)}{e.kunden_informiert_am ? ' · Kunden informiert' : ' · Kunden noch nicht informiert'}</span>
+                : <span className="chip ok">aktiv</span>}</td>
+              <td>{eigen && u.entziehen && !e && <button className="btn klein" onClick={() => entziehen(u, [m.medium_id])}>Entziehen</button>}</td>
+            </tr>
+          );
+        })}</tbody>
+      </table></div>
+    </div>
+  );
+  return (<>
+    <p className="mu" style={{ marginTop: 0 }}>Bildrechte von {mandant.kurz} an andere Mandanten übertragen Sie unter „Medien“: Bilder auswählen, dann
+      „Rechte an Mandanten übertragen“. Beim Entzug bekommt der Mandant einen Hinweis und eine Aufgabe, seine Kunden zu informieren.</p>
+    <h3>Abgegeben</h3>
+    {rechte.abgegeben.length ? rechte.abgegeben.map((u) => karte(u, true)) : <p className="leer">Noch keine Rechte an andere Mandanten übertragen.</p>}
+    <h3>Erhalten</h3>
+    {rechte.erhalten.length ? rechte.erhalten.map((u) => karte(u, false)) : <p className="leer">Keine Bildrechte von anderen Mandanten.</p>}
+  </>);
+}
+
+/** Hinweise an diesen Mandanten: Rechte wurden entzogen, Kunden informieren und quittieren. */
+function Hinweise({ hinweise, melden, onGeaendert }: { hinweise: RechteHinweis[]; melden: (s: string) => void; onGeaendert: () => Promise<void> }) {
+  async function quittieren(h: RechteHinweis) {
+    const notiz = window.prompt('Wie wurden die Kunden informiert? (optional)', h.kunden.length ? `${h.kunden.length} Kunden per E-Mail informiert` : '');
+    if (notiz == null) return;
+    try { await api('POST', `/rechte-hinweise/${h.id}/quittieren`, { notiz }); melden('Quittiert: Kunden informiert'); await onGeaendert(); }
+    catch (e) { melden(fehlertext(e)); }
+  }
+  if (!hinweise.length) return <p className="leer">Keine Hinweise. Hier erscheint es, wenn ein anderer Mandant Ihnen Bildrechte entzieht.</p>;
+  return (<>{hinweise.map((h) => (
+    <div key={h.id} className={`kasten${h.kunden_informiert_am ? '' : ' offen'}`}>
+      <b>{h.mandant_kurz} hat die Bildrechte an {h.medien.length} Medi{h.medien.length === 1 ? 'um' : 'en'} entzogen</b>
+      <div className="mu klein">{zeit(h.entzogen_am)} von {h.entzogen_von_name ?? '–'} · Grund: {h.grund}</div>
+      <ul className="klein">{h.medien.map((m) => <li key={m.medium_id}>{m.titel}{m.artikelnummern.length ? ` (Art. ${m.artikelnummern.join(', ')})` : ''}</li>)}</ul>
+      {!h.kunden_informiert_am && <p><b>Bitte informieren Sie alle Kunden, die diese Bilder von Ihnen bekommen haben:</b> Sie dürfen sie nicht mehr verwenden
+        und müssen sie aus Website, Shop, Social Media und Drucksachen entfernen.</p>}
+      <h4>Kunden mit Downloads aus Ihrem Shop ({h.kunden.length})</h4>
+      {h.kunden.length ? <ul className="klein">{h.kunden.map((k) => <li key={k.id}>{k.name}{k.firma ? `, ${k.firma}` : ''} · <a href={`mailto:${k.email}`}>{k.email}</a> · {k.downloads} Download{k.downloads === 1 ? '' : 's'}, zuletzt {zeit(k.zuletzt)}</li>)}</ul>
+        : <p className="mu klein">Keine Shop-Downloads. Denken Sie auch an Kunden, denen Sie die Bilder anders geschickt haben.</p>}
+      {h.kunden_informiert_am
+        ? <p className="chip ok">Kunden informiert {zeit(h.kunden_informiert_am)} von {h.kunden_informiert_von_name ?? '–'}{h.kunden_info_notiz ? ` · ${h.kunden_info_notiz}` : ''}</p>
+        : h.quittieren && <button className="btn pri" onClick={() => quittieren(h)}>Kunden informiert</button>}
+    </div>
+  ))}</>);
 }
