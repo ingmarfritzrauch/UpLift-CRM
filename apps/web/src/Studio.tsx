@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Reiterleiste, useReiterSortierer } from './Reiter';
 import {
   api, ApiFehler, EXTERN_ROLLEN, Ich, Lizenz, Mandant, Medienliste, Medium,
-  mediumHochladen, mediumUrl, Projekt, RECHTE, Rechte, tag,
+  anzeigbar, API_GRENZE, mediumHochladen, mediumUrl, Projekt, RECHTE, Rechte, STUDIO_ENDUNGEN, tag,
 } from './api';
+import { groesse } from './Dateiablage';
 
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion fehlgeschlagen');
 type Reiter = 'medien' | 'eingang' | 'lizenzen';
@@ -49,9 +50,10 @@ export function Studio({ ich, mandant, melden, onEinstellungen }: {
     let ok = 0;
     const probleme: string[] = [];
     for (const [i, d] of dateien.entries()) {
-      setStatus(`Lädt ${i + 1} von ${dateien.length}: ${d.name} …`);
+      const text = `Lädt ${i + 1} von ${dateien.length}: ${d.name} (${groesse(d.size)})`;
+      setStatus(`${text} …`);
       try {
-        const m = await mediumHochladen(mandant.id, d);
+        const m = await mediumHochladen(mandant.id, d, (a) => setStatus(`${text} … ${Math.round(a * 100)} %`));
         // Ist ein Projekt gewählt, wird das neue Medium gleich mit ihm verbunden.
         if (projekt && projekt !== 'ohne') await api('PATCH', `/medien/${m.id}`, { projekt_id: projekt });
         ok++;
@@ -97,10 +99,11 @@ export function Studio({ ich, mandant, melden, onEinstellungen }: {
           {reiter === 'medien' && daten?.rechte.hochladen && (
             <label className="ablage" style={{ marginBottom: 12 }}
               onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void hochladen([...e.dataTransfer.files]); }}>
-              <input type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf,video/mp4"
+              <input type="file" multiple accept={STUDIO_ENDUNGEN}
                 onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; void hochladen(f); }} />
               <span>Dateien hier ablegen oder klicken</span>
-              <small className="mu">JPEG, PNG, WebP, PDF oder MP4, je höchstens 32 MB. Beginnt der Dateiname mit der Artikelnummer
+              <small className="mu">Bilder (JPG, PNG, WebP, GIF, TIF, HEIC, PSD), Grafik (AI, EPS, INDD), PDF, DOCX, Videos (MP4, MOV, M4V, MKV, AVI, WebM)
+                und MP3, auch Filme mit mehreren GB. An NAV gehen Dateien bis 25 MB. Beginnt der Dateiname mit der Artikelnummer
                 („10012_Speck.jpg“), wird sie gleich eingetragen.</small>
             </label>
           )}
@@ -121,12 +124,13 @@ export function Studio({ ich, mandant, melden, onEinstellungen }: {
 function Vorschau({ m }: { m: Medium }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
-    if (!m.mime_typ.startsWith('image/')) return;
+    if (!anzeigbar(m)) return;
     let u: string | null = null;
     mediumUrl(m.id).then((x) => { u = x; setUrl(x); }).catch(() => undefined);
     return () => { if (u) URL.revokeObjectURL(u); };
-  }, [m.id, m.mime_typ, m.geaendert_am]);
-  return url ? <img src={url} alt={m.titel} /> : <span className="mu">{m.mime_typ === 'application/pdf' ? 'PDF' : m.mime_typ === 'video/mp4' ? 'Video' : '…'}</span>;
+  }, [m]);
+  const art = (m.datei_name.match(/\.([A-Za-z0-9]{1,6})$/)?.[1] ?? m.mime_typ.split('/')[1] ?? 'Datei').toUpperCase();
+  return url ? <img src={url} alt={m.titel} /> : <span className="mu">{art} · {groesse(m.groesse)}</span>;
 }
 
 function MediumKarte({ m, lizenzen, ich, projekte, melden, onGeaendert }: {
@@ -141,7 +145,8 @@ function MediumKarte({ m, lizenzen, ich, projekte, melden, onGeaendert }: {
   async function tun(fn: () => Promise<unknown>, ok: string) {
     try { await fn(); melden(ok); await onGeaendert(); } catch (e) { melden(fehlertext(e)); }
   }
-  const nav = m.mime_typ.startsWith('image/') && m.artikelnummern.length > 0;
+  const nav = m.artikelnummern.length > 0;
+  const zuGross = m.groesse > API_GRENZE;
   return (
     <article className="medium">
       <div className="bild"><Vorschau m={m} /></div>
@@ -150,7 +155,8 @@ function MediumKarte({ m, lizenzen, ich, projekte, melden, onGeaendert }: {
         <div className="chips">
           <Status r={m.rechte} bis={m.rechte_bis} />
           {m.artikelnummern.map((a) => <span key={a} className="chip">Art. {a}</span>)}
-          {nav && <span className={`chip ${['ok', 'warn'].includes(m.rechte) ? 'ok' : 'aus'}`}>{['ok', 'warn'].includes(m.rechte) ? 'an NAV' : 'für NAV gesperrt'}</span>}
+          {nav && (zuGross ? <span className="chip" title="Die Schnittstelle liefert Dateien bis 25 MB">nicht an NAV (über 25 MB)</span>
+            : <span className={`chip ${['ok', 'warn'].includes(m.rechte) ? 'ok' : 'aus'}`}>{['ok', 'warn'].includes(m.rechte) ? 'an NAV' : 'für NAV gesperrt'}</span>)}
           {m.extern_konto_id && <span className="chip" title="Upload über das Portal">von {m.extern_firma || m.extern_name}</span>}
           {m.pruefung !== 'ok' && <span className={`chip ${m.pruefung === 'offen' ? 'warn' : 'aus'}`}>{m.pruefung === 'offen' ? 'in Prüfung' : 'abgelehnt'}</span>}
           {m.shop && <span className={`chip ${m.pruefung === 'ok' && ['ok', 'warn'].includes(m.rechte) ? 'ok' : 'aus'}`}>im Shop</span>}

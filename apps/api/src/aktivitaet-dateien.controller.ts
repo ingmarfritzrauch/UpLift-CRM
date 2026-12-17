@@ -122,7 +122,7 @@ export class AktivitaetDateienController {
     const zielId = uuid(q[art], art);
     const inhalt = req.body;
     if (!Buffer.isBuffer(inhalt) || !inhalt.length) throw new BadRequestException('Die Datei ist leer.');
-    if (inhalt.length > MEDIUM_MAX) throw new BadRequestException('Die Datei ist größer als 32 MB.');
+    if (inhalt.length > MEDIUM_MAX) throw new BadRequestException('Die Datei ist größer als 25 MB.');
     const name = dateiname(req.header('x-dateiname'));
     const pfad = ordner(kopf(req, 'x-pfad', 700));
     const typ = kopf(req, 'x-typ', 100).toLowerCase().split(';')[0].trim() || 'application/octet-stream';
