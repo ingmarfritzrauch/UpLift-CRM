@@ -43,5 +43,8 @@
 .menue-tabelle input[type=checkbox] { width: 18px; height: 18px; }
 /* Reiter per Drag & Drop umsortieren (Reiter.tsx) */
 .reiter [draggable=true] { cursor: grab; }
-.reiter [draggable=true].ziel { box-shadow: inset 3px 0 0 var(--ac); }
+.reiter [draggable=true].ziel, .reiter.zieht .ziel { box-shadow: inset 3px 0 0 var(--ac); }
+.reiter [data-reiter] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.reiter.zieht { overflow-x: hidden; }
+.reiter.zieht [data-reiter] { opacity: .75; }
 .reiter .zuruecksetzen { margin-left: auto; color: var(--mu); }
