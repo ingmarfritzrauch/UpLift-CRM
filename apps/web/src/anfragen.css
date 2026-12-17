@@ -1,0 +1,178 @@
+/* Anfragen wie in SuperOffice: Seitenleiste, Überblick in vier Spalten, Anfragekarte mit Eigenschaften rechts. */
+.anf-bereich { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 14px; align-items: start; }
+.anf-bereich.eng { grid-template-columns: 34px minmax(0, 1fr); }
+.anf-auf { position: sticky; top: 8px; }
+.anf-seite { position: sticky; top: 8px; background: var(--card); border: 1px solid var(--ln); border-radius: 14px; padding: 12px; display: grid; gap: 10px;
+  max-height: calc(100vh - 100px); overflow: auto; }
+.anf-seite h2 { font-size: 20px; }
+.anf-seite h3 { font: 600 11px/1.2 Inter, system-ui, sans-serif; text-transform: uppercase; letter-spacing: .06em; color: var(--mu); margin: 6px 0 4px;
+  border-top: 1px solid var(--ln); padding-top: 10px; }
+.anf-schnell { position: relative; }
+.anf-schnell input { width: 100%; padding: 6px 10px; border: 1px solid var(--ln); border-radius: 999px; background: var(--bg); }
+.anf-treffer { position: absolute; z-index: 20; left: 0; right: -120px; top: 36px; background: var(--card); border: 1px solid var(--ln); border-radius: 10px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / .18); padding: 4px; display: grid; }
+.anf-treffer button, .anf-reiter button:first-child { display: flex; gap: 8px; align-items: flex-start; text-align: start; border: 0; background: none;
+  padding: 6px 8px; border-radius: 8px; cursor: pointer; width: 100%; }
+.anf-treffer button:hover, .anf-reiter:hover { background: var(--pn); }
+.anf-treffer span, .anf-reiter span { display: grid; min-width: 0; }
+.anf-treffer b, .anf-reiter b { font-weight: 500; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.anf-treffer small, .anf-reiter small { color: var(--mu); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.anf-menue { display: grid; gap: 2px; }
+.anf-menue button { border: 1px solid transparent; background: none; text-align: start; padding: 6px 10px; border-radius: 8px; cursor: pointer; display: flex; gap: 6px; align-items: center; }
+.anf-menue button:hover { background: var(--pn); }
+.anf-menue button.an { border-color: var(--ac); color: var(--ac); }
+.anf-zahl { margin-left: auto; background: var(--rot); color: #fff; border-radius: 999px; font-size: 11px; padding: 0 7px; }
+.anf-reiter { display: flex; align-items: center; border-radius: 8px; border: 1px solid transparent; }
+.anf-reiter.an { border-color: var(--ac); }
+.anf-reiter .x, .anf-krit .x, .anf-oder .x { border: 0; background: none; color: var(--mu); cursor: pointer; padding: 2px 8px; font-size: 16px; visibility: hidden; }
+.anf-reiter:hover .x, .anf-reiter.an .x, .anf-krit .x, .anf-oder .x { visibility: visible; }
+.anf-typ { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: 0 0 28px; border-radius: 50%; background: var(--pn); font-size: 14px; }
+.anf-status { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; font-size: 12px; border-radius: 999px; padding: 1px 9px;
+  background: color-mix(in srgb, #2f8f83 16%, transparent); color: light-dark(#1f5f57, #8fd3c9); }
+.anf-status.s-wv { background: color-mix(in srgb, #e6b300 22%, transparent); color: light-dark(#6a5200, #f0d27a); }
+.anf-status.s-fertig { background: var(--pn); color: var(--mu); }
+.anf-kopf { align-items: center; margin-bottom: 4px; }
+
+/* Überblick */
+.anf-spalten { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.anf-spalte { background: var(--card); border: 1px solid var(--ln); border-radius: 14px; padding: 10px; display: grid; gap: 2px; align-content: start;
+  max-height: calc(100vh - 170px); overflow: auto; }
+.anf-spalte h3 { font: 600 14px Inter, system-ui, sans-serif; margin: 2px 0 6px; }
+.anf-spalte .kopfzeile { align-items: center; flex-wrap: nowrap; }
+.anf-karte { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: center; text-align: start; width: 100%;
+  border: 0; background: none; padding: 7px 6px; border-radius: 10px; cursor: pointer; position: relative; }
+.anf-karte:hover { background: var(--pn); }
+.anf-karte .t { display: grid; gap: 2px; }
+.anf-karte .u { display: flex; gap: 6px; align-items: center; justify-content: space-between; min-width: 0; }
+.anf-karte .b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; }
+.anf-karte.ungelesen .b { font-weight: 700; }
+.anf-karte small { color: var(--mu); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.anf-karte .punkt { position: absolute; right: 2px; top: 14px; width: 7px; height: 7px; margin-top: -3px; border-radius: 50%; background: #2f8fd0; }
+@media (max-width: 1300px) { .anf-spalten { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Suche */
+.anf-kriterien { display: grid; gap: 8px; }
+.anf-krit { display: grid; grid-template-columns: 200px 160px minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
+.anf-krit select, .anf-krit input, .anf-werte select { padding: 6px 8px; border: 1px solid var(--ln); border-radius: 8px; background: var(--bg); }
+.anf-krit > select:first-child { background: color-mix(in srgb, var(--ac) 8%, var(--bg)); }
+.anf-werte { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; border: 1px solid var(--ln); border-radius: 8px; padding: 3px; }
+.anf-werte .chip { display: inline-flex; gap: 2px; align-items: center; color: var(--ink); }
+.anf-werte .chip button { border: 0; background: none; cursor: pointer; color: var(--mu); }
+.anf-werte select { border: 0; flex: 1; min-width: 140px; }
+.anf-oder { display: flex; align-items: center; justify-content: center; gap: 6px; border-top: 1px solid var(--ln); margin: 10px 0 2px; padding-top: 8px; }
+.anf-oder span { font-weight: 600; color: var(--mu); }
+.anf-kriterien > .btn.pri { justify-self: start; }
+.anf-fuss { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px solid var(--ln); padding-top: 10px; margin-top: 8px; }
+.anf-ergebnis { display: grid; gap: 10px; }
+.anf-ergebnis.mit { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; }
+.anf-vorschau { position: sticky; top: 8px; }
+.anf-vkopf { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 8px; }
+.anf-dl { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 4px 8px; margin: 0 0 10px; font-size: 13px; }
+.anf-dl dt { color: var(--mu); }
+.anf-dl dd { margin: 0; overflow-wrap: anywhere; }
+.anf-vorschau h4 { margin: 10px 0 6px; }
+
+/* Erwähnungen */
+.anf-leer { text-align: center; padding: 60px 10px; }
+.anf-erw { display: flex; gap: 10px; align-items: flex-start; border-top: 1px solid var(--ln); padding: 10px 0; }
+.anf-erw .t { display: grid; gap: 2px; text-align: start; flex: 1; border: 0; background: none; cursor: pointer; padding: 0; }
+.anf-erw.ungelesen b { color: var(--ac); }
+
+/* Anfragekarte */
+.anf-kopfkarte { margin-top: 0; }
+.anf-titel { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: flex-start; }
+.anf-titel h1 { font-size: clamp(20px, 2.4vw, 26px); }
+.anf-werkzeuge { display: flex; gap: 6px; align-items: center; }
+.anf-id { font-size: 18px; color: var(--mu); margin-right: 6px; white-space: nowrap; }
+.anf-id b { color: var(--ink); font-size: 22px; }
+.anf-icon { border: 1px solid transparent; background: none; border-radius: 50%; width: 34px; height: 34px; cursor: pointer; font-size: 17px; color: var(--mu); display: inline-grid; place-items: center; }
+.anf-icon:hover { border-color: var(--ln); background: var(--pn); }
+.anf-icon.an { color: #e8691f; }
+.anf-icon.klein { width: 26px; height: 26px; font-size: 14px; }
+.anf-menue-wrap { position: relative; }
+.anf-pop { position: absolute; right: 0; top: 38px; z-index: 30; background: var(--card); border: 1px solid var(--ln); border-radius: 10px; box-shadow: 0 10px 30px rgb(0 0 0 / .18);
+  display: grid; min-width: 210px; padding: 4px; }
+.anf-pop button { border: 0; background: none; text-align: start; padding: 7px 10px; border-radius: 6px; cursor: pointer; }
+.anf-pop button:hover:not(:disabled) { background: var(--pn); }
+.anf-pop button:disabled { opacity: .45; cursor: default; }
+.anf-pop .gefahr { color: var(--rot); }
+.anf-kurz { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 4px 12px; margin: 10px 0 0 40px; font-size: 14px; }
+.anf-kurz dt { color: var(--mu); }
+.anf-kurz dd { margin: 0; display: flex; gap: 6px; align-items: center; }
+.anf-koerper { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 10px; align-items: start; }
+.anf-haupt { display: grid; gap: 10px; align-content: start; }
+.anf-reiterleiste { justify-self: start; flex-wrap: wrap; }
+.anf-details { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 6px 12px; margin: 0; }
+.anf-details dt { color: var(--mu); }
+.anf-details dd { margin: 0; }
+.anf-details .rot { color: var(--rot); font-weight: 600; }
+.anf-verkn { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; }
+.anf-verkn .anf-karte { flex: 1; border: 1px solid var(--ln); }
+
+/* Nachrichten */
+.anf-nachrichten { display: grid; gap: 10px; }
+.anf-leiste-oben { display: flex; gap: 4px; align-items: center; background: var(--pn); border-radius: 10px; padding: 4px 8px; }
+.anf-msg { border-top: 1px solid var(--ln); padding-top: 8px; }
+.anf-msg header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.anf-av { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #2f6f7d; color: #fff; font-size: 11px; font-weight: 600; }
+.anf-msg.a-eingang .anf-av { background: #6b5fa5; }
+.anf-badge { font-size: 12px; border-radius: 999px; padding: 1px 9px; background: var(--pn); color: var(--mu); }
+.anf-badge.b-antwort { background: color-mix(in srgb, #e6b300 22%, transparent); color: light-dark(#6a5200, #f0d27a); }
+.anf-badge.b-notiz { background: color-mix(in srgb, #e6b300 35%, transparent); color: light-dark(#5a4300, #f0d27a); }
+.anf-badge.b-weiterleitung { background: color-mix(in srgb, var(--ac) 12%, transparent); color: var(--ac); }
+.anf-an { margin: 4px 0 0 64px; }
+.anf-text { white-space: pre-wrap; margin: 8px 0 4px 34px; padding: 12px 14px; border-radius: 10px; background: light-dark(#fffaf0, #1d1c17); overflow-wrap: anywhere; }
+.anf-msg.a-eingang .anf-text { background: var(--pn); }
+.anf-msg.a-notiz .anf-text { background: light-dark(#fff3c4, #2b2614); }
+.anf-editor { border: 1px solid var(--ln); border-radius: 12px; padding: 10px; display: grid; gap: 8px; background: var(--bg); }
+.anf-editor.notiz { background: light-dark(#fffbe6, #1f1c10); }
+.anf-editor-kopf { display: flex; gap: 8px; align-items: center; }
+.anf-editor-kopf input, .anf-cc { flex: 1; padding: 6px 10px; border: 1px solid var(--ln); border-radius: 8px; background: var(--bg); }
+.anf-editor-feld { position: relative; }
+.anf-editor textarea { width: 100%; padding: 10px; border: 1px solid var(--ln); border-radius: 8px; background: var(--bg); resize: vertical; }
+.anf-at { position: absolute; left: 10px; bottom: 10px; z-index: 5; background: var(--card); border: 1px solid var(--ln); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / .15); display: grid; padding: 4px; }
+.anf-at button { border: 0; background: none; text-align: start; padding: 5px 10px; border-radius: 6px; cursor: pointer; }
+.anf-at button:hover { background: var(--pn); }
+.anf-editor-fuss { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.anf-uhr { font-variant-numeric: tabular-nums; border: 1px solid var(--ln); border-radius: 8px; padding: 5px 10px; font-size: 13px; }
+
+/* rechte Seitenleiste */
+.anf-leiste { position: sticky; top: 8px; display: grid; grid-template-columns: minmax(0, 1fr) 40px; gap: 8px; padding: 12px 8px 12px 14px; margin-top: 0;
+  max-height: calc(100vh - 100px); }
+.anf-leiste-inhalt { overflow: auto; }
+.anf-leiste h3 { font: 600 14px Inter, system-ui, sans-serif; margin: 0 0 10px; }
+.anf-leiste-icons { display: grid; gap: 6px; align-content: start; border-left: 1px solid var(--ln); padding-left: 6px; }
+.anf-leiste-icons button { border: 0; background: none; border-radius: 50%; width: 32px; height: 32px; cursor: pointer; }
+.anf-leiste-icons button.an { background: color-mix(in srgb, var(--ac) 14%, transparent); }
+.anf-eig { display: grid; gap: 8px; }
+.anf-eig label { display: grid; gap: 3px; font-size: 12.5px; color: var(--mu); }
+.anf-eig select, .anf-eig input, .anf-vorlagen input { color: var(--ink); padding: 6px 8px; border: 1px solid var(--ln); border-radius: 8px; background: var(--bg); width: 100%; }
+.anf-wv { display: grid; gap: 6px; border: 1px dashed var(--ln); border-radius: 8px; padding: 8px; }
+.anf-wv .chips { margin: 0; }
+.anf-mini { display: grid; gap: 1px; text-align: start; width: 100%; border: 1px solid var(--ln); background: var(--bg); border-radius: 10px; padding: 7px 9px; margin-bottom: 6px; cursor: pointer; font-size: 13px; }
+.anf-mini.notiz { background: light-dark(#fff8dc, #24200f); }
+.anf-mini small { color: var(--mu); }
+.anf-vorlagen { display: grid; gap: 6px; }
+.anf-vorlage pre { white-space: pre-wrap; font: inherit; font-size: 13px; background: var(--pn); border-radius: 8px; padding: 8px; margin: 4px 0; }
+.anf-wahl { display: grid; gap: 4px; max-height: 50vh; overflow: auto; }
+.anf-wahl label.schalter { white-space: normal; }
+
+@media (max-width: 1100px) {
+  .anf-bereich { grid-template-columns: minmax(0, 1fr); }
+  .anf-bereich.eng { grid-template-columns: 34px minmax(0, 1fr); }
+.anf-auf { position: sticky; top: 8px; }
+.anf-seite { position: static; max-height: none; }
+  .anf-koerper { grid-template-columns: minmax(0, 1fr); }
+  .anf-leiste { position: static; max-height: none; }
+  .anf-ergebnis.mit { grid-template-columns: minmax(0, 1fr); }
+  .anf-krit { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 700px) { .anf-spalten { grid-template-columns: minmax(0, 1fr); } .anf-titel { grid-template-columns: auto minmax(0, 1fr); } .anf-werkzeuge { grid-column: 1 / -1; } }
+
+@media print {
+  .kopf, .navigator, .anf-seite, .anf-leiste, .anf-werkzeuge, .anf-reiterleiste, .anf-leiste-oben, .anf-editor, .meldung { display: none !important; }
+  .rumpf, .anf-bereich, .anf-koerper { display: block; }
+  .karte { border: 0; }
+}
+.anf-karte .u small { flex: 1 1 auto; }
+.anf-karte .u .anf-status { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }

@@ -26,10 +26,10 @@ insert into app.verkauf_position (mandant_id, verkauf_id, alternative_id, reihe,
 insert into app.anfrage (id, mandant_id, betreff, firma_id, person_id, verkauf_id, kategorie, prioritaet, status, eingang, anliegen, erstellt_von)
 values
   ('00000000-0000-4000-f400-000000000001', '00000000-0000-4000-a000-000000000001', 'Reklamation Lieferung', '00000000-0000-4000-c000-000000000001',
-   '00000000-0000-4000-d000-000000000002', '00000000-0000-4000-f300-000000000001', 'Reklamation', 'Hoch', 'In Bearbeitung', current_date - 3,
+   '00000000-0000-4000-d000-000000000002', '00000000-0000-4000-f300-000000000001', 'Reklamation', 'Hoch', 'Zu bearbeiten', current_date - 3,
    'Zwei Kartons Alpenschinken mit beschädigter Folie angekommen.', '00000000-0000-4000-b000-000000000003'),
   ('00000000-0000-4000-f400-000000000002', '00000000-0000-4000-a000-000000000001', 'Muster für Neueröffnung', '00000000-0000-4000-c000-000000000002',
-   null, null, 'Muster', 'Normal', 'Neu', current_date - 1, 'Bitte Muster der Thekenware für die Eröffnung im März.', '00000000-0000-4000-b000-000000000003');
+   null, null, 'Muster', 'Normal', 'Zu bearbeiten', current_date - 1, 'Bitte Muster der Thekenware für die Eröffnung im März.', '00000000-0000-4000-b000-000000000003');
 
 insert into app.anfrage_nachricht (mandant_id, anfrage_id, von, text, datum, erstellt_von) values
   ('00000000-0000-4000-a000-000000000001', '00000000-0000-4000-f400-000000000001', 'wir',

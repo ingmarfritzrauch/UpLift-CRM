@@ -388,18 +388,41 @@ export type VerkaufVersion = {
   aktivitaet_id: string | null; datei_name: string | null;
 };
 export type Anfrage = {
-  id: string; mandant_id: string; mandant_kurz: string; mandant_farbe: string; betreff: string;
-  firma_id: string | null; firma: string | null; person_id: string | null; person: string | null; verkauf_id: string | null; verkauf: string | null;
-  kategorie: string; prioritaet: string; status: string; eingang: string; anliegen: string | null; aktivitaeten: number;
+  id: string; nummer: number; mandant_id: string; mandant_kurz: string; mandant_farbe: string; betreff: string;
+  firma_id: string | null; firma: string | null; person_id: string | null; person: string | null; person_vorname: string | null;
+  person_email: string | null; person_telefon: string | null; person_mobil: string | null; verkauf_id: string | null; verkauf: string | null;
+  projekt_id: string | null; projekt: string | null; eigentuemer_id: string | null; eigentuemer: string | null;
+  kategorie: string; typ: string; prioritaet: string; status: AnfrageStatus; zugriff: 'Intern' | 'Extern';
+  kundennummer: string | null; lieferschein: string | null; fertig_bis: string | null; frist: string | null; wiedervorlage_am: string | null;
+  abgeschlossen_am: string | null; beantwortet_am: string | null; spam: boolean; eingang: string; anliegen: string | null; aktivitaeten: number;
+  nachrichten_anzahl: number; letzte_nachricht_am: string; favorit: boolean; ungelesen: boolean;
   erstellt_am: string; erstellt_von_name: string | null; geaendert_am: string | null;
   rechte: { bearbeiten: boolean; loeschen: boolean };
 };
-export type AnfrageNachricht = { id: string; von: 'kunde' | 'wir'; text: string; datum: string; erstellt_von_name: string | null };
+export type AnfrageStatus = 'Zu bearbeiten' | 'Wiedervorlage' | 'Erledigt';
+export type AnfrageNachricht = {
+  id: string; von: 'kunde' | 'wir'; art: 'eingang' | 'antwort' | 'weiterleitung' | 'notiz'; intern: boolean; an: string | null; cc: string | null;
+  text: string; datum: string; sekunden: number; markiert: boolean; erstellt_von: string | null; erstellt_von_name: string | null; erstellt_am: string;
+};
+export type AnfrageListenwerte = {
+  typen: string[]; kategorien: string[]; prioritaeten: string[]; eskalation_tage: Record<string, number>; status: AnfrageStatus[];
+  zugriff: string[]; suchfelder: Record<string, 'liste' | 'text' | 'datum' | 'zahl'>; operatoren: Record<string, string[]>; platzhalter: string[];
+};
+export type AnfrageKriterium = { feld: string; op: string; werte: string[] };
+export type Erwaehnung = {
+  id: string; anfrage_id: string; nummer: number; betreff: string; status: string; firma: string | null; gelesen: boolean;
+  erstellt_am: string; von: string | null; text: string;
+};
+export type Antwortvorlage = { id: string; name: string; text: string };
+export type AnfrageProtokoll = {
+  zeit: string; benutzer: string | null; tabelle: string; aktion: 'insert' | 'update' | 'delete'; art: string | null;
+  felder: { feld: string; alt: unknown; neu: unknown }[];
+};
 export type VerkaufDetail = Verkauf & {
   alternativen: VerkaufAlternative[]; versionen: VerkaufVersion[]; naechste_version: number;
   aktivitaeten: ProjektAktivitaet[]; anfragen: Anfrage[]; medien: Medium[];
 };
-export type AnfrageDetail = Anfrage & { nachrichten: AnfrageNachricht[]; aktivitaeten: ProjektAktivitaet[] };
+export type AnfrageDetail = Anfrage & { nachrichten: AnfrageNachricht[]; aktivitaeten: ProjektAktivitaet[]; verknuepft: Anfrage[] };
 export type VerkaufListenwerte = {
   phasen: string[]; prozent: Record<string, number>; verlust_kategorien: string[]; anfrage_kategorien: string[];
   prioritaeten: string[]; anfrage_status: string[];
