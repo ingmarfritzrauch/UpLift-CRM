@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Post, Query, UseGuards,
+  BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Post, Put, Query, UseGuards,
 } from '@nestjs/common';
 import { AuthGuard, BenutzerId } from './auth';
 import { DbService } from './db.service';
@@ -16,12 +16,35 @@ export class StammController {
     return this.db.alsBenutzer(b, async (c) => {
       const ich = await c.query('select id, name, email, kuerzel from app.benutzer where id = $1', [b]);
       const mandanten = await c.query(
-        `select m.id, m.name, m.kurz, m.farbe, bm.rolle, app.menue(m.id) as menue
+        `select m.id, m.name, m.kurz, m.farbe, bm.rolle, app.menue(m.id) as menue, app.darf_recht(m.id, 'exportieren') as exportieren
          from app.benutzer_mandant bm join app.mandant m on m.id = bm.mandant_id
          where bm.benutzer_id = $1 order by m.kurz`,
         [b],
       );
-      return { ...ich.rows[0], mandanten: mandanten.rows };
+      const reiter = await c.query('select ansicht, reihenfolge from app.benutzer_reiter where benutzer_id = $1', [b]);
+      return { ...ich.rows[0], mandanten: mandanten.rows, reiter: Object.fromEntries(reiter.rows.map((r) => [r.ansicht, r.reihenfolge])) };
+    });
+  }
+
+  /** Eigene Reihenfolge der Reiter einer Ansicht speichern; eine leere Liste stellt die Standardreihenfolge wieder her. */
+  @Put('ich/reiter/:ansicht')
+  reiter(@BenutzerId() b: string, @Param('ansicht') ansicht: string, @Body() body: unknown) {
+    if (!/^[a-z][a-z0-9_-]{0,39}$/.test(ansicht)) throw new BadRequestException('Ungültige Ansicht.');
+    const r = (body as { reihenfolge?: unknown } | null)?.reihenfolge;
+    if (!Array.isArray(r) || r.length > 40 || r.some((x) => typeof x !== 'string' || !/^[a-z][a-z0-9_-]{0,39}$/.test(x))) {
+      throw new BadRequestException('reihenfolge muss eine Liste von Reiter-Namen sein.');
+    }
+    const folge = [...new Set(r as string[])];
+    return this.db.alsBenutzer(b, async (c) => {
+      if (!folge.length) await c.query('delete from app.benutzer_reiter where benutzer_id = $1 and ansicht = $2', [b, ansicht]);
+      else {
+        await c.query(
+          `insert into app.benutzer_reiter (benutzer_id, ansicht, reihenfolge) values ($1, $2, $3)
+           on conflict (benutzer_id, ansicht) do update set reihenfolge = excluded.reihenfolge, geaendert_am = now()`,
+          [b, ansicht, folge],
+        );
+      }
+      return { ansicht, reihenfolge: folge };
     });
   }
 

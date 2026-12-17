@@ -4,6 +4,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
+import type { PoolClient } from 'pg';
 import { AuthGuard, BenutzerId } from './auth';
 import { DbService } from './db.service';
 import { uuid } from './eingabe';
@@ -42,6 +43,25 @@ export class BereichGuard implements CanActivate {
   }
 }
 
+/** Funktionsrechte; muss zu app.rechte() in db/migrations/013_exportrecht.sql passen. */
+export const RECHTE = ['exportieren'] as const;
+
+function rechteWerte(body: unknown, nullErlaubt: boolean): [string, boolean | null][] {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException('Ungültige Anfrage.');
+  const werte = Object.entries(body as Record<string, unknown>);
+  if (!werte.length) throw new BadRequestException('Kein Recht angegeben.');
+  for (const [k, v] of werte) {
+    if (!(RECHTE as readonly string[]).includes(k)) throw new BadRequestException(`Unbekanntes Recht: ${k}.`);
+    if (typeof v !== 'boolean' && !(nullErlaubt && v === null)) throw new BadRequestException(`Recht ${k} braucht true oder false${nullErlaubt ? ' (oder null)' : ''}.`);
+  }
+  return werte as [string, boolean | null][];
+}
+
+async function verwaltenPruefen(c: PoolClient, m: string) {
+  const darf = (await c.query('select app.darf_loeschen($1) as d', [m])).rows[0].d as boolean;
+  if (!darf) throw new ForbiddenException('Menüpunkte und Rechte verwalten dürfen nur Mandantenleiter und Administratoren.');
+}
+
 function bereichsliste(v: unknown, feld: string): BereichName[] {
   if (v === undefined) return [];
   if (!Array.isArray(v) || v.some((x) => typeof x !== 'string' || !(BEREICHE as readonly string[]).includes(x))) {
@@ -73,7 +93,20 @@ export class MenueController {
         [m],
       );
       const rollen = Object.fromEntries(ROLLEN.map((r) => [r, aus.rows.filter((x) => x.rolle === r).map((x) => x.bereich)]));
-      return { bereiche: BEREICHE, rollen, benutzer: ben.rows };
+      // Funktionsrechte (bisher: exportieren): wirksamer Wert je Rolle, Ausnahme je Benutzer (null = wie Rolle)
+      const rr = await c.query(
+        `select r.rolle::text as rolle, x.recht,
+                coalesce((select erlaubt from app.recht_rolle where mandant_id = $1 and rolle = r.rolle and recht = x.recht),
+                         app.recht_standard(r.rolle, x.recht)) as erlaubt
+         from unnest(enum_range(null::app.rolle)) r(rolle), unnest(app.rechte()) x(recht)`,
+        [m],
+      );
+      const rb = await c.query('select benutzer_id, recht, erlaubt from app.recht_benutzer where mandant_id = $1', [m]);
+      const rechte = Object.fromEntries(ROLLEN.map((r) => [r, Object.fromEntries(rr.rows.filter((x) => x.rolle === r).map((x) => [x.recht, x.erlaubt]))]));
+      const benutzer = ben.rows.map((u) => ({
+        ...u, rechte: Object.fromEntries(rb.rows.filter((x) => x.benutzer_id === u.id).map((x) => [x.recht, x.erlaubt])),
+      }));
+      return { bereiche: BEREICHE, rollen, rechte, benutzer };
     });
   }
 
@@ -91,6 +124,49 @@ export class MenueController {
         await c.query('insert into app.menue_rolle_aus (mandant_id, rolle, bereich) select $1, $2, unnest($3::text[])', [m, rolle, aus]);
       }
       return { rolle, aus };
+    });
+  }
+
+  /** Funktionsrecht einer Rolle setzen, z. B. { exportieren: false }. */
+  @Put('mandanten/:id/rechte/rollen/:rolle')
+  rechtRolle(@BenutzerId() b: string, @Param('id') idRoh: string, @Param('rolle') rolle: string, @Body() body: unknown) {
+    const m = uuid(idRoh);
+    if (!(ROLLEN as readonly string[]).includes(rolle)) throw new BadRequestException('Unbekannte Rolle.');
+    const werte = rechteWerte(body, false);
+    return this.db.alsBenutzer(b, async (c) => {
+      await verwaltenPruefen(c, m);
+      for (const [recht, erlaubt] of werte) {
+        await c.query(
+          `insert into app.recht_rolle (mandant_id, rolle, recht, erlaubt) values ($1, $2, $3, $4)
+           on conflict (mandant_id, rolle, recht) do update set erlaubt = excluded.erlaubt`,
+          [m, rolle, recht, erlaubt],
+        );
+      }
+      return Object.fromEntries(werte);
+    });
+  }
+
+  /** Ausnahme eines Benutzers bei einem Funktionsrecht: true = erlauben, false = sperren, null = wie Rolle. */
+  @Put('mandanten/:id/rechte/benutzer/:benutzer')
+  rechtBenutzer(@BenutzerId() b: string, @Param('id') idRoh: string, @Param('benutzer') bRoh: string, @Body() body: unknown) {
+    const m = uuid(idRoh);
+    const u = uuid(bRoh, 'benutzer');
+    const werte = rechteWerte(body, true);
+    return this.db.alsBenutzer(b, async (c) => {
+      await verwaltenPruefen(c, m);
+      const mitglied = await c.query('select 1 from app.benutzer_mandant where benutzer_id = $1 and mandant_id = $2', [u, m]);
+      if (!mitglied.rowCount) throw new BadRequestException('Der Benutzer gehört nicht zu diesem Mandanten.');
+      for (const [recht, erlaubt] of werte) {
+        if (erlaubt === null) await c.query('delete from app.recht_benutzer where benutzer_id = $1 and mandant_id = $2 and recht = $3', [u, m, recht]);
+        else {
+          await c.query(
+            `insert into app.recht_benutzer (benutzer_id, mandant_id, recht, erlaubt) values ($1, $2, $3, $4)
+             on conflict (benutzer_id, mandant_id, recht) do update set erlaubt = excluded.erlaubt, geaendert_von = app.aktueller_benutzer(), geaendert_am = now()`,
+            [u, m, recht, erlaubt],
+          );
+        }
+      }
+      return Object.fromEntries(werte);
     });
   }
 
