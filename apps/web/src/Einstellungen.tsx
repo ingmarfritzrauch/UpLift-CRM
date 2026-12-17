@@ -37,7 +37,7 @@ export function Einstellungen({ mandant, melden, onMenueGeaendert }: { mandant: 
   const reiterListe: [Reiter, string][] = [
     ['shop', 'Medien-Shop'], ['einbindung', 'Einbindung in die Website'], ['nutzung', 'Nutzungslizenz & Downloads'],
     ['externe', 'Externe & Portal'], ...(medien?.rechte.schnittstelle ? [['schnittstelle', 'Schnittstelle (NAV)'] as [Reiter, string]] : []),
-    ...(mandant.rolle === 'mandantenleiter' || mandant.rolle === 'administrator' ? [['menue', 'Menüpunkte & Benutzer'] as [Reiter, string]] : []),
+    ...(mandant.rolle === 'mandantenleiter' || mandant.rolle === 'administrator' ? [['menue', 'Menüpunkte, Rechte & Benutzer'] as [Reiter, string]] : []),
   ];
   return (
     <section className="einstellungen">

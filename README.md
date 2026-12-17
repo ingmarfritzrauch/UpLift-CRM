@@ -30,7 +30,11 @@ Eine Freigabe „bearbeiten“ erlaubt Änderungen, aber kein Löschen; sie gilt
 
 ### Menüpunkte je Rolle und Benutzer
 
-Damit niemand mit Bereichen überfordert wird, die er nicht braucht, legen Mandantenleiter und Administratoren unter **Einstellungen → Menüpunkte & Benutzer** je Mandant fest, welche Menüpunkte jede Rolle sieht. Für einzelne Benutzer gibt es Ausnahmen (zusätzlich freischalten oder ausblenden), ebenfalls je Mandant. Ohne Einstellung sieht jeder alles. Ausgeblendete Bereiche sperrt auch die API (Listen und Anlegen im Bereich); was jemand mit Daten darf, regelt weiter die Rolle. „Einstellungen“ bleibt für Mandantenleiter und Administratoren immer sichtbar.
+Damit niemand mit Bereichen überfordert wird, die er nicht braucht, legen Mandantenleiter und Administratoren unter **Einstellungen → Menüpunkte, Rechte & Benutzer** je Mandant fest, welche Menüpunkte jede Rolle sieht. Für einzelne Benutzer gibt es Ausnahmen (zusätzlich freischalten oder ausblenden), ebenfalls je Mandant. Ohne Einstellung sieht jeder alles. Ausgeblendete Bereiche sperrt auch die API (Listen und Anlegen im Bereich); was jemand mit Daten darf, regelt weiter die Rolle. „Einstellungen“ bleibt für Mandantenleiter und Administratoren immer sichtbar.
+
+### Daten exportieren
+
+Exportieren (Firmen- und Projektliste als CSV für Excel) ist ein Recht. Standard: Mandantenleiter und Administratoren dürfen, Vertrieb und Leser nicht. Unter **Einstellungen → Menüpunkte, Rechte & Benutzer** lässt es sich je Mandant für jede Rolle ändern und für einzelne Benutzer erlauben oder sperren. Ohne das Recht fehlt der Knopf „⇩ Exportieren“, und die API (`/api/export/…`) antwortet mit 403.
 
 ### Reiter selbst anordnen
 

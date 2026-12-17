@@ -16,7 +16,7 @@ export class StammController {
     return this.db.alsBenutzer(b, async (c) => {
       const ich = await c.query('select id, name, email, kuerzel from app.benutzer where id = $1', [b]);
       const mandanten = await c.query(
-        `select m.id, m.name, m.kurz, m.farbe, bm.rolle, app.menue(m.id) as menue
+        `select m.id, m.name, m.kurz, m.farbe, bm.rolle, app.menue(m.id) as menue, app.darf_recht(m.id, 'exportieren') as exportieren
          from app.benutzer_mandant bm join app.mandant m on m.id = bm.mandant_id
          where bm.benutzer_id = $1 order by m.kurz`,
         [b],

@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { api, ApiFehler, FirmaZeile, Mandant } from './api';
+import { api, ApiFehler, exportieren, FirmaZeile, Mandant } from './api';
 
 export function Firmenliste({ mandant, onOeffnen }: { mandant: Mandant; onOeffnen: (id: string) => void }) {
   const [zeilen, setZeilen] = useState<FirmaZeile[] | null>(null);
@@ -28,6 +28,11 @@ export function Firmenliste({ mandant, onOeffnen }: { mandant: Mandant; onOeffne
         </div>
         <input type="search" className="filter" placeholder="Liste filtern" value={filter}
           onChange={(e) => setFilter(e.target.value)} aria-label="Liste filtern" />
+        {mandant.exportieren && (
+          <button className="btn" title="Alle Firmen dieses Mandanten als CSV für Excel"
+            onClick={() => exportieren('firmen', mandant.id, `Firmen ${mandant.kurz}.csv`).catch((e) => setFehler(e instanceof ApiFehler ? e.message : 'Export fehlgeschlagen'))}>
+            ⇩ Exportieren</button>
+        )}
       </div>
       {fehler && <p className="fehler">{fehler}</p>}
       {zeilen && !zeilen.length && <p className="leer">Keine Firmen.</p>}
