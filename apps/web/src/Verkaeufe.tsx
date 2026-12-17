@@ -13,6 +13,7 @@ export const leerZuNull = (o: Record<string, FormDataEntryValue>) =>
   Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'string' && v.trim() === '' ? null : v]));
 const heute = () => new Date().toISOString().slice(0, 10);
 const STATUS_NAME: Record<VerkaufStatus, string> = { offen: 'Offen', gewonnen: 'Verkauft', verloren: 'Verloren' };
+const zeitpunkt = (s: string) => new Date(s).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 const LEER: VerkaufListenwerte = { phasen: [], prozent: {}, verlust_kategorien: [], anfrage_kategorien: [], prioritaeten: [], anfrage_status: [] };
 function useListenwerte() {
@@ -232,17 +233,17 @@ export function Verkaufskarte({ id, ich, mandant, onZurueck, onGeloescht, onAnfr
     <section>
       <button className="lnk" onClick={onZurueck}>‹ Zurück zur Liste</button>
       <form className="karte" onSubmit={speichern}>
-        <div className="kartenkopf">
-          <div>
-            <div className="mu klein">Verkauf</div>
-            {bearbeiten ? <input className="kt" name="titel" defaultValue={v.titel} required aria-label="Titel" /> : <h1>{v.titel}</h1>}
-            <div className="chips">
-              <span className="mk" style={{ '--c': v.mandant_farbe } as React.CSSProperties}>{v.mandant_kurz}</span>
-              <span className="chip">{STATUS_NAME[v.status]}</span>
-              <span className="chip">{eur(v.umsatz)}{v.wahrscheinlichkeit != null && v.status === 'offen' ? ` · ${v.wahrscheinlichkeit} %` : ''}</span>
-              {v.verlust_kategorie && <span className="chip warn">Verloren: {v.verlust_kategorie}{v.verlust_grund ? ` – ${v.verlust_grund}` : ''}</span>}
+        <div className="kartenkopf vk-kopf">
+          <div className="vk-titel">
+            <span className="vk-symbol" aria-hidden="true">€</span>
+            <div>
+              {bearbeiten ? <input className="kt" name="titel" defaultValue={v.titel} required aria-label="Titel" /> : <h1>{v.titel}</h1>}
+              <div className="chips">
+                <span className="mk" style={{ '--c': v.mandant_farbe } as React.CSSProperties}>{v.mandant_kurz}</span>
+              </div>
             </div>
           </div>
+          {!bearbeiten && <div className="vk-betrag" title="Umsatz">{eur(v.umsatz)}</div>}
           <div className="aktionen">
             {bearbeiten ? (<>
               <button type="button" className="btn" onClick={() => { setBearbeiten(false); setFirmaId(v.firma_id ?? ''); }}>Abbrechen</button>
@@ -253,15 +254,6 @@ export function Verkaufskarte({ id, ich, mandant, onZurueck, onGeloescht, onAnfr
             </>)}
           </div>
         </div>
-        {!bearbeiten && (
-          <div className="stufen" role="group" aria-label="Stufe">
-            {werte.phasen.map((p, i) => (
-              <button type="button" key={p} disabled={!r.bearbeiten} aria-pressed={p === v.phase}
-                className={p === v.phase ? (p === 'verloren' ? 'an verloren' : 'an') : i < pi && pi < 7 ? 'vorbei' : ''}
-                onClick={() => p !== v.phase && stufe(p)}>{p}</button>
-            ))}
-          </div>
-        )}
         {bearbeiten ? (
           <>
             <FirmaPerson stamm={stamm} firmaId={firmaId} setFirmaId={setFirmaId} personId={v.person_id} />
@@ -279,15 +271,39 @@ export function Verkaufskarte({ id, ich, mandant, onZurueck, onGeloescht, onAnfr
             <label>Notiz<textarea name="notiz" rows={3} defaultValue={v.notiz ?? ''} /></label>
           </>
         ) : (
-          <dl className="felder">
-            <div><dt>Firma</dt><dd>{v.firma || '–'}</dd></div>
-            <div><dt>Kontaktperson</dt><dd>{v.person || '–'}</dd></div>
-            <div><dt>Kundenkonto (ERP)</dt><dd>{v.kundenkonto ? `${v.gesellschaft} ${v.kundenkonto}${v.preisliste ? ` · Preisliste ${v.preisliste}` : ''}` : '–'}</dd></div>
-            <div><dt>Projekt oder Kampagne</dt><dd>{v.projekt || '–'}</dd></div>
-            <div><dt>Abschluss bis</dt><dd>{tag(v.abschluss_bis) || '–'}</dd></div>
-            <div><dt>Verkäufer</dt><dd>{v.besitzer || '–'}</dd></div>
-            {v.notiz && <div><dt>Notiz</dt><dd>{v.notiz}</dd></div>}
-          </dl>
+          <div className="vk-spalten">
+            <dl className="vk-felder">
+              <div><dt>Firma</dt><dd>{v.firma || '–'}</dd></div>
+              <div><dt>Kundenkonto (ERP)</dt><dd>{v.kundenkonto ? `${v.gesellschaft} ${v.kundenkonto}${v.preisliste ? ` · Preisliste ${v.preisliste}` : ''}` : '–'}</dd></div>
+              <div><dt>Person</dt><dd>{v.person || '–'}</dd></div>
+              <div><dt>Projekt</dt><dd>{v.projekt || '–'}</dd></div>
+              {v.notiz && <div><dt>Notiz</dt><dd>{v.notiz}</dd></div>}
+            </dl>
+            <dl className="vk-felder">
+              <div><dt>Besitzer</dt><dd>{v.besitzer || '–'}</dd></div>
+              <div><dt>Abschluss bis</dt><dd>{tag(v.abschluss_bis) || '–'}</dd></div>
+              <div><dt>Stufe</dt><dd>
+                <span className="vk-stufen" role="group" aria-label="Stufe">
+                  {werte.phasen.map((p, i) => {
+                    const an = p === v.phase;
+                    return (
+                      <button type="button" key={p} disabled={!r.bearbeiten} aria-pressed={an} title={p} aria-label={p}
+                        className={(an ? (p === 'verloren' ? 'an verloren' : 'an') : i < pi && pi < 7 ? 'vorbei' : '') + (i === 7 ? ' trenn' : '')}
+                        onClick={() => !an && stufe(p)}>{an ? p : i + 1 <= 7 ? i + 1 : p === 'verkauft' ? '✓' : '✕'}</button>
+                    );
+                  })}
+                  {v.wahrscheinlichkeit != null && v.status === 'offen' && <b className="vk-pz">{v.wahrscheinlichkeit} %</b>}
+                </span>
+                {v.verlust_kategorie && <div className="mu klein">Verloren: {v.verlust_kategorie}{v.verlust_grund ? ` – ${v.verlust_grund}` : ''}</div>}
+              </dd></div>
+            </dl>
+          </div>
+        )}
+        {!bearbeiten && (
+          <div className="vk-fuss">
+            <label className="schalter"><input type="checkbox" disabled checked={v.status !== 'offen'} readOnly /> Abgeschlossen{v.abgeschlossen_am ? ` am ${zeitpunkt(v.abgeschlossen_am)}` : ''}</label>
+            <span className="mu">Aktualisiert: {zeitpunkt(v.geaendert_am ?? v.erstellt_am)} {v.geaendert_von_name ?? v.erstellt_von_name ?? ''}</span>
+          </div>
         )}
       </form>
 
