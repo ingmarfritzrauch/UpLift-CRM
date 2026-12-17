@@ -22,6 +22,8 @@ Im Testzugang kann jeder, der das Passwort kennt, als beliebiger Testbenutzer ar
 | `AUTH_MODUS` | Testzugang | `dev` = Testbenutzer wählbar. Im Betrieb nur zusammen mit `TESTZUGANG_PASSWORT` erlaubt, sonst startet der Server nicht. |
 | `TESTZUGANG_PASSWORT` | Testzugang | Mindestens 16 Zeichen. Der Browser fragt es beim ersten Aufruf ab (Benutzername beliebig). |
 | `BEISPIELDATEN` | nein | `1` lädt die erfundenen Beispieldaten einmalig. Nur im Testzugang. |
+| `ANTHROPIC_API_KEY` | nein | Schlüssel für die KI-Hilfe (Claude API von Anthropic). Ohne ihn zeigt die Hilfe „noch nicht eingerichtet“; der Rest läuft normal. Siehe [ki-hilfe.md](ki-hilfe.md). |
+| `HILFE_MODELL` | nein | Modell der KI-Hilfe, Standard `claude-opus-5-5`. |
 | `PORT` | nein | Standard 3000. |
 
 `/api/gesundheit` ist ohne Passwort erreichbar und dient der Plattform als Lebenszeichen.
