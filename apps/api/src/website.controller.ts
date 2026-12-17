@@ -41,7 +41,7 @@ export function zeitraum(von?: string, bis?: string, heute = new Date()): [strin
 type Zeile = {
   id: string; titel: string; datum: string; beginn: string | null; ende: string | null; dauer_min: number | null;
   markt: string | null; strasse: string | null; plz: string | null; stadt: string | null; land: string | null; ort: string | null;
-  text: string | null; geaendert_am: Date;
+  text: string | null; herstellermarke: string | null; eigenmarke: string | null; kundenmarke: string | null; geaendert_am: Date;
 };
 
 const hhmm = (t: string | null) => (t ? t.slice(0, 5) : null);
@@ -58,6 +58,7 @@ export function eintrag(r: Zeile) {
     adresse: r.markt ? { strasse: r.strasse, plz: r.plz, ort: r.stadt, land: r.land?.trim() || null } : null,
     ort: r.ort,
     text: r.text,
+    marken: [r.herstellermarke, r.eigenmarke, r.kundenmarke].filter((x): x is string => !!x),
     geaendert_am: r.geaendert_am,
   };
 }
@@ -99,7 +100,8 @@ export function kalender(name: string, liste: ReturnType<typeof eintrag>[], host
     }
     z.push(`SUMMARY:${icsText(e.titel)}`);
     if (ort) z.push(`LOCATION:${icsText(ort)}`);
-    if (e.text) z.push(`DESCRIPTION:${icsText(e.text)}`);
+    const beschr = [e.marken.length ? `Marken: ${e.marken.join(', ')}` : '', e.text ?? ''].filter(Boolean).join('\n');
+    if (beschr) z.push(`DESCRIPTION:${icsText(beschr)}`);
     z.push('END:VEVENT');
   }
   z.push('END:VCALENDAR');
@@ -117,7 +119,7 @@ var s=document.currentScript;if(!s)return;var u=s.src.replace(/\.js(\?.*)?$/,'')
 var ziele=document.querySelectorAll('[data-uplift-verkostungen]');
 if(!ziele.length){var d=document.createElement('div');d.setAttribute('data-uplift-verkostungen','');s.parentNode.insertBefore(d,s.nextSibling);ziele=[d]}
 if(!document.getElementById('upl-vk-stil')){var st=document.createElement('style');st.id='upl-vk-stil';
-st.textContent='.upl-vk{display:grid;gap:12px;font:inherit}.upl-vk-k{display:grid;grid-template-columns:76px 1fr;gap:14px;align-items:start;padding:14px 16px;border:1px solid rgba(0,0,0,.12);border-radius:14px;background:#fff}.upl-vk-d{display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:10px;background:#d6001c;color:#fff;padding:8px 4px;line-height:1.1;text-align:center}.upl-vk-d b{font-size:26px}.upl-vk-d small{font-size:12px;text-transform:uppercase;letter-spacing:.04em}.upl-vk-t{margin:0 0 4px;font-size:17px}.upl-vk-m{margin:0;color:rgba(0,0,0,.65);font-size:14px}.upl-vk-x{margin:6px 0 0;font-size:14px}.upl-vk-leer{color:rgba(0,0,0,.6)}';
+st.textContent='.upl-vk{display:grid;gap:12px;font:inherit}.upl-vk-k{display:grid;grid-template-columns:76px 1fr;gap:14px;align-items:start;padding:14px 16px;border:1px solid rgba(0,0,0,.12);border-radius:14px;background:#fff}.upl-vk-d{display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:10px;background:#d6001c;color:#fff;padding:8px 4px;line-height:1.1;text-align:center}.upl-vk-d b{font-size:26px}.upl-vk-d small{font-size:12px;text-transform:uppercase;letter-spacing:.04em}.upl-vk-t{margin:0 0 4px;font-size:17px}.upl-vk-m{margin:0;color:rgba(0,0,0,.65);font-size:14px}.upl-vk-x{margin:6px 0 0;font-size:14px}.upl-vk-mk{margin:4px 0 0;font-size:13px;font-weight:600;color:#d6001c}.upl-vk-leer{color:rgba(0,0,0,.6)}';
 document.head.appendChild(st)}
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 fetch(u,{headers:{accept:'application/json'}}).then(function(r){if(!r.ok)throw r;return r.json()}).then(function(j){
@@ -130,6 +132,7 @@ var zeit=v.beginn?(v.beginn+(v.ende?' – '+v.ende:'')+' Uhr'):'';
 var a=v.adresse?[v.markt,v.adresse.strasse,[v.adresse.plz,v.adresse.ort].filter(Boolean).join(' ')].filter(Boolean).join(', '):'';
 r.appendChild(el('p','upl-vk-m',[d.toLocaleDateString('de-DE',{day:'numeric',month:'long',year:'numeric'}),zeit].filter(Boolean).join(' · ')));
 if(a||v.ort)r.appendChild(el('p','upl-vk-m',[a,v.ort].filter(Boolean).join(' · ')));
+if(v.marken&&v.marken.length)r.appendChild(el('p','upl-vk-mk',v.marken.join(' · ')));
 if(v.text)r.appendChild(el('p','upl-vk-x',v.text));
 k.appendChild(dd);k.appendChild(r);w.appendChild(k)});z.appendChild(w)})
 }).catch(function(){ziele.forEach(function(z){z.textContent='Die Termine konnten gerade nicht geladen werden.'})})})();`;

@@ -117,7 +117,17 @@ export type Aktivitaet = {
   datei_name: string | null; datei_pfad: string | null; datei_groesse: number | null;
   /** Nur bei Terminen. Verkostungen mit website = true erscheinen auf der Website des Mandanten. */
   terminart: Terminart | null; website: boolean; website_text: string | null;
+} & MarkenWerte;
+/** Drei Markenfelder an Verkostung und Projekt (Migration 025), je aus einer Liste des Mandanten. */
+export type MarkenArt = 'hersteller' | 'eigenmarke' | 'kunde';
+export type Marke = { id: string; mandant_id: string; art: MarkenArt; name: string; aktiv: boolean; verwendet: number };
+export type MarkenWerte = {
+  herstellermarke_id: string | null; herstellermarke: string | null; eigenmarke_id: string | null; eigenmarke: string | null;
+  kundenmarke_id: string | null; kundenmarke: string | null;
 };
+export const MARKEN_LISTEN: [MarkenArt, keyof MarkenWerte, string][] = [
+  ['hersteller', 'herstellermarke_id', 'Herstellermarke'], ['eigenmarke', 'eigenmarke_id', 'R&S Eigenmarke'], ['kunde', 'kundenmarke_id', 'Kundenmarke'],
+];
 export type Terminart = 'kundentermin' | 'verkostung' | 'messe' | 'schulung' | 'intern';
 export const TERMINARTEN: [Terminart, string][] = [
   ['kundentermin', 'Kundentermin'], ['verkostung', 'Verkostung'], ['messe', 'Messe'], ['schulung', 'Schulung'], ['intern', 'Intern'],
@@ -149,7 +159,7 @@ export type Projekt = {
   beantragt: Geld; auftraege_beantragt: number; belege_fehlen: number; freigabegrenze: Geld;
   erstellt_am: string; erstellt_von_name: string | null; geaendert_am: string | null; geaendert_von_name: string | null;
   rechte: { bearbeiten: boolean; loeschen: boolean; kosten_freigeben: boolean };
-};
+} & MarkenWerte;
 
 export type Kosten = {
   id: string; typ: KostenTyp; datum: string; beschreibung: string | null; kostenart: string | null;

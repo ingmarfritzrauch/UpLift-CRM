@@ -8,10 +8,11 @@ import './einstellungen.css';
 import { Menue } from './Menue';
 import { Briefbogen } from './Briefbogen';
 import { MailLink } from './Links';
+import { MarkenVerwaltung } from './Marken';
 
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion fehlgeschlagen');
 const zeit = (s: string | null) => (s ? new Date(s).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–');
-type Reiter = 'shop' | 'einbindung' | 'nutzung' | 'externe' | 'schnittstelle' | 'verkostungen' | 'briefbogen' | 'menue';
+type Reiter = 'shop' | 'einbindung' | 'nutzung' | 'externe' | 'schnittstelle' | 'verkostungen' | 'marken' | 'briefbogen' | 'menue';
 
 /**
  * Einstellungen je Mandant: Medien-Shop (Aussehen, Kollektionen, Einbindung in die eigene Website), Nutzungslizenz und Downloads,
@@ -39,7 +40,7 @@ export function Einstellungen({ mandant, melden, onMenueGeaendert }: { mandant: 
   const reiterListe: [Reiter, string][] = [
     ['shop', 'Medien-Shop'], ['einbindung', 'Einbindung in die Website'], ['nutzung', 'Nutzungslizenz & Downloads'],
     ['externe', 'Externe & Portal'], ...(medien?.rechte.schnittstelle ? [['schnittstelle', 'Schnittstelle (NAV)'] as [Reiter, string]] : []),
-    ['verkostungen', 'Verkostungen auf der Website'], ['briefbogen', 'Briefbogen & Fußzeile'],
+    ['verkostungen', 'Verkostungen auf der Website'], ['marken', 'Marken'], ['briefbogen', 'Briefbogen & Fußzeile'],
     ...(mandant.rolle === 'mandantenleiter' || mandant.rolle === 'administrator' ? [['menue', 'Menüpunkte, Rechte & Benutzer'] as [Reiter, string]] : []),
   ];
   return (
@@ -60,6 +61,7 @@ export function Einstellungen({ mandant, melden, onMenueGeaendert }: { mandant: 
           {reiter === 'nutzung' && <Nutzung mandant={mandant} medien={imShop} melden={melden} />}
           {reiter === 'externe' && <Externe mandant={mandant} lizenzen={lizenzen} melden={melden} />}
           {reiter === 'schnittstelle' && <Schnittstelle mandant={mandant} melden={melden} />}
+          {reiter === 'marken' && <MarkenVerwaltung mandantId={mandant.id} kurz={mandant.kurz} melden={melden} />}
           {reiter === 'verkostungen' && <VerkostungenWebsite mandant={mandant} melden={melden} />}
           {reiter === 'briefbogen' && <Briefbogen mandant={mandant} melden={melden} />}
           {reiter === 'menue' && <Menue mandant={mandant} melden={melden} onGeaendert={onMenueGeaendert} />}

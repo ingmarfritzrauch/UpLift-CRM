@@ -5,6 +5,7 @@ import {
   Aktivitaet, AktivitaetTyp, aktivitaetDateiLaden, api, ApiFehler, Belegung, Benutzer, FirmaZeile, Ich, Mandant, Medium, Person, Terminart, TERMINARTEN,
 } from './api';
 import { Dateiablage, groesse, MedienKacheln } from './Dateiablage';
+import { MarkenFelder, markenZeilen, useMarken } from './Marken';
 
 // ---------------------------------------------------------------- Datum
 
@@ -458,6 +459,8 @@ export function Eintrag({ wert, mandant, ich, personenVorlage, onSchliessen }: {
   const mitZeit = typ === 'termin' || typ === 'telefonat';
   const [terminart, setTerminart] = useState<Terminart | ''>(vorhanden?.terminart ?? '');
   const [website, setWebsite] = useState(vorhanden?.website ?? false);
+  const { marken, anzeige } = useMarken(nurLesen ? undefined : mandantId);
+  const mitMarken = typ === 'termin' && !!terminart && anzeige.terminarten.includes(terminart);
 
   async function speichern(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -470,6 +473,9 @@ export function Eintrag({ wert, mandant, ich, personenVorlage, onSchliessen }: {
       terminart: typ === 'termin' ? terminart || null : null,
       website: typ === 'termin' && terminart === 'verkostung' && f.get('website') === 'on',
       website_text: typ === 'termin' && terminart === 'verkostung' ? f.get('website_text') : null,
+      // Marken nur, wo sie für die Terminart angezeigt werden; sonst bleiben sie, wie sie sind.
+      ...(mitMarken
+        ? { herstellermarke_id: f.get('herstellermarke_id'), eigenmarke_id: f.get('eigenmarke_id'), kundenmarke_id: f.get('kundenmarke_id') } : {}),
       zustaendig_id: f.get('zustaendig_id'), teilnehmer,
       firma_id: firmaId || null, person_id: personId || null, verkauf_id: verkaufId || null, anfrage_id: anfrageId || null,
       ...(!vorhanden && wert.projekt_id ? { projekt_id: wert.projekt_id } : {}),
@@ -550,6 +556,7 @@ export function Eintrag({ wert, mandant, ich, personenVorlage, onSchliessen }: {
                 <label>Ort<input name="ort" defaultValue={vorhanden?.ort ?? ''} /></label>
               </div>
             )}
+            {mitMarken && <div className="drei"><MarkenFelder marken={marken} werte={vorhanden ?? undefined} /></div>}
             {typ === 'termin' && terminart === 'verkostung' && (
               <div className="karte website-termin">
                 <label className="schalter"><input type="checkbox" name="website" checked={website} onChange={(e) => setWebsite(e.target.checked)} />
@@ -651,6 +658,7 @@ function Ansehen({ a }: { a: Aktivitaet }) {
     ['Typ', TYP_NAME[a.typ]],
     ['Terminart', TERMINARTEN.find(([k]) => k === a.terminart)?.[1]],
     ['Website', a.website ? 'wird auf der Website gezeigt' : null],
+    ...markenZeilen(a),
     ['Wann', `${langDatum(a.datum)}${zeit(a) ? ` · ${zeit(a)}` : ''}`],
     ['Ort', a.ort],
     ['Firma', a.firma],

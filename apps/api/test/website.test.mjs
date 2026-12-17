@@ -57,6 +57,7 @@ describe('Verkostungen auf der Website', { skip: !url && 'DATABASE_URL nicht ges
     assert.equal(v.adresse.ort, 'Köln');
     assert.equal(v.text, 'Speck aus Naturns direkt vom Stück probieren.');
     assert.equal(v.datum, tag(18));
+    assert.deepEqual(v.marken, ['Merano Speck', 'GourmetScouts']);
     for (const intern of ['beschreibung', 'zustaendig', 'zustaendig_id', 'person', 'teilnehmer', 'mandant_id']) assert.ok(!(intern in v), intern);
     assert.ok(!JSON.stringify(r.body).includes('Schneidemaschine'), 'interne Beschreibung');
   });
@@ -127,5 +128,58 @@ describe('Verkostungen auf der Website', { skip: !url && 'DATABASE_URL nicht ges
     assert.equal((await api(ANNA, 'PUT', `/api/mandanten/${MS}/website-termine`, { kennung: 'ms-test' })).status, 404, 'Anna ist keine Mandantenleiterin');
     assert.equal((await api(LENA, 'PUT', `/api/mandanten/${MS}/website-termine`, { kennung: 'gourmetscouts' })).status, 400, 'Kennung von AR');
     assert.equal((await api(LENA, 'PUT', `/api/mandanten/${MS}/website-termine`, { kennung: 'Mit Leerzeichen' })).status, 400);
+  });
+
+  it('Markenlisten: lesen, anlegen nur Mandantenleiter, doppelt und fremde Liste abgelehnt', async () => {
+    const liste = await api(MARKUS, 'GET', `/api/marken?mandant=${AR}`);
+    assert.equal(liste.status, 200);
+    assert.equal(liste.body.darf_aendern, true);
+    const hersteller = liste.body.marken.filter((k) => k.art === 'hersteller').map((k) => k.name);
+    assert.deepEqual(hersteller, ['Merano Speck', 'Specktron']);
+    assert.equal((await api(ANNA, 'POST', '/api/marken', { mandant_id: MS, art: 'kunde', name: 'Test' })).status, 404, 'Anna ist keine Mandantenleiterin');
+    const neu = await api(MARKUS, 'POST', '/api/marken', { mandant_id: AR, art: 'kunde', name: 'Testmarke Kunde' });
+    assert.equal(neu.status, 201);
+    assert.equal((await api(MARKUS, 'POST', '/api/marken', { mandant_id: AR, art: 'kunde', name: 'testmarke kunde' })).status, 400, 'doppelt');
+    assert.equal((await api(MARKUS, 'POST', '/api/marken', { mandant_id: AR, art: 'sonstige', name: 'X' })).status, 400);
+
+    // Kundenmarke im Feld Herstellermarke: abgelehnt
+    const falsch = await api(MARKUS, 'POST', '/api/aktivitaeten', { mandant_id: AR, typ: 'termin', titel: 'X', datum: tag(2), herstellermarke_id: neu.body.id });
+    assert.equal(falsch.status, 400);
+    assert.match(falsch.body.message, /passenden Liste/);
+    // MS-Marke an einem AR-Projekt: abgelehnt
+    const ms = (await api(LENA, 'GET', `/api/marken?mandant=${MS}`)).body.marken[0];
+    const p = await api(MARKUS, 'POST', '/api/projekte', { mandant_id: AR, name: 'Markenprojekt', herstellermarke_id: ms.id });
+    assert.equal(p.status, 400);
+    const ok = await api(MARKUS, 'POST', '/api/projekte', { mandant_id: AR, name: 'Markenprojekt', kundenmarke_id: neu.body.id });
+    assert.equal(ok.status, 201, JSON.stringify(ok.body));
+    assert.equal(ok.body.kundenmarke, 'Testmarke Kunde');
+
+    const umbenannt = await api(MARKUS, 'PATCH', `/api/marken/${neu.body.id}`, { name: 'Testmarke K', aktiv: false });
+    assert.equal(umbenannt.body.name, 'Testmarke K');
+    assert.equal(umbenannt.body.verwendet, 1);
+    assert.equal((await api(MARKUS, 'DELETE', `/api/marken/${neu.body.id}`)).status, 204);
+    const danach = await api(MARKUS, 'GET', `/api/projekte/${ok.body.id}`);
+    assert.equal(danach.body.kundenmarke_id, null, 'Feld wird beim Löschen der Marke leer');
+    await api(MARKUS, 'DELETE', `/api/projekte/${ok.body.id}`);
+  });
+
+  it('stellt je Mandant ein, bei welchen Terminarten und Projektarten die Marken erscheinen', async () => {
+    const start = await api(MARKUS, 'GET', `/api/marken?mandant=${AR}`);
+    assert.equal(start.status, 200);
+    assert.deepEqual(start.body.anzeige.terminarten, ['verkostung']);
+    assert.equal(start.body.anzeige.gespeichert, false);
+    assert.ok(start.body.anzeige.projektarten.length >= 1, 'Vorschlag mit Projektarten');
+    const arten = (await api(MARKUS, 'GET', '/api/projektarten')).body.projektarten;
+    const eine = arten[0].id;
+    assert.equal((await api(ANNA, 'PUT', `/api/mandanten/${MS}/marken-anzeige`, { terminarten: [], projektarten: [] })).status, 404);
+    assert.equal((await api(MARKUS, 'PUT', `/api/mandanten/${AR}/marken-anzeige`, { terminarten: ['party'], projektarten: [] })).status, 400);
+    assert.equal((await api(MARKUS, 'PUT', `/api/mandanten/${AR}/marken-anzeige`, { terminarten: [], projektarten: ['kein-uuid'] })).status, 400);
+    const ok = await api(MARKUS, 'PUT', `/api/mandanten/${AR}/marken-anzeige`, { terminarten: ['verkostung', 'messe'], projektarten: [eine] });
+    assert.equal(ok.status, 200);
+    const nachher = (await api(MARKUS, 'GET', `/api/marken?mandant=${AR}`)).body.anzeige;
+    assert.deepEqual(nachher.terminarten.sort(), ['messe', 'verkostung']);
+    assert.deepEqual(nachher.projektarten, [eine]);
+    assert.equal(nachher.gespeichert, true);
+    await api(MARKUS, 'PUT', `/api/mandanten/${AR}/marken-anzeige`, { terminarten: start.body.anzeige.terminarten, projektarten: start.body.anzeige.projektarten });
   });
 });

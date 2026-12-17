@@ -10,6 +10,7 @@ import { nichtsGetroffen } from './firmen.controller';
 
 const PROJEKT_FELDER = [
   'name', 'projektart_id', 'phase', 'status', 'start', 'ende', 'verantwortlich_id', 'budget', 'notiz', 'marketing_budget_id',
+  'herstellermarke_id', 'eigenmarke_id', 'kundenmarke_id',
 ] as const;
 const KOSTEN_FELDER = [
   'typ', 'datum', 'beschreibung', 'kostenart', 'betrag', 'mwst_satz', 'brutto', 'lieferant_id', 'lieferant_name',
@@ -47,7 +48,9 @@ function projektFelder(body: unknown, pflicht: string[]) {
   if (w.status != null && !STATUS.includes(String(w.status))) throw new BadRequestException('status ist unbekannt.');
   for (const f of ['start', 'ende'] as const) if (f in w) w[f] = datum(w[f], f);
   if ('budget' in w) w.budget = betrag(w.budget, 'budget');
-  for (const f of ['projektart_id', 'verantwortlich_id', 'marketing_budget_id'] as const) if (w[f] != null) uuid(w[f], f);
+  for (const f of ['projektart_id', 'verantwortlich_id', 'marketing_budget_id', 'herstellermarke_id', 'eigenmarke_id', 'kundenmarke_id'] as const) {
+    if (w[f] != null) uuid(w[f], f);
+  }
   return w;
 }
 
@@ -74,6 +77,7 @@ export const AUSWAHL = `
          pa.phasen, p.phase, p.status, to_char(p.start, 'YYYY-MM-DD') as start, to_char(p.ende, 'YYYY-MM-DD') as ende,
          p.verantwortlich_id, v.name as verantwortlich, p.budget, p.notiz, p.marketing_budget_id, mb.name as marketing_budget,
          mb.jahr as marketing_jahr, ${KENNZAHLEN},
+         p.herstellermarke_id, mh.name as herstellermarke, p.eigenmarke_id, me.name as eigenmarke, p.kundenmarke_id, mk.name as kundenmarke,
          p.erstellt_am, ev.name as erstellt_von_name, p.geaendert_am, gv.name as geaendert_von_name,
          m.freigabegrenze,
          json_build_object('bearbeiten', app.darf_schreiben(p.mandant_id), 'loeschen', app.darf_loeschen(p.mandant_id),
@@ -84,6 +88,9 @@ export const AUSWAHL = `
   left join app.projektart pa on pa.id = p.projektart_id
   left join app.benutzer v on v.id = p.verantwortlich_id
   left join app.marketing_budget mb on mb.id = p.marketing_budget_id
+  left join app.marke mh on mh.id = p.herstellermarke_id
+  left join app.marke me on me.id = p.eigenmarke_id
+  left join app.marke mk on mk.id = p.kundenmarke_id
   left join app.benutzer ev on ev.id = p.erstellt_von
   left join app.benutzer gv on gv.id = p.geaendert_von`;
 
