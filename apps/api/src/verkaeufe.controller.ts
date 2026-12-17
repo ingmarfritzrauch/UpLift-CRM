@@ -27,7 +27,7 @@ export const VERLUST_KATEGORIEN = ['Preis', 'Qualität', 'Exklusivität', 'Anfor
 
 const VERKAUF_FELDER = [
   'titel', 'firma_id', 'person_id', 'kundenkonto_id', 'projekt_id', 'phase', 'wahrscheinlichkeit', 'ertrag_prozent', 'abschluss_bis', 'betrag', 'besitzer_id',
-  'verlust_kategorie', 'verlust_grund', 'notiz',
+  'verlust_kategorie', 'verlust_grund', 'notiz', 'alte_nummer',
 ] as const;
 
 function auswahl(v: unknown, liste: string[], feld: string) {
@@ -40,6 +40,10 @@ function verkaufFelder(body: unknown, pflicht: string[]) {
   auswahl(w.verlust_kategorie, VERLUST_KATEGORIEN, 'verlust_kategorie');
   if ('abschluss_bis' in w) w.abschluss_bis = datum(w.abschluss_bis, 'abschluss_bis');
   if ('betrag' in w) w.betrag = betrag(w.betrag, 'betrag');
+  if (w.alte_nummer != null) {
+    w.alte_nummer = String(w.alte_nummer).trim() || null;
+    if (w.alte_nummer && w.alte_nummer.length > 50) throw new BadRequestException('alte_nummer ist zu lang (max. 50 Zeichen).');
+  }
   if (w.wahrscheinlichkeit != null) {
     const n = Number(w.wahrscheinlichkeit);
     if (!Number.isInteger(n) || n < 0 || n > 100) throw new BadRequestException('wahrscheinlichkeit muss zwischen 0 und 100 liegen.');
@@ -63,7 +67,7 @@ const UMSATZ = `coalesce((select sum(round(vp.menge * vp.preis, 2)) from app.ver
                                                       order by va.favorit desc, va.reihe, va.name limit 1)), v.betrag)`;
 
 export const VERKAEUFE = `
-  select v.id, v.mandant_id, m.kurz as mandant_kurz, m.farbe as mandant_farbe, v.titel, v.firma_id, f.name as firma, v.person_id,
+  select v.id, 'S' || lpad(v.nummer::text, 6, '0') as nr, v.alte_nummer, v.mandant_id, m.kurz as mandant_kurz, m.farbe as mandant_farbe, v.titel, v.firma_id, f.name as firma, v.person_id,
          nullif(concat_ws(' ', kp.vorname, kp.nachname), '') as person, v.kundenkonto_id, kk.nummer as kundenkonto,
          kk.gesellschaft, kk.preisliste, v.projekt_id, pr.name as projekt, v.phase,
          case v.phase when 'verkauft' then 'gewonnen' when 'verloren' then 'verloren' else 'offen' end as status,

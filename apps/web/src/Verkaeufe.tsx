@@ -135,7 +135,7 @@ export function VerkaeufeTabelle({ zeilen, onOeffnen, fuss }: { zeilen: Verkauf[
       <tbody>
         {zeilen.map((v) => (
           <tr key={v.id} onClick={() => onOeffnen(v.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOeffnen(v.id)} className={v.status !== 'offen' ? 'aus' : ''}>
-            <td className="kt"><b>{v.titel}</b>{v.projekt && <div className="mu klein">Projekt {v.projekt}</div>}</td>
+            <td className="kt"><b>{v.nr} - {v.titel}</b>{v.projekt && <div className="mu klein">Projekt {v.projekt}</div>}</td>
             <td data-l="Firma">{v.firma ?? <span className="mu">–</span>}</td>
             <td data-l="Stufe">{v.phase}</td>
             <td className="rechts" data-l="Umsatz">{eur(v.umsatz)}</td>
@@ -237,7 +237,7 @@ export function Verkaufskarte({ id, ich, mandant, onZurueck, onGeloescht, onAnfr
           <div className="vk-titel">
             <span className="vk-symbol" aria-hidden="true">€</span>
             <div>
-              {bearbeiten ? <input className="kt" name="titel" defaultValue={v.titel} required aria-label="Titel" /> : <h1>{v.titel}</h1>}
+              {bearbeiten ? <input className="kt" name="titel" defaultValue={v.titel} required aria-label="Titel" /> : <h1><span className="vk-nr">{v.nr} - </span>{v.titel}</h1>}
               <div className="chips">
                 <span className="mk" style={{ '--c': v.mandant_farbe } as React.CSSProperties}>{v.mandant_kurz}</span>
               </div>
@@ -269,6 +269,7 @@ export function Verkaufskarte({ id, ich, mandant, onZurueck, onGeloescht, onAnfr
               <div><dt>Ertrag (% vom Umsatz)</dt><dd><input type="number" min="0" max="100" step="0.01" name="ertrag_prozent" defaultValue={Number(v.ertrag_prozent)} /></dd></div>
               <div><dt>Abschluss bis</dt><dd><input type="date" name="abschluss_bis" defaultValue={v.abschluss_bis ?? ''} /></dd></div>
               <div><dt>Betrag ohne Positionen (EUR)</dt><dd><input type="number" min="0" step="0.01" name="betrag" defaultValue={v.betrag ?? ''} /></dd></div>
+              <div><dt>Alte Nummer (SuperOffice)</dt><dd><input name="alte_nummer" maxLength={50} defaultValue={v.alte_nummer ?? ''} /></dd></div>
               <div><dt>Verkäufer</dt><dd><select name="besitzer_id" defaultValue={v.besitzer_id ?? ''}>
                 <option value="">–</option>{stamm.benutzer.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></dd></div>
             </dl>
@@ -284,6 +285,7 @@ export function Verkaufskarte({ id, ich, mandant, onZurueck, onGeloescht, onAnfr
               {v.notiz && <div><dt>Notiz</dt><dd>{v.notiz}</dd></div>}
             </dl>
             <dl className="vk-felder">
+              <div><dt>Nummer</dt><dd>{v.nr}{v.alte_nummer && <span className="mu"> · alte Nummer {v.alte_nummer}</span>}</dd></div>
               <div><dt>Besitzer</dt><dd>{v.besitzer || '–'}</dd></div>
               <div><dt>Abschluss bis</dt><dd>{tag(v.abschluss_bis) || '–'}</dd></div>
               <div><dt>Stufe</dt><dd>

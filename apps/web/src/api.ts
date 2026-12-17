@@ -372,7 +372,7 @@ export async function shopBildHochladen(mandantId: string, art: 'logo' | 'hinter
 
 export type VerkaufStatus = 'offen' | 'gewonnen' | 'verloren';
 export type Verkauf = {
-  id: string; mandant_id: string; mandant_kurz: string; mandant_farbe: string; titel: string;
+  id: string; nr: string; alte_nummer: string | null; mandant_id: string; mandant_kurz: string; mandant_farbe: string; titel: string;
   firma_id: string | null; firma: string | null; person_id: string | null; person: string | null;
   kundenkonto_id: string | null; kundenkonto: string | null; gesellschaft: string | null; preisliste: string | null;
   projekt_id: string | null; projekt: string | null; phase: string; status: VerkaufStatus; wahrscheinlichkeit: number | null;
