@@ -393,3 +393,18 @@ td.nowrap { white-space: nowrap; }
 .vk-pz { margin-left: 8px; font-size: 13.5px; }
 .vk-fuss { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; border-top: 1px solid var(--ln); margin-top: 10px; padding-top: 8px; font-size: 13.5px; }
 @media (max-width: 760px) { .vk-spalten { grid-template-columns: minmax(0, 1fr); } .vk-betrag { font-size: 20px; } }
+
+/* Verkostungen auf der Website (Termin-Dialog und Einstellungen) */
+.dialog .website-termin { margin-top: 0; padding: 12px 14px; display: grid; gap: 8px; }
+.einstellungen .zwei { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.einstellungen .zwei label { display: grid; gap: 4px; }
+@media (max-width: 560px) { .einstellungen .zwei { grid-template-columns: 1fr; } }
+.markenlisten { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.markenlisten .karte { margin-top: 0; }
+.markenliste { list-style: none; margin: 0 0 10px; padding: 0; }
+.markenliste li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--ln); flex-wrap: wrap; }
+.markenliste .aktionen { display: flex; gap: 4px; flex-wrap: wrap; }
+@media (max-width: 1000px) { .markenlisten { grid-template-columns: 1fr; } }
+.markenanzeige { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.markenanzeige > div { display: grid; gap: 4px; align-content: start; }
+@media (max-width: 700px) { .markenanzeige { grid-template-columns: 1fr; } }

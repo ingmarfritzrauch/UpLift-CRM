@@ -1,8 +1,11 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { abhakAnimation } from './Abhaken';
 import { AktivitaetenFilter, filtern, useAktivitaetenFilter } from './AktivitaetenFilter';
-import { Aktivitaet, AktivitaetTyp, aktivitaetDateiLaden, api, ApiFehler, Belegung, Benutzer, FirmaZeile, Ich, Mandant, Medium, Person } from './api';
+import {
+  Aktivitaet, AktivitaetTyp, aktivitaetDateiLaden, api, ApiFehler, Belegung, Benutzer, FirmaZeile, Ich, Mandant, Medium, Person, Terminart, TERMINARTEN,
+} from './api';
 import { Dateiablage, groesse, MedienKacheln } from './Dateiablage';
+import { MarkenFelder, markenZeilen, useMarken } from './Marken';
 
 // ---------------------------------------------------------------- Datum
 
@@ -454,6 +457,10 @@ export function Eintrag({ wert, mandant, ich, personenVorlage, onSchliessen }: {
   }, [firmaId, nurLesen]);
 
   const mitZeit = typ === 'termin' || typ === 'telefonat';
+  const [terminart, setTerminart] = useState<Terminart | ''>(vorhanden?.terminart ?? '');
+  const [website, setWebsite] = useState(vorhanden?.website ?? false);
+  const { marken, anzeige } = useMarken(nurLesen ? undefined : mandantId);
+  const mitMarken = typ === 'termin' && !!terminart && anzeige.terminarten.includes(terminart);
 
   async function speichern(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -463,6 +470,12 @@ export function Eintrag({ wert, mandant, ich, personenVorlage, onSchliessen }: {
       beginn: mitZeit || beginn ? beginn : null,
       dauer_min: (mitZeit || beginn) && beginn && f.get('dauer_min') ? Number(f.get('dauer_min')) : null,
       ort: typ === 'termin' ? f.get('ort') : null,
+      terminart: typ === 'termin' ? terminart || null : null,
+      website: typ === 'termin' && terminart === 'verkostung' && f.get('website') === 'on',
+      website_text: typ === 'termin' && terminart === 'verkostung' ? f.get('website_text') : null,
+      // Marken nur, wo sie für die Terminart angezeigt werden; sonst bleiben sie, wie sie sind.
+      ...(mitMarken
+        ? { herstellermarke_id: f.get('herstellermarke_id'), eigenmarke_id: f.get('eigenmarke_id'), kundenmarke_id: f.get('kundenmarke_id') } : {}),
       zustaendig_id: f.get('zustaendig_id'), teilnehmer,
       firma_id: firmaId || null, person_id: personId || null, verkauf_id: verkaufId || null, anfrage_id: anfrageId || null,
       ...(!vorhanden && wert.projekt_id ? { projekt_id: wert.projekt_id } : {}),
@@ -528,7 +541,35 @@ export function Eintrag({ wert, mandant, ich, personenVorlage, onSchliessen }: {
                 </select>
               </label>
             </div>
-            {typ === 'termin' && <label>Ort<input name="ort" defaultValue={vorhanden?.ort ?? ''} /></label>}
+            {typ === 'termin' && (
+              <div className="zwei">
+                <label>Terminart
+                  <select value={terminart} onChange={(e) => {
+                    const t = e.target.value as Terminart | '';
+                    setTerminart(t);
+                    if (t === 'verkostung' && !vorhanden) setWebsite(true);
+                  }}>
+                    <option value="">–</option>
+                    {TERMINARTEN.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                  </select>
+                </label>
+                <label>Ort<input name="ort" defaultValue={vorhanden?.ort ?? ''} /></label>
+              </div>
+            )}
+            {mitMarken && <div className="drei"><MarkenFelder marken={marken} werte={vorhanden ?? undefined} /></div>}
+            {typ === 'termin' && terminart === 'verkostung' && (
+              <div className="karte website-termin">
+                <label className="schalter"><input type="checkbox" name="website" checked={website} onChange={(e) => setWebsite(e.target.checked)} />
+                  {' '}Auf der Website zeigen</label>
+                {website && <>
+                  <label>Text für die Website<textarea name="website_text" rows={2} maxLength={2000} defaultValue={vorhanden?.website_text ?? ''}
+                    placeholder="z. B. Speck aus Naturns direkt vom Stück probieren." /></label>
+                  <small className="mu">Öffentlich sind nur Titel, Datum, Uhrzeit, Ort, Name und Adresse der Firma (Markt) und dieser Text.
+                    Beschreibung, Personen und Teilnehmer bleiben intern.</small>
+                </>}
+                {!website && <input type="hidden" name="website_text" value={vorhanden?.website_text ?? ''} />}
+              </div>
+            )}
             <div className="zwei">
               <label>Firma
                 <select value={firmaId} onChange={(e) => { setFirmaId(e.target.value); setPersonId(''); }}>
@@ -615,6 +656,9 @@ export function Eintrag({ wert, mandant, ich, personenVorlage, onSchliessen }: {
 function Ansehen({ a }: { a: Aktivitaet }) {
   const zeilen: [string, React.ReactNode][] = [
     ['Typ', TYP_NAME[a.typ]],
+    ['Terminart', TERMINARTEN.find(([k]) => k === a.terminart)?.[1]],
+    ['Website', a.website ? 'wird auf der Website gezeigt' : null],
+    ...markenZeilen(a),
     ['Wann', `${langDatum(a.datum)}${zeit(a) ? ` · ${zeit(a)}` : ''}`],
     ['Ort', a.ort],
     ['Firma', a.firma],

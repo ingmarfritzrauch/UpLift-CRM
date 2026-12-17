@@ -3,6 +3,7 @@ import {
   api, exportieren, ApiFehler, AuftragStatus, Benutzer, belegAnsehen, belegHochladen, eur, eur2, FirmaZeile, Kosten, KostenTyp, Mandant,
   MarketingUebersicht, Projekt, Projektart, ProjektDetail, ProjektStatus, tag, Zahlweg, ZAHLWEGE,
 } from './api';
+import { MarkenFelder, useMarken } from './Marken';
 import { ProjektAktivitaetenListe } from './Dateiablage';
 import { Kennzahl, Kostenbalken, KostenLegende } from './Kostenbalken';
 import { StiftKnopf } from './Stift';
@@ -97,6 +98,8 @@ function NeuesProjekt({ mandant, onAbbrechen, onAngelegt, vorgabe }: {
   mandant: Mandant; onAbbrechen: () => void; onAngelegt: (id: string) => void; vorgabe?: { marketing_budget_id?: string };
 }) {
   const { projektarten, benutzer, budgets } = useStamm(mandant);
+  const { marken, anzeige } = useMarken(mandant.id);
+  const [art, setArt] = useState('');
   const [fehler, setFehler] = useState<string | null>(null);
   async function absenden(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -111,7 +114,7 @@ function NeuesProjekt({ mandant, onAbbrechen, onAngelegt, vorgabe }: {
         <h2>Neues Projekt in {mandant.kurz}</h2>
         <label>Name *<input name="name" required autoFocus /></label>
         <div className="zwei">
-          <label>Projektart<select name="projektart_id" defaultValue="">
+          <label>Projektart<select name="projektart_id" value={art} onChange={(e) => setArt(e.target.value)}>
             <option value="">–</option>{projektarten.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
           <label>Verantwortlich<select name="verantwortlich_id" defaultValue="">
             <option value="">–</option>{benutzer.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
@@ -125,6 +128,7 @@ function NeuesProjekt({ mandant, onAbbrechen, onAngelegt, vorgabe }: {
           <label>Marketing-Budget<select name="marketing_budget_id" defaultValue={vorgabe?.marketing_budget_id ?? ''}>
             <option value="">– keines –</option>{budgets.map((b) => <option key={b.id} value={b.id}>{b.name} {b.jahr}</option>)}</select></label>
         </div>
+        {art && anzeige.projektarten.includes(art) && <div className="drei"><MarkenFelder marken={marken} /></div>}
         {fehler && <p className="fehler">{fehler}</p>}
         <footer>
           <button type="button" className="btn" onClick={onAbbrechen}>Abbrechen</button>
@@ -145,6 +149,8 @@ export function Projektkarte({ id, mandant, onZurueck, onGeloescht, melden }: {
   const [bearbeiten, setBearbeiten] = useState(false);
   const [dialog, setDialog] = useState<KostenTyp | null>(null);
   const stamm = useStamm(mandant);
+  const { marken, anzeige } = useMarken(p?.mandant_id ?? mandant.id);
+  const [artWahl, setArtWahl] = useState<string | null>(null);
 
   const laden = useCallback(async () => {
     try { setP(await api<ProjektDetail>('GET', `/projekte/${id}`)); setFehler(null); } catch (e) {
@@ -211,7 +217,7 @@ export function Projektkarte({ id, mandant, onZurueck, onGeloescht, melden }: {
         </div>
         {bearbeiten ? (
           <dl className="felder">
-            <div><dt>Projektart</dt><dd><select name="projektart_id" defaultValue={p.projektart_id ?? ''}>
+            <div><dt>Projektart</dt><dd><select name="projektart_id" value={artWahl ?? p.projektart_id ?? ''} onChange={(e) => setArtWahl(e.target.value)}>
               <option value="">–</option>{stamm.projektarten.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></dd></div>
             <div><dt>Phase</dt><dd><select name="phase" defaultValue={p.phase ?? ''}>
               <option value="">–</option>{(art?.phasen ?? (p.phase ? [p.phase] : [])).map((x) => <option key={x}>{x}</option>)}</select></dd></div>
@@ -224,12 +230,16 @@ export function Projektkarte({ id, mandant, onZurueck, onGeloescht, melden }: {
             <div><dt>Budget (EUR)</dt><dd><input type="number" min="0" step="100" name="budget" defaultValue={p.budget ?? ''} /></dd></div>
             <div><dt>Marketing-Budget</dt><dd><select name="marketing_budget_id" defaultValue={p.marketing_budget_id ?? ''}>
               <option value="">– keines –</option>{stamm.budgets.map((b) => <option key={b.id} value={b.id}>{b.name} {b.jahr}</option>)}</select></dd></div>
+            {anzeige.projektarten.includes(artWahl ?? p.projektart_id ?? '') && <MarkenFelder marken={marken} werte={p} mitDl />}
           </dl>
         ) : (
           <dl className="felder">
             <div><dt>Verantwortlich</dt><dd>{p.verantwortlich || '–'}</dd></div>
             <div><dt>Zeitraum</dt><dd>{[tag(p.start), tag(p.ende)].filter(Boolean).join(' – ') || '–'}</dd></div>
             <div><dt>Budget</dt><dd>{eur(p.budget)}</dd></div>
+            {p.herstellermarke && <div><dt>Herstellermarke</dt><dd>{p.herstellermarke}</dd></div>}
+            {p.eigenmarke && <div><dt>R&amp;S Eigenmarke</dt><dd>{p.eigenmarke}</dd></div>}
+            {p.kundenmarke && <div><dt>Kundenmarke</dt><dd>{p.kundenmarke}</dd></div>}
           </dl>
         )}
         {bearbeiten ? <label className="notizfeld">Beschreibung<textarea name="notiz" rows={3} defaultValue={p.notiz ?? ''} /></label>
