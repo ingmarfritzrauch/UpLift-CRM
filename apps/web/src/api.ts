@@ -449,3 +449,17 @@ export type VerkaufListenwerte = {
   phasen: string[]; prozent: Record<string, number>; verlust_kategorien: string[]; anfrage_kategorien: string[];
   prioritaeten: string[]; anfrage_status: string[];
 };
+
+// ---------------------------------------------------------------- Meine Einstellungen: Terminbuchung und Signatur (Migration 027)
+
+export type MeineBuchung = {
+  aktiv: boolean; kennung: string; titel: string; einleitung: string | null; ort: string | null; dauern: number[];
+  raster_min: number; puffer_min: number; vorlauf_std: number; tage_voraus: number; max_pro_tag: number | null;
+  arbeitszeiten: Record<string, [string, string][]>; gespeichert: boolean; adresse: string; kommende_buchungen: number;
+};
+export type MeineSignatur = {
+  gruss: string | null; name: string | null; position: string | null; firma: string | null; adresse: string | null;
+  telefon: string | null; mobil: string | null; email: string | null; web: string | null; zusatz: string | null;
+  mit_buchung: boolean; buchung_text: string; farbe: string | null;
+  gespeichert: boolean; buchung_aktiv: boolean; buchung_adresse: string | null; html: string; text: string;
+};

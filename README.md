@@ -40,6 +40,10 @@ Exportieren (Firmen- und Projektliste als CSV für Excel) ist ein Recht. Standar
 
 Jeder Benutzer kann die Reiter einer Ansicht (Firmenkarte, Studio, Belege, Einstellungen) per Drag & Drop oder mit Alt + Pfeiltaste umsortieren, z. B. „Tagebuch“ ganz nach links. Die Reihenfolge gilt nur für ihn und wird gespeichert (`app.benutzer_reiter`); ↺ stellt die Standardreihenfolge wieder her. Der erste Reiter ist beim Öffnen aktiv.
 
+### Terminbuchung und E-Mail-Signatur
+
+Unter **Meine Einstellungen** (oben rechts) schaltet jeder Benutzer je Mandant eine eigene Buchungsseite `/buchen/<name>` ein: Arbeitszeiten, Dauern, Vorlauf. Kunden buchen dort ohne Anmeldung eine freie Zeit; frei ist, was in Uplift (alle Mandanten) nicht belegt ist. Der Termin steht sofort als Kundentermin im Tagebuch, bei bekannter E-Mail-Adresse an Person und Firma. Die E-Mail-Signatur je Mandant enthält auf Wunsch einen Knopf zur Buchungsseite und lässt sich nach Outlook kopieren. Details: [docs/terminbuchung.md](docs/terminbuchung.md).
+
 ### Tagebuch
 
 Termine, Telefonate, Aufgaben und Notizen. Ein Eintrag gehört dem Mandanten, in dem er angelegt wurde, und darf auf eine Firma oder Person zeigen, die der Benutzer sieht – auch auf eine freigegebene Firma eines anderen Mandanten.

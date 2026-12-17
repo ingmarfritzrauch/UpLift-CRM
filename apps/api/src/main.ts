@@ -37,6 +37,8 @@ function testzugang(passwort: string, portalOffen: boolean) {
   return (req: Request, res: Response, next: NextFunction) => {
     // Die Schnittstelle /api/v1 hat eigene API-Schlüssel (NAV kann kein zweites Passwort davorsetzen).
     if (req.path === '/api/gesundheit' || req.path.startsWith('/api/v1/')) return next();
+    // Buchungsseiten sind für Kunden gedacht und zeigen nur Name, freie Zeiten und die Angaben der Seite.
+    if (req.path.startsWith('/buchen/')) return next();
     // Das Portal für Externe hat eine eigene Anmeldung; mit PORTAL_OEFFENTLICH=1 ist es ohne Testzugang-Passwort erreichbar.
     if (portalOffen && (req.path.startsWith('/portal/') || req.path.startsWith('/api/portal/'))) return next();
     const kopf = req.header('authorization') ?? '';
@@ -70,7 +72,8 @@ function oberflaeche(app: NestExpressApplication, verzeichnis: string) {
   });
   const index = join(verzeichnis, 'index.html');
   app.use((req: Request, res: Response, next: NextFunction) => {
-    if ((req.method !== 'GET' && req.method !== 'HEAD') || req.path.startsWith('/api') || req.path.startsWith('/portal/')) return next();
+    if ((req.method !== 'GET' && req.method !== 'HEAD') || req.path.startsWith('/api') || req.path.startsWith('/portal/')
+      || req.path.startsWith('/buchen/')) return next();
     res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(index);
   });

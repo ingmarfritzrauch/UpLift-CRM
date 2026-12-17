@@ -1,0 +1,21 @@
+.meine h1 { margin: 0 0 4px; }
+.meine h3 { margin: 18px 0 8px; font-size: 14px; }
+.meine label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--mu); }
+.meine label.breit { margin-top: 10px; }
+.meine label.check { flex-direction: row; align-items: center; gap: 8px; color: inherit; font-size: 14px; }
+.meine input, .meine textarea, .meine select { padding: 6px 9px; border: 1px solid var(--ln); border-radius: 8px; background: var(--bg); color: inherit; font: inherit; }
+.meine input[type=checkbox] { padding: 0; }
+.meine .adresse { display: flex; align-items: center; gap: 4px; }
+.meine .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.meine .chip { flex-direction: row; align-items: center; gap: 6px; border: 1px solid var(--ln); border-radius: 999px; padding: 4px 12px; color: inherit; }
+.meine table.arbeitszeiten th { text-align: left; font-weight: normal; width: 150px; padding: 4px 0; }
+.meine table.arbeitszeiten td { padding: 4px 0; }
+.meine .block { display: inline-flex; align-items: center; gap: 4px; margin-right: 12px; }
+.meine .signatur { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; }
+.meine .vorschau { border: 1px dashed var(--ln); border-radius: 10px; padding: 16px; background: #fff; color: #222; overflow-x: auto; }
+.meine .vorschau :is(table, tbody, tr, td, th) { border: 0; padding: 0; width: auto; background: transparent; }
+.meine .vorschau td[bgcolor] { background: revert; }
+.meine .hinweis { background: color-mix(in srgb, var(--mc) 10%, transparent); border-radius: 8px; padding: 8px 12px; }
+.meine .klein { font-size: 12px; }
+@media (max-width: 900px) { .meine .signatur { grid-template-columns: 1fr; } }
+.meine .adresse small { white-space: nowrap; }
