@@ -3,6 +3,7 @@ import {
   api, ApiFehler, AuftragStatus, Benutzer, belegAnsehen, belegHochladen, eur, eur2, FirmaZeile, Kosten, KostenTyp, Mandant,
   MarketingUebersicht, Projekt, Projektart, ProjektDetail, ProjektStatus, tag, Zahlweg, ZAHLWEGE,
 } from './api';
+import { ProjektAktivitaetenListe } from './Dateiablage';
 import { Kennzahl, Kostenbalken, KostenLegende } from './Kostenbalken';
 
 const STATUS: Record<ProjektStatus, string> = { planung: 'Planung', laufend: 'Laufend', abgeschlossen: 'Abgeschlossen' };
@@ -322,6 +323,8 @@ export function Projektkarte({ id, mandant, onZurueck, onGeloescht, melden }: {
           </table></div>
         )}
       </div>
+
+      <div className="karte"><ProjektAktivitaetenListe projektId={p.id} melden={melden} /></div>
 
       {dialog && <KostenDialog typ={dialog} projekt={p} kostenarten={stamm.kostenarten} mandant={mandant} benutzer={stamm.benutzer}
         onAbbrechen={() => setDialog(null)}

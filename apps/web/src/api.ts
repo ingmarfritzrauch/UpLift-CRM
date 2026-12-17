@@ -84,7 +84,7 @@ export async function api<T>(methode: string, pfad: string, body?: unknown): Pro
   return daten as T;
 }
 
-export type AktivitaetTyp = 'termin' | 'telefonat' | 'aufgabe' | 'notiz';
+export type AktivitaetTyp = 'termin' | 'telefonat' | 'aufgabe' | 'notiz' | 'dokument';
 export type Aktivitaet = {
   id: string; mandant_id: string; mandant_kurz: string; mandant_farbe: string; typ: AktivitaetTyp;
   titel: string; beschreibung: string | null; datum: string; beginn: string | null; dauer_min: number | null; ort: string | null;
@@ -93,6 +93,8 @@ export type Aktivitaet = {
   firma_id: string | null; firma: string | null; person_id: string | null; person: string | null;
   erstellt_am: string; erstellt_von_name: string | null; geaendert_am: string | null; geaendert_von_name: string | null;
   rechte: { bearbeiten: boolean; loeschen: boolean };
+  /** Hochgeladenes Dokument (typ 'dokument'): Datei und Ordner beim Hochladen. */
+  projekt_id: string | null; datei_name: string | null; datei_pfad: string | null; datei_groesse: number | null;
 };
 export type Belegung = { benutzer_id: string; datum: string; beginn: string | null; dauer_min: number | null; mandant_kurz: string };
 
@@ -212,6 +214,7 @@ export type Medium = {
   rechte: Rechte; rechte_bis: string | null; bildnachweis: string | null; lizenzen: string[]; bearbeiten: boolean;
   pruefung: 'offen' | 'ok' | 'abgelehnt'; pruef_notiz: string | null; shop: boolean; extern_konto_id: string | null;
   extern_name: string | null; extern_firma: string | null; extern_rolle: ExternRolle | null;
+  projekt_id: string | null; projekt: string | null;
 };
 export type ExternRolle = 'lieferant' | 'fotograf' | 'agentur' | 'kunde';
 export const EXTERN_ROLLEN: Record<ExternRolle, string> = { lieferant: 'Lieferant', fotograf: 'Fotograf/in', agentur: 'Agentur', kunde: 'Kunde (Shop)' };
@@ -248,6 +251,50 @@ export async function mediumHochladen(mandantId: string, datei: File): Promise<M
   const daten = await res.json().catch(() => null);
   if (!res.ok) throw new ApiFehler(res.status, daten?.message ?? `Fehler ${res.status}`);
   return daten as Medium;
+}
+
+// ---------------------------------------------------------------- Dokumente und Medien im Projekt
+
+/** Aktivität im Projekt, auch ein hochgeladenes Dokument (typ 'dokument' mit Datei). */
+export type ProjektAktivitaet = {
+  id: string; mandant_id: string; typ: AktivitaetTyp; titel: string; beschreibung: string | null; datum: string; erledigt: boolean;
+  zustaendig_id: string; zustaendig: string | null; firma_id: string | null; firma: string | null; person_id: string | null; projekt_id: string;
+  datei_name: string | null; datei_pfad: string | null; datei_typ: string | null; datei_groesse: number | null;
+  erstellt_am: string; erstellt_von_name: string | null; loeschen: boolean;
+};
+export type ProjektAktivitaeten = { aktivitaeten: ProjektAktivitaet[]; medien: Medium[]; hochladen: boolean };
+export type ProjektUpload = { art: 'medium' | 'dokument'; id: string; vorhanden?: boolean; anderes_projekt?: boolean };
+
+/** Pfad einer Datei im gewählten oder hineingezogenen Ordner („Kunde/Mails/angebot.pdf“), sonst nur der Name. */
+export const dateiPfad = (d: File) => (d as File & { pfad?: string }).pfad || d.webkitRelativePath || d.name;
+
+/** Eine Datei als Aktivität ablegen (Projekt, Firma oder Kontaktperson). studio (nur Projekt): Bilder, Videos und PDFs werden Medien in Studio. */
+export async function aktivitaetDateiHochladen(ziel: 'projekt' | 'firma' | 'person', id: string, datei: File, studio: boolean): Promise<ProjektUpload> {
+  const res = await fetch(`/api/aktivitaeten/dateien?${ziel}=${id}&studio=${studio ? 1 : 0}`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/octet-stream', 'x-benutzer': benutzer, 'x-dateiname': encodeURIComponent(datei.name),
+      'x-typ': encodeURIComponent(datei.type || ''), 'x-pfad': encodeURIComponent(dateiPfad(datei)),
+    },
+    body: datei,
+  });
+  const daten = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiFehler(res.status, daten?.message ?? `Fehler ${res.status}`);
+  return daten as ProjektUpload;
+}
+
+/** Hochgeladene Datei einer Aktivität herunterladen (mit Anmeldung geladen). */
+export async function aktivitaetDateiLaden(id: string, name: string) {
+  const res = await fetch(`/api/aktivitaeten/${id}/datei`, { headers: { 'x-benutzer': benutzer } });
+  if (!res.ok) throw new ApiFehler(res.status, 'Datei konnte nicht geladen werden.');
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 /** Datei eines Mediums als Objekt-URL (für Vorschaubilder; die Datei wird mit Anmeldung geladen). */
