@@ -351,3 +351,11 @@ pre.code { background: var(--pn); border-radius: 10px; padding: 10px 12px; overf
 .nachricht p { margin: 2px 0 0; white-space: pre-wrap; }
 .nachricht-neu textarea { width: 100%; }
 .radios { border: 0; padding: 0; margin: 0 0 10px; display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Angebot: Versionen und Alternativen */
+.vsel { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 12px; margin: 8px 0;
+  border: 1px solid var(--ln); border-radius: 10px; background: var(--bg); font-size: 13.5px; }
+.alternative { margin: 10px 0; }
+.alternative.fav .tabellenrahmen { border-color: var(--mc); }
+tr.ueberschrift td { background: color-mix(in srgb, var(--mc) 5%, transparent); }
+td.nowrap { white-space: nowrap; }

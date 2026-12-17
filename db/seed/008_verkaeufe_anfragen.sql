@@ -1,4 +1,5 @@
 -- Erfundene Verkäufe und Anfragen (wie im Prototyp). MS = …a001, AR = …a002.
+-- Braucht Migration 017 (Alternativen im Angebot).
 -- Lena (…b001) MS-Leiterin, Markus (…b002) AR-Leiter, Anna (…b003) MS-Vertrieb.
 
 insert into app.verkauf (id, mandant_id, titel, firma_id, person_id, kundenkonto_id, projekt_id, phase, wahrscheinlichkeit,
@@ -15,9 +16,12 @@ from (values
    null, null, 'Ausarbeitungsphase', 20, 10, 1800, '00000000-0000-4000-b000-000000000002', null)
 ) as x(id, m, titel, f, p, pr, phase, w, tage, betrag, b, notiz);
 
-insert into app.verkauf_position (mandant_id, verkauf_id, reihe, artikel, menge, preis) values
-  ('00000000-0000-4000-a000-000000000001', '00000000-0000-4000-f300-000000000001', 1, 'Speck g.g.A., Stück 800 g', 240, 21.90),
-  ('00000000-0000-4000-a000-000000000001', '00000000-0000-4000-f300-000000000001', 2, 'Alpenschinken, 350 g', 300, 8.40);
+insert into app.verkauf_alternative (id, mandant_id, verkauf_id, name, favorit, reihe) values
+  ('00000000-0000-4000-f310-000000000001', '00000000-0000-4000-a000-000000000001', '00000000-0000-4000-f300-000000000001', 'Angebot', true, 1);
+
+insert into app.verkauf_position (mandant_id, verkauf_id, alternative_id, reihe, artikel, menge, preis) values
+  ('00000000-0000-4000-a000-000000000001', '00000000-0000-4000-f300-000000000001', '00000000-0000-4000-f310-000000000001', 1, 'Speck g.g.A., Stück 800 g', 240, 21.90),
+  ('00000000-0000-4000-a000-000000000001', '00000000-0000-4000-f300-000000000001', '00000000-0000-4000-f310-000000000001', 2, 'Alpenschinken, 350 g', 300, 8.40);
 
 insert into app.anfrage (id, mandant_id, betreff, firma_id, person_id, verkauf_id, kategorie, prioritaet, status, eingang, anliegen, erstellt_von)
 values

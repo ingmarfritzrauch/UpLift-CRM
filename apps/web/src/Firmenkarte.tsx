@@ -1,10 +1,11 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
-import { api, ApiFehler, Benutzer, Firma, Ich, Mandant } from './api';
+import { Anfrage, api, ApiFehler, Benutzer, Firma, Ich, Mandant, Verkauf } from './api';
+import { AnfrageDialog, AnfragenTabelle, NeuerVerkauf, VerkaeufeTabelle } from './Verkaeufe';
 import { FirmenTagebuch } from './Tagebuch';
 import { Reiterleiste, sortiert } from './Reiter';
 
-type Reiter = 'tagebuch' | 'personen' | 'konten' | 'freigaben' | 'notiz';
-const FIRMA_REITER: Reiter[] = ['tagebuch', 'personen', 'konten', 'freigaben', 'notiz'];
+type Reiter = 'tagebuch' | 'personen' | 'verkaeufe' | 'anfragen' | 'konten' | 'freigaben' | 'notiz';
+const FIRMA_REITER: Reiter[] = ['tagebuch', 'personen', 'verkaeufe', 'anfragen', 'konten', 'freigaben', 'notiz'];
 
 const FELDER: [keyof Firma, string][] = [
   ['kategorie', 'Kategorie'], ['strasse', 'Straße'], ['plz', 'PLZ'], ['ort', 'Ort'], ['land', 'Land'],
@@ -14,8 +15,9 @@ const FELDER: [keyof Firma, string][] = [
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion fehlgeschlagen');
 const datum = (s: string | null) => (s ? new Date(s).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) : '');
 
-export function Firmenkarte({ id, ich, mandant, onZurueck, onGeloescht, melden }: {
+export function Firmenkarte({ id, ich, mandant, onZurueck, onGeloescht, melden, onVerkauf, onAnfrage }: {
   id: string; ich: Ich; mandant: Mandant | null; onZurueck: () => void; onGeloescht: () => void; melden: (s: string) => void;
+  onVerkauf: (id: string) => void; onAnfrage: (id: string) => void;
 }) {
   const [firma, setFirma] = useState<Firma | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
@@ -37,6 +39,13 @@ export function Firmenkarte({ id, ich, mandant, onZurueck, onGeloescht, melden }
 
   useEffect(() => { void laden(); }, [laden]);
   useEffect(() => { api<Benutzer[]>('GET', '/benutzer').then(setBenutzer).catch(() => undefined); }, []);
+  const [verkaeufe, setVerkaeufe] = useState<Verkauf[]>([]);
+  const [anfragen, setAnfragen] = useState<Anfrage[]>([]);
+  const [neu, setNeu] = useState<'verkauf' | 'anfrage' | null>(null);
+  useEffect(() => {
+    api<Verkauf[]>('GET', `/verkaeufe?firma=${id}`).then(setVerkaeufe).catch(() => setVerkaeufe([]));
+    api<Anfrage[]>('GET', `/anfragen?firma=${id}`).then(setAnfragen).catch(() => setAnfragen([]));
+  }, [id]);
 
   async function aktion(fn: () => Promise<unknown>, ok: string) {
     try {
@@ -70,6 +79,8 @@ export function Firmenkarte({ id, ich, mandant, onZurueck, onGeloescht, melden }
   if (!firma) return <p className="leer">Lädt …</p>;
 
   const eigen = mandanten.some((m) => m.id === firma.mandant_id);
+  // Verkäufe und Anfragen liegen im Mandanten der Firma.
+  const darfNeu = !!mandant && mandant.id === firma.mandant_id && mandant.rolle !== 'leser';
   const r = firma.rechte;
 
   return (
@@ -131,18 +142,33 @@ export function Firmenkarte({ id, ich, mandant, onZurueck, onGeloescht, melden }
       </form>
 
       <Reiterleiste ansicht="firma" aktiv={reiter} onWahl={(k) => setReiter(k as Reiter)}
-        reiter={sortiert([['tagebuch', 'Tagebuch', anzahlTagebuch ?? 0], ['personen', 'Kontaktpersonen', firma.personen.length], ['konten', 'Kundenkonten', firma.kundenkonten.length],
+        reiter={sortiert([['tagebuch', 'Tagebuch', anzahlTagebuch ?? 0], ['personen', 'Kontaktpersonen', firma.personen.length],
+          ['verkaeufe', 'Verkäufe', verkaeufe.filter((v) => v.status === 'offen').length], ['anfragen', 'Anfragen', anfragen.filter((a) => a.status !== 'Erledigt').length], ['konten', 'Kundenkonten', firma.kundenkonten.length],
           ['freigaben', 'Freigaben', firma.freigaben.length], ['notiz', 'Notiz', firma.notiz ? 1 : 0]] as [Reiter, string, number][], ich.reiter?.firma)
+          // Verkäufe und Anfragen nur, wenn der Menüpunkt für den Benutzer sichtbar ist.
+          .filter(([k]) => !mandant?.menue || (k !== 'verkaeufe' || mandant.menue.includes('verkauf')) && (k !== 'anfragen' || mandant.menue.includes('anfragen')))
           .map(([k, l, n]) => ({ key: k, inhalt: <>{l}{n > 0 && <b>{n}</b>}</> }))} />
       <div className="reiterinhalt">
         {reiter === 'tagebuch' && (
           <FirmenTagebuch firmaId={firma.id} personen={firma.personen} ich={ich} mandant={mandant} melden={melden} onAnzahl={setAnzahlTagebuch} />
         )}
         {reiter === 'personen' && <Personen firma={firma} aktion={aktion} />}
+        {reiter === 'verkaeufe' && (<>
+          {darfNeu && <div className="knopfzeile"><button className="btn klein" onClick={() => setNeu('verkauf')}>+ Verkauf</button></div>}
+          {!verkaeufe.length ? <p className="leer">Keine Verkäufe.</p> : <div className="tabellenrahmen"><VerkaeufeTabelle zeilen={verkaeufe} onOeffnen={onVerkauf} /></div>}
+        </>)}
+        {reiter === 'anfragen' && (<>
+          {darfNeu && <div className="knopfzeile"><button className="btn klein" onClick={() => setNeu('anfrage')}>+ Anfrage</button></div>}
+          {!anfragen.length ? <p className="leer">Keine Anfragen.</p> : <AnfragenTabelle zeilen={anfragen} onOeffnen={onAnfrage} />}
+        </>)}
         {reiter === 'konten' && <Konten firma={firma} aktion={aktion} />}
         {reiter === 'freigaben' && <Freigaben firma={firma} mandanten={mandanten} aktion={aktion} />}
         {reiter === 'notiz' && <p className="notiz">{firma.notiz || <span className="mu">Keine Notiz.</span>}</p>}
       </div>
+      {neu === 'verkauf' && mandant && <NeuerVerkauf mandant={mandant} firmaVorgabe={firma.id} onAbbrechen={() => setNeu(null)}
+        onAngelegt={(v) => { setNeu(null); melden('Verkauf angelegt'); onVerkauf(v); }} />}
+      {neu === 'anfrage' && mandant && <AnfrageDialog mandant={mandant} firmaVorgabe={firma.id} onAbbrechen={() => setNeu(null)}
+        onGespeichert={(a) => { setNeu(null); melden('Anfrage angelegt'); onAnfrage(a); }} />}
     </section>
   );
 }

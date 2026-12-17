@@ -20,6 +20,7 @@ const LESER = 'je@uplift.example';
 let app;
 let basis;
 const aufraeumen = [];
+const versionsPdfs = [];
 
 async function api(benutzer, methode, pfad, body) {
   const res = await fetch(basis + pfad, {
@@ -55,6 +56,8 @@ describe('Verkäufe und Anfragen', { skip: !url && 'DATABASE_URL nicht gesetzt' 
 
   after(async () => {
     for (const p of aufraeumen.reverse()) await api(ADMIN, 'DELETE', p);
+    // PDFs von Angebotsversionen lassen sich erst löschen, wenn der Verkauf (mit seinen Versionen) weg ist.
+    for (const a of versionsPdfs) await api(ADMIN, 'DELETE', `/api/aktivitaeten/${a}/datei`);
     await app.close();
   });
 
@@ -67,9 +70,12 @@ describe('Verkäufe und Anfragen', { skip: !url && 'DATABASE_URL nicht gesetzt' 
     assert.equal(r.body.status, 'offen');
     assert.equal(Number(r.body.umsatz), 500);
 
-    const p = await api(ANNA, 'PUT', `/api/verkaeufe/${r.body.id}/positionen`, [{ artikel: 'Speck', menge: 10, preis: 12.5 }, { artikel: 'Schinken', menge: 2, preis: 5 }]);
+    const p = await api(ANNA, 'PUT', `/api/verkaeufe/${r.body.id}/angebot`, { alternativen: [{ name: 'Angebot', positionen: [
+      { artikel: 'Wurstwaren', ueberschrift: true }, { artikel: 'Speck', menge: 10, preis: 12.5 }, { artikel: 'Schinken', menge: 2, preis: 5 }] }] });
     assert.equal(p.status, 200, JSON.stringify(p.body));
-    assert.equal(p.body.positionen.length, 2);
+    assert.equal(p.body.alternativen.length, 1);
+    assert.equal(p.body.alternativen[0].positionen.length, 3);
+    assert.equal(p.body.alternativen[0].favorit, true);
     assert.equal(Number(p.body.umsatz), 135);
 
     const v = await api(ANNA, 'PATCH', `/api/verkaeufe/${r.body.id}`, { phase: 'verkauft' });
@@ -155,5 +161,49 @@ describe('Verkäufe und Anfragen', { skip: !url && 'DATABASE_URL nicht gesetzt' 
     assert.equal(v.body.medien[0].projekt_id, KOELN);
     assert.equal(v.body.medien[0].firma_id, null);
     assert.ok(v.body.aktivitaeten.some((a) => a.id === ohne.body.id));
+  });
+
+  it('Angebot mit Alternativen: Favorit bestimmt den Umsatz; PDF schließt Versionen ab, Reaktivieren öffnet sie wieder', async () => {
+    const vk = await api(ANNA, 'POST', '/api/verkaeufe', { mandant_id: MS, titel: 'Test Angebot', person_id: JONAS_WIRTH });
+    aufraeumen.push(`/api/verkaeufe/${vk.body.id}`);
+    const id = vk.body.id;
+    assert.equal((await api(ANNA, 'POST', `/api/verkaeufe/${id}/angebot/pdf`)).status, 400, 'ohne Positionen kein PDF');
+
+    const a = await api(ANNA, 'PUT', `/api/verkaeufe/${id}/angebot`, { alternativen: [
+      { name: 'Variante A', positionen: [{ artikel: 'Speck', menge: 10, preis: 10 }] },
+      { name: 'Variante B', favorit: true, positionen: [{ artikel: 'Speck', menge: 20, preis: 9 }] },
+    ] });
+    assert.equal(Number(a.body.umsatz), 180);
+    assert.equal(a.body.naechste_version, 1);
+
+    const v1 = await api(ANNA, 'POST', `/api/verkaeufe/${id}/angebot/pdf`);
+    assert.equal(v1.status, 201, JSON.stringify(v1.body));
+    assert.equal(v1.body.versionen.length, 1);
+    assert.equal(v1.body.versionen[0].nummer, 1);
+    assert.equal(Number(v1.body.versionen[0].betrag), 180);
+    const dok = v1.body.aktivitaeten.find((x) => x.id === v1.body.versionen[0].aktivitaet_id);
+    assert.ok(dok, 'PDF fehlt in den Aktivitäten');
+    assert.equal(dok.firma_id, HUBER);
+    const pdf = await fetch(`${basis}/api/aktivitaeten/${dok.id}/datei`, { headers: { 'x-benutzer': ANNA } });
+    const bytes = Buffer.from(await pdf.arrayBuffer());
+    assert.equal(bytes.subarray(0, 5).toString(), '%PDF-');
+    assert.equal((await api(ANNA, 'DELETE', `/api/aktivitaeten/${dok.id}/datei`)).status, 409, 'Versions-PDF bleibt');
+    versionsPdfs.push(dok.id);
+
+    // Weiter bearbeiten, Version 2, dann Version 1 reaktivieren: Inhalt von 1, nächste Version 3 basiert auf 1
+    await api(ANNA, 'PUT', `/api/verkaeufe/${id}/angebot`, { alternativen: [{ name: 'Angebot', positionen: [{ artikel: 'Speck', menge: 5, preis: 10 }] }] });
+    const v2 = await api(ANNA, 'POST', `/api/verkaeufe/${id}/angebot/pdf`);
+    assert.equal(v2.body.versionen[0].nummer, 2);
+    versionsPdfs.push(v2.body.versionen[0].aktivitaet_id);
+    const re = await api(ANNA, 'POST', `/api/verkaeufe/${id}/versionen/1/reaktivieren`);
+    assert.equal(re.status, 201, JSON.stringify(re.body));
+    assert.equal(re.body.version_basis, 1);
+    assert.deepEqual(re.body.alternativen.map((x) => x.name), ['Variante A', 'Variante B']);
+    assert.equal(Number(re.body.umsatz), 180);
+    const v3 = await api(ANNA, 'POST', `/api/verkaeufe/${id}/angebot/pdf`);
+    assert.equal(v3.body.versionen[0].nummer, 3);
+    versionsPdfs.push(v3.body.versionen[0].aktivitaet_id);
+    assert.equal(v3.body.versionen[0].basis, 1);
+    assert.equal(v3.body.version_basis, null);
   });
 });
