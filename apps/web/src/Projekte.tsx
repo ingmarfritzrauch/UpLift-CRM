@@ -5,6 +5,7 @@ import {
 } from './api';
 import { MarkenFelder, useMarken } from './Marken';
 import { ProjektAktivitaetenListe } from './Dateiablage';
+import { Externe } from './Externe';
 import { Kennzahl, Kostenbalken, KostenLegende } from './Kostenbalken';
 import { StiftKnopf } from './Stift';
 
@@ -151,6 +152,7 @@ export function Projektkarte({ id, mandant, onZurueck, onGeloescht, melden }: {
   const stamm = useStamm(mandant);
   const { marken, anzeige } = useMarken(p?.mandant_id ?? mandant.id);
   const [artWahl, setArtWahl] = useState<string | null>(null);
+  const [akt, setAkt] = useState(0);
 
   const laden = useCallback(async () => {
     try { setP(await api<ProjektDetail>('GET', `/projekte/${id}`)); setFehler(null); } catch (e) {
@@ -342,7 +344,9 @@ export function Projektkarte({ id, mandant, onZurueck, onGeloescht, melden }: {
         )}
       </div>
 
-      <div className="karte"><ProjektAktivitaetenListe projektId={p.id} melden={melden} /></div>
+      <Externe ziel="projekt" id={p.id} mandantKurz={p.mandant_kurz} melden={melden} onGeaendert={() => setAkt((n) => n + 1)} />
+
+      <div className="karte"><ProjektAktivitaetenListe key={akt} projektId={p.id} melden={melden} /></div>
 
       {dialog && <KostenDialog typ={dialog} projekt={p} kostenarten={stamm.kostenarten} mandant={mandant} benutzer={stamm.benutzer}
         onAbbrechen={() => setDialog(null)}

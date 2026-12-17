@@ -402,7 +402,8 @@ export type Verkauf = {
   erstellt_am: string; erstellt_von_name: string | null; geaendert_am: string | null; geaendert_von_name: string | null;
   rechte: { bearbeiten: boolean; loeschen: boolean };
 };
-export type VerkaufPosition = { id?: string; artikel: string; menge: Geld; preis: Geld; ueberschrift: boolean; summe?: Geld | null };
+export type VerkaufPosition = { id?: string; artikel: string; menge: Geld; preis: Geld; ueberschrift: boolean; summe?: Geld | null;
+  einkaufspreis?: Geld | null; einkauf_quelle?: string | null };
 export type VerkaufAlternative = { id?: string; name: string; favorit: boolean; summe: Geld; positionen: VerkaufPosition[] };
 export type VerkaufVersion = {
   nummer: number; basis: number | null; betrag: Geld | null; inhalt: VerkaufAlternative[]; abgeschlossen_am: string; abgeschlossen_von: string | null;

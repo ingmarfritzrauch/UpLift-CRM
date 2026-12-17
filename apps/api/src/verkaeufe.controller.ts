@@ -96,7 +96,7 @@ async function verkauf(c: PoolClient, id: string) {
   return { ...rows[0], alternativen: alt, aktivitaeten: akt.rows, anfragen: anf.rows, medien: med.rows, versionen: ver.rows, naechste_version: naechste };
 }
 
-type Position = { artikel: string; menge: number; preis: number; ueberschrift: boolean };
+type Position = { artikel: string; menge: number; preis: number; ueberschrift: boolean; einkaufspreis?: number | null };
 type Alternative = { name: string; favorit: boolean; positionen: Position[] };
 
 /** Alternativen des Angebots mit Positionen und Summe (ohne Überschriften). */
@@ -104,7 +104,7 @@ async function alternativen(c: PoolClient, id: string) {
   const { rows } = await c.query(
     `select a.id, a.name, a.favorit, a.reihe,
             coalesce((select json_agg(json_build_object('id', p.id, 'artikel', p.artikel, 'menge', p.menge, 'preis', p.preis,
-                       'ueberschrift', p.ueberschrift, 'summe', case when p.ueberschrift then null else round(p.menge * p.preis, 2) end)
+                       'ueberschrift', p.ueberschrift, 'einkaufspreis', p.einkaufspreis, 'einkauf_quelle', p.einkauf_quelle, 'summe', case when p.ueberschrift then null else round(p.menge * p.preis, 2) end)
                        order by p.reihe, p.id) from app.verkauf_position p where p.alternative_id = a.id), '[]') as positionen,
             coalesce((select sum(round(p.menge * p.preis, 2)) from app.verkauf_position p where p.alternative_id = a.id and not p.ueberschrift), 0) as summe
      from app.verkauf_alternative a where a.verkauf_id = $1 order by a.reihe, a.name`, [id]);
@@ -123,12 +123,14 @@ function angebotFelder(body: unknown): Alternative[] {
       name: String(w.name ?? (roh.length > 1 ? `Variante ${String.fromCharCode(65 + i)}` : 'Angebot')).slice(0, 100),
       favorit: w.favorit === true,
       positionen: pos.map((p, j) => {
-        const q = felder(p, ['artikel', 'menge', 'preis', 'ueberschrift'], ['artikel']);
+        const q = felder(p, ['artikel', 'menge', 'preis', 'ueberschrift', 'einkaufspreis'], ['artikel']);
         const ueberschrift = q.ueberschrift === true;
         const menge = q.menge == null ? 1 : Number(q.menge);
         if (!Number.isFinite(menge) || menge < 0 || menge > 1e9) throw new BadRequestException(`Position ${j + 1}: Menge ist ungültig.`);
         return { artikel: String(q.artikel).slice(0, 300), menge: ueberschrift ? 0 : menge,
-          preis: ueberschrift ? 0 : betrag(q.preis ?? 0, `Position ${j + 1}: Preis`) ?? 0, ueberschrift };
+          preis: ueberschrift ? 0 : betrag(q.preis ?? 0, `Position ${j + 1}: Preis`) ?? 0, ueberschrift,
+          // Ohne Angabe bleibt der bisherige Einkaufspreis des Artikels; null löscht ihn.
+          ...('einkaufspreis' in q && !ueberschrift ? { einkaufspreis: betrag(q.einkaufspreis, `Position ${j + 1}: Einkaufspreis`) } : {}) };
       }),
     };
   });
@@ -140,14 +142,26 @@ function angebotFelder(body: unknown): Alternative[] {
 }
 
 async function angebotSpeichern(c: PoolClient, mandant: string, id: string, alts: Alternative[]) {
+  // Einkaufspreise (z. B. vom Lieferanten über das Portal, nach Freigabe) gehören zum Artikel: beim Neuspeichern erhalten.
+  const ek = new Map<string, { einkaufspreis: string; einkauf_quelle: string | null }>();
+  for (const r of (await c.query(`select artikel, einkaufspreis, einkauf_quelle from app.verkauf_position
+                                  where verkauf_id = $1 and einkaufspreis is not null`, [id])).rows) {
+    ek.set(String(r.artikel).trim().toLowerCase(), r);
+  }
   await c.query('delete from app.verkauf_alternative where verkauf_id = $1', [id]);
   for (const [i, a] of alts.entries()) {
     const { rows } = await c.query(
       'insert into app.verkauf_alternative (mandant_id, verkauf_id, name, favorit, reihe) values ($1, $2, $3, $4, $5) returning id',
       [mandant, id, a.name, a.favorit, i + 1]);
     for (const [j, p] of a.positionen.entries()) {
-      await c.query(`insert into app.verkauf_position (mandant_id, verkauf_id, alternative_id, reihe, artikel, menge, preis, ueberschrift)
-                     values ($1, $2, $3, $4, $5, $6, $7, $8)`, [mandant, id, rows[0].id, j + 1, p.artikel, p.menge, p.preis, p.ueberschrift]);
+      const alt = p.ueberschrift ? undefined : ek.get(p.artikel.trim().toLowerCase());
+      const e = p.einkaufspreis === undefined ? alt
+        : p.einkaufspreis === null ? undefined
+        : { einkaufspreis: String(p.einkaufspreis), einkauf_quelle: alt && Number(alt.einkaufspreis) === p.einkaufspreis ? alt.einkauf_quelle : null };
+      await c.query(`insert into app.verkauf_position (mandant_id, verkauf_id, alternative_id, reihe, artikel, menge, preis, ueberschrift,
+                                                       einkaufspreis, einkauf_quelle)
+                     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [mandant, id, rows[0].id, j + 1, p.artikel, p.menge, p.preis, p.ueberschrift, e?.einkaufspreis ?? null, e?.einkauf_quelle ?? null]);
     }
   }
 }
