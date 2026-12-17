@@ -20,11 +20,8 @@ Menüpunkte „Verkauf“ und „Anfragen“; sichtbar je Rolle und Benutzer wie
 
 ## Anfrage
 
-- Betreff, Firma, Kontaktperson, Verkauf, Kategorie (Bestellung, Reklamation, Muster, Information), Priorität, Status
-  (Neu, In Bearbeitung, Wartet, Erledigt), Eingang, Anliegen.
-- Verlauf: Nachrichten vom Kunden und Antworten von uns.
-- Aktivitäten: jede Aktivität (Termin, Telefonat, Aufgabe, Notiz) hat im Dialog die Felder „Verkauf“ und „Anfrage“ und erscheint
-  dann dort. Dateien aus Anfragen gehen nie nach Studio.
+Anfragen sind seit Migration 020 wie in SuperOffice aufgebaut: siehe [anfragen.md](anfragen.md).
+Aktivitäten lassen sich weiter mit Verkauf und Anfrage verbinden; Dateien aus Anfragen gehen nie nach Studio.
 
 ## API
 
@@ -32,8 +29,7 @@ Menüpunkte „Verkauf“ und „Anfragen“; sichtbar je Rolle und Benutzer wie
 - `GET|PATCH|DELETE /api/verkaeufe/:id`, `POST /api/verkaeufe`
 - `PUT /api/verkaeufe/:id/angebot` `{ alternativen: [{ name, favorit, positionen: [{ artikel, menge, preis, ueberschrift }] }] }`
 - `POST /api/verkaeufe/:id/angebot/pdf` (neue Version + PDF), `POST /api/verkaeufe/:id/versionen/:nummer/reaktivieren`
-- `GET /api/anfragen?mandant=…[&offen=1][&status=…]`, `?firma=` oder `?verkauf=`
-- `GET|PATCH|DELETE /api/anfragen/:id`, `POST /api/anfragen`, `POST /api/anfragen/:id/nachrichten` (`von`: kunde | wir)
+- Anfragen: siehe [anfragen.md](anfragen.md)
 - `GET /api/verkaeufe/auswahl` – Stufen, Prozent je Stufe, Kategorien, Prioritäten, Status
 
 ## Noch nicht übernommen

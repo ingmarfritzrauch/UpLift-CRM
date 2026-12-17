@@ -82,7 +82,7 @@ Im Projekt, im Tagebuch einer Firma, im Verkauf und in einer Anfrage lassen sich
 
 ## Verkäufe und Anfragen
 
-Verkäufe mit Stufen, Angebotspositionen und Verlustgrund; Anfragen mit Verlauf. Jede Aktivität lässt sich mit einem Verkauf und einer Anfrage verbinden und erscheint dort. Einzelheiten: [docs/verkaeufe-anfragen.md](docs/verkaeufe-anfragen.md).
+Verkäufe mit Stufen, Angebotspositionen und Verlustgrund; Anfragen aufgebaut wie in SuperOffice (Überblick, Suche, Erwähnungen, Nachrichten und Notizen, Eigenschaften; [docs/anfragen.md](docs/anfragen.md)). Jede Aktivität lässt sich mit einem Verkauf und einer Anfrage verbinden und erscheint dort. Einzelheiten: [docs/verkaeufe-anfragen.md](docs/verkaeufe-anfragen.md).
 
 ### Portal für Externe und Medien-Shop
 

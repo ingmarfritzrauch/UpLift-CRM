@@ -374,6 +374,14 @@ pre.code { background: var(--pn); border-radius: 10px; padding: 10px 12px; overf
 tr.ueberschrift td { background: color-mix(in srgb, var(--mc) 5%, transparent); }
 td.nowrap { white-space: nowrap; }
 
+/* Filter über jeder Aktivitätenliste: Art, Datum, Benutzer */
+.aktfilter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; font-size: 13px; }
+.aktfilter .segment { display: inline-flex; border: 1px solid var(--ln); border-radius: 999px; overflow: hidden; }
+.aktfilter .segment button { border: 0; background: none; padding: 5px 12px; font-size: 13px; cursor: pointer; color: var(--mu); font-weight: 500; }
+.aktfilter .segment button + button { border-left: 1px solid var(--ln); }
+.aktfilter .segment button.an { background: var(--ac); color: #fff; }
+.aktfilter select, .aktfilter input[type=date] { font-size: 13px; padding: 4px 8px; border: 1px solid var(--ln); border-radius: 8px; background: var(--card); color: inherit; min-height: 30px; }
+
 .stift { display: inline-grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--ln); border-radius: 8px; background: var(--bg); color: inherit; cursor: pointer; padding: 0; }
 .stift:hover { background: color-mix(in srgb, var(--mc) 8%, var(--bg)); }
 .stift svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }

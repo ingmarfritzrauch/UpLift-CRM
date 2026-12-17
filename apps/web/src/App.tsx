@@ -9,7 +9,8 @@ import { Projektkarte, Projektliste } from './Projekte';
 import { Einstellungen } from './Einstellungen';
 import { Studio } from './Studio';
 import { Tagebuch } from './Tagebuch';
-import { Anfragekarte, Anfragenliste, Verkaufskarte, Verkaufsliste } from './Verkaeufe';
+import { Verkaufskarte, Verkaufsliste } from './Verkaeufe';
+import { Anfragen } from './Anfragen';
 import { ReiterKontext } from './Reiter';
 
 type Ansicht = { art: 'liste' } | { art: 'tagebuch' } | { art: 'firma'; id: string; personId?: string }
@@ -181,13 +182,10 @@ export function App() {
               onZurueck={() => setAnsicht({ art: 'verkaeufe' })} onAnfrage={(id) => setAnsicht({ art: 'anfrage', id })}
               onGeloescht={() => { melden('Verkauf gelöscht'); setAnsicht({ art: 'verkaeufe' }); }} />
           )}
-          {mandant && ansicht.art === 'anfragen' && (
-            <Anfragenliste key={`${ich!.id}-${mandant.id}`} mandant={mandant} melden={melden} onOeffnen={(id) => setAnsicht({ art: 'anfrage', id })} />
-          )}
-          {mandant && ansicht.art === 'anfrage' && (
-            <Anfragekarte key={ansicht.id} id={ansicht.id} ich={ich!} mandant={mandant} melden={melden}
-              onZurueck={() => setAnsicht({ art: 'anfragen' })} onVerkauf={(id) => setAnsicht({ art: 'verkauf', id })}
-              onGeloescht={() => { melden('Anfrage gelöscht'); setAnsicht({ art: 'anfragen' }); }} />
+          {mandant && (ansicht.art === 'anfragen' || ansicht.art === 'anfrage') && (
+            <Anfragen key={`${ich!.id}-${mandant.id}`} mandant={mandant} ich={ich!} melden={melden} start={ansicht.art === 'anfrage' ? ansicht.id : undefined}
+              onVerkauf={(id) => setAnsicht({ art: 'verkauf', id })} onFirma={(id) => setAnsicht({ art: 'firma', id })}
+              onProjekt={(id) => setAnsicht({ art: 'projekt', id })} />
           )}
           {mandant && ansicht.art === 'projekt' && (
             <Projektkarte key={ansicht.id} id={ansicht.id} mandant={mandant} melden={melden}
