@@ -6,6 +6,7 @@ import {
 } from './api';
 import './einstellungen.css';
 import { Menue } from './Menue';
+import { MailLink } from './Links';
 
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion fehlgeschlagen');
 const zeit = (s: string | null) => (s ? new Date(s).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–');
@@ -351,7 +352,7 @@ function Externe({ mandant, lizenzen, melden }: { mandant: Mandant; lizenzen: Li
         <thead><tr><th>Name</th><th>Rolle</th><th>Status</th><th>Lizenz für Uploads</th><th className="rechts">Uploads</th><th className="rechts">Downloads</th><th>Zuletzt</th><th></th></tr></thead>
         <tbody>{konten.map((k) => (
           <tr key={k.id}>
-            <td><b>{k.name}</b>{k.firma && <> · {k.firma}</>}<div className="mu klein">{k.email}{k.telefon && ` · ${k.telefon}`}</div>
+            <td><b>{k.name}</b>{k.firma && <> · {k.firma}</>}<div className="mu klein"><MailLink email={k.email} />{k.telefon && ` · ${k.telefon}`}</div>
               {k.nachricht && <div className="klein">„{k.nachricht}“</div>}</td>
             <td>{EXTERN_ROLLEN[k.rolle]}<div className="mu klein">{k.herkunft === 'portal' ? 'Registrierung' : 'intern angelegt'}</div></td>
             <td><span className={`chip ${STATUS_TEXT[k.status][1]}`}>{STATUS_TEXT[k.status][0]}</span>
@@ -423,7 +424,7 @@ function Nutzung({ mandant, medien, melden }: { mandant: Mandant; medien: Medium
         <tbody>{dl.map((d) => (
           <tr key={d.id}>
             <td>{zeit(d.bestaetigt_am)}</td>
-            <td>{d.konto_name}{d.konto_firma && ` · ${d.konto_firma}`}<div className="mu klein">{d.konto_email}</div></td>
+            <td>{d.konto_name}{d.konto_firma && ` · ${d.konto_firma}`}<div className="mu klein"><MailLink email={d.konto_email} /></div></td>
             <td>{d.medium_titel}</td>
             <td>Nutzungslizenz F. {d.nutzungslizenz_version}<div className="mu klein">{d.medienlizenzen.map((l) => l.bezeichnung).join(', ') || '–'}</div></td>
             <td>{d.zweck ?? '–'}</td><td className="rechts">{d.downloads}</td>

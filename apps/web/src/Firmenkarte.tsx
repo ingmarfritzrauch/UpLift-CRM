@@ -4,6 +4,7 @@ import { AnfrageDialog, AnfragenTabelle, NeuerVerkauf, VerkaeufeTabelle } from '
 import { FirmenTagebuch } from './Tagebuch';
 import { Reiterleiste, sortiert } from './Reiter';
 import { useBisBildschirmrand } from './AktivitaetenFilter';
+import { MailLink, WebLink } from './Links';
 
 type Reiter = 'tagebuch' | 'personen' | 'verkaeufe' | 'anfragen' | 'konten' | 'freigaben' | 'notiz';
 const FIRMA_REITER: Reiter[] = ['tagebuch', 'personen', 'verkaeufe', 'anfragen', 'konten', 'freigaben', 'notiz'];
@@ -121,6 +122,8 @@ export function Firmenkarte({ id, ich, mandant, onZurueck, onGeloescht, melden, 
               <dt>{label}</dt>
               <dd>{bearbeiten
                 ? <input name={k} defaultValue={(firma[k] as string | null) ?? ''} maxLength={k === 'land' ? 2 : undefined} aria-label={label} />
+                : k === 'web' && firma.web ? <WebLink web={firma.web} />
+                : k === 'email' && firma.email ? <MailLink email={firma.email} />
                 : (firma[k] as string | null) || '–'}</dd>
             </div>
           ))}
@@ -210,7 +213,7 @@ function Personen({ firma, aktion }: { firma: Firma; aktion: Aktion }) {
                 <td>{[p.anrede, p.vorname, p.nachname].filter(Boolean).join(' ')}{p.ausgeschieden && ' (ausgeschieden)'}</td>
                 <td>{p.funktion}</td>
                 <td>{p.telefon}{p.mobil && <><br />{p.mobil}</>}</td>
-                <td>{p.email && <a href={`mailto:${p.email}`}>{p.email}</a>}</td>
+                <td><MailLink email={p.email} /></td>
                 <td className="rechts">
                   {p.bearbeiten && (
                     <button className="lnk" onClick={() => aktion(() => api('PATCH', `/personen/${p.id}`, { ausgeschieden: !p.ausgeschieden }),
