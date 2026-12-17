@@ -356,11 +356,16 @@ export type Verkauf = {
   kundenkonto_id: string | null; kundenkonto: string | null; gesellschaft: string | null; preisliste: string | null;
   projekt_id: string | null; projekt: string | null; phase: string; status: VerkaufStatus; wahrscheinlichkeit: number | null;
   abschluss_bis: string | null; betrag: Geld | null; umsatz: Geld | null; besitzer_id: string | null; besitzer: string | null;
-  verlust_kategorie: string | null; verlust_grund: string | null; notiz: string | null; abgeschlossen_am: string | null;
+  verlust_kategorie: string | null; verlust_grund: string | null; notiz: string | null; abgeschlossen_am: string | null; version_basis: number | null;
   erstellt_am: string; erstellt_von_name: string | null; geaendert_am: string | null; geaendert_von_name: string | null;
   rechte: { bearbeiten: boolean; loeschen: boolean };
 };
-export type VerkaufPosition = { id: string; reihe: number; artikel: string; menge: Geld; preis: Geld; summe: Geld };
+export type VerkaufPosition = { id?: string; artikel: string; menge: Geld; preis: Geld; ueberschrift: boolean; summe?: Geld | null };
+export type VerkaufAlternative = { id?: string; name: string; favorit: boolean; summe: Geld; positionen: VerkaufPosition[] };
+export type VerkaufVersion = {
+  nummer: number; basis: number | null; betrag: Geld | null; inhalt: VerkaufAlternative[]; abgeschlossen_am: string; abgeschlossen_von: string | null;
+  aktivitaet_id: string | null; datei_name: string | null;
+};
 export type Anfrage = {
   id: string; mandant_id: string; mandant_kurz: string; mandant_farbe: string; betreff: string;
   firma_id: string | null; firma: string | null; person_id: string | null; person: string | null; verkauf_id: string | null; verkauf: string | null;
@@ -369,7 +374,10 @@ export type Anfrage = {
   rechte: { bearbeiten: boolean; loeschen: boolean };
 };
 export type AnfrageNachricht = { id: string; von: 'kunde' | 'wir'; text: string; datum: string; erstellt_von_name: string | null };
-export type VerkaufDetail = Verkauf & { positionen: VerkaufPosition[]; aktivitaeten: ProjektAktivitaet[]; anfragen: Anfrage[]; medien: Medium[] };
+export type VerkaufDetail = Verkauf & {
+  alternativen: VerkaufAlternative[]; versionen: VerkaufVersion[]; naechste_version: number;
+  aktivitaeten: ProjektAktivitaet[]; anfragen: Anfrage[]; medien: Medium[];
+};
 export type AnfrageDetail = Anfrage & { nachrichten: AnfrageNachricht[]; aktivitaeten: ProjektAktivitaet[] };
 export type VerkaufListenwerte = {
   phasen: string[]; prozent: Record<string, number>; verlust_kategorien: string[]; anfrage_kategorien: string[];

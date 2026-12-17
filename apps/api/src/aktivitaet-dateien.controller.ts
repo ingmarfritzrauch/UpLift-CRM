@@ -195,6 +195,9 @@ export class AktivitaetDateienController {
   async loeschen(@BenutzerId() b: string, @Param('id') idRoh: string) {
     const id = uuid(idRoh);
     await this.db.alsBenutzer(b, async (c) => {
+      // Das PDF einer abgeschlossenen Angebotsversion bleibt erhalten.
+      const v = await c.query('select nummer from app.verkauf_version where aktivitaet_id = $1', [id]);
+      if (v.rows[0]) throw new ConflictException(`Das ist das PDF von Angebotsversion ${v.rows[0].nummer} und kann nicht gelöscht werden.`);
       const r = await c.query("delete from app.aktivitaet where id = $1 and typ = 'dokument'", [id]);
       if (!r.rowCount) await nichtsGetroffen(c, 'aktivitaet', id);
     });

@@ -198,6 +198,7 @@ export function App() {
             <Firmenkarte key={`${ansicht.id}-${stand}`} id={ansicht.id} ich={ich!} mandant={mandant}
               onZurueck={() => setAnsicht({ art: 'liste' })}
               onGeloescht={() => { melden('Firma gelöscht'); setAnsicht({ art: 'liste' }); }}
+              onVerkauf={(id) => setAnsicht({ art: 'verkauf', id })} onAnfrage={(id) => setAnsicht({ art: 'anfrage', id })}
               melden={melden} />
           )}
         </main>
