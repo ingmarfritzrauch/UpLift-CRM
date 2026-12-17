@@ -9,6 +9,7 @@ import { Projektkarte, Projektliste } from './Projekte';
 import { Einstellungen } from './Einstellungen';
 import { Studio } from './Studio';
 import { Tagebuch } from './Tagebuch';
+import { ReiterKontext } from './Reiter';
 
 type Ansicht = { art: 'liste' } | { art: 'tagebuch' } | { art: 'firma'; id: string; personId?: string }
   | { art: 'dashboard' } | { art: 'projekte' } | { art: 'projekt'; id: string }
@@ -67,6 +68,16 @@ export function App() {
   useEffect(() => { if (mandantId) localStorage.setItem('uplift.mandant', mandantId); }, [mandantId]);
 
   const mandant = ich?.mandanten.find((m) => m.id === mandantId) ?? null;
+  /** Reihenfolge der Reiter je Ansicht: sofort anzeigen, im Hintergrund für den Benutzer speichern. */
+  const reiterSetzen = useCallback((ansicht: string, reihenfolge: string[]) => {
+    setIch((i) => {
+      if (!i) return i;
+      const r = { ...(i.reiter ?? {}) };
+      if (reihenfolge.length) r[ansicht] = reihenfolge; else delete r[ansicht];
+      return { ...i, reiter: r };
+    });
+    api('PUT', `/ich/reiter/${ansicht}`, { reihenfolge }).catch((e) => melden(e instanceof ApiFehler ? e.message : 'Reihenfolge nicht gespeichert'));
+  }, [melden]);
   const darfAnlegen = mandant?.rolle && mandant.rolle !== 'leser';
   const bereich = ansicht.art === 'tagebuch' ? 'tagebuch' : ansicht.art === 'dashboard' ? 'dashboard'
     : ansicht.art === 'projekte' || ansicht.art === 'projekt' ? 'projekt' : ansicht.art === 'belege' ? 'belege'
@@ -94,6 +105,7 @@ export function App() {
   }
 
   return (
+    <ReiterKontext.Provider value={{ folge: ich?.reiter ?? {}, setzen: reiterSetzen }}>
     <div className="app" style={{ '--mc': mandant?.farbe ?? '#1d2bd8' } as React.CSSProperties}>
       <header className="kopf">
         <div className="marke">Up<b>lift</b></div>
@@ -176,6 +188,7 @@ export function App() {
       )}
       {meldung && <div className="meldung" role="status">{meldung}</div>}
     </div>
+    </ReiterKontext.Provider>
   );
 }
 

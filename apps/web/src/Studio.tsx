@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Reiterleiste, useReiterSortierer } from './Reiter';
 import {
   api, ApiFehler, EXTERN_ROLLEN, Ich, Lizenz, Mandant, Medienliste, Medium,
   mediumHochladen, mediumUrl, RECHTE, Rechte, tag,
@@ -18,7 +19,8 @@ const Status = ({ r, bis }: { r: Rechte; bis?: string | null }) =>
 export function Studio({ ich, mandant, melden, onEinstellungen }: {
   ich: Ich; mandant: Mandant; melden: (s: string) => void; onEinstellungen: () => void;
 }) {
-  const [reiter, setReiter] = useState<Reiter>('medien');
+  const reiterSortiert = useReiterSortierer('studio');
+  const [reiter, setReiter] = useState<Reiter>(reiterSortiert(['medien', 'eingang', 'lizenzen'].map((k) => [k] as [Reiter]))[0][0]);
   const [daten, setDaten] = useState<Medienliste | null>(null);
   const [lizenzen, setLizenzen] = useState<Lizenz[]>([]);
   const [q, setQ] = useState('');
@@ -52,10 +54,10 @@ export function Studio({ ich, mandant, melden, onEinstellungen }: {
   const alle = daten?.medien ?? [];
   const eingang = alle.filter((m) => m.pruefung !== 'ok');
   const medien = reiter === 'eingang' ? eingang : alle;
-  const reiterListe: [Reiter, string, number | null][] = [
+  const reiterListe = reiterSortiert([
     ['medien', 'Medien', alle.length], ['eingang', 'Eingang von Externen', eingang.filter((m) => m.pruefung === 'offen').length],
     ['lizenzen', 'Lizenzen', lizenzen.length],
-  ];
+  ] as [Reiter, string, number | null][]);
 
   return (
     <section>
@@ -69,11 +71,8 @@ export function Studio({ ich, mandant, melden, onEinstellungen }: {
         <input className="suchfeld" type="search" placeholder="Titel, Artikelnummer, Schlagwort …" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       {fehler && <p className="fehler">{fehler}</p>}
-      <div className="reiter" role="tablist">
-        {reiterListe.map(([k, l, n]) => (
-          <button key={k} role="tab" aria-selected={reiter === k} onClick={() => setReiter(k)}>{l}{n != null && <b>{n}</b>}</button>
-        ))}
-      </div>
+      <Reiterleiste ansicht="studio" aktiv={reiter} onWahl={(k) => setReiter(k as Reiter)}
+        reiter={reiterListe.map(([k, l, n]) => ({ key: k, inhalt: <>{l}{n != null && <b>{n}</b>}</> }))} />
       <div className="reiterinhalt">
         {(reiter === 'medien' || reiter === 'eingang') && (<>
           {reiter === 'eingang' && <p className="mu" style={{ marginTop: 0 }}>Uploads von Lieferanten, Fotografen und Agenturen über das Portal. Erst nach

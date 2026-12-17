@@ -11,7 +11,8 @@ export type MenueVerwaltung = {
   rollen: Record<Rolle, string[]>;
   benutzer: { id: string; name: string; kuerzel: string | null; rolle: Rolle; an: string[]; aus: string[] }[];
 };
-export type Ich = { id: string; name: string; email: string; kuerzel: string | null; mandanten: Mandant[] };
+/** reiter: eigene Reihenfolge der Reiter je Ansicht (z. B. firma, studio, belege, einstellungen). */
+export type Ich = { id: string; name: string; email: string; kuerzel: string | null; mandanten: Mandant[]; reiter?: Record<string, string[]> };
 export type Benutzer = { id: string; name: string; kuerzel: string | null };
 
 export type FirmaZeile = {

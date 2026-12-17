@@ -32,6 +32,10 @@ Eine Freigabe „bearbeiten“ erlaubt Änderungen, aber kein Löschen; sie gilt
 
 Damit niemand mit Bereichen überfordert wird, die er nicht braucht, legen Mandantenleiter und Administratoren unter **Einstellungen → Menüpunkte & Benutzer** je Mandant fest, welche Menüpunkte jede Rolle sieht. Für einzelne Benutzer gibt es Ausnahmen (zusätzlich freischalten oder ausblenden), ebenfalls je Mandant. Ohne Einstellung sieht jeder alles. Ausgeblendete Bereiche sperrt auch die API (Listen und Anlegen im Bereich); was jemand mit Daten darf, regelt weiter die Rolle. „Einstellungen“ bleibt für Mandantenleiter und Administratoren immer sichtbar.
 
+### Reiter selbst anordnen
+
+Jeder Benutzer kann die Reiter einer Ansicht (Firmenkarte, Studio, Belege, Einstellungen) per Drag & Drop oder mit Alt + Pfeiltaste umsortieren, z. B. „Tagebuch“ ganz nach links. Die Reihenfolge gilt nur für ihn und wird gespeichert (`app.benutzer_reiter`); ↺ stellt die Standardreihenfolge wieder her. Der erste Reiter ist beim Öffnen aktiv.
+
 ### Tagebuch
 
 Termine, Telefonate, Aufgaben und Notizen. Ein Eintrag gehört dem Mandanten, in dem er angelegt wurde, und darf auf eine Firma oder Person zeigen, die der Benutzer sieht – auch auf eine freigegebene Firma eines anderen Mandanten.

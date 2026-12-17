@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Reiterleiste, useReiterSortierer } from './Reiter';
 import {
   api, ApiFehler, ApiSchluessel, EXTERN_ROLLEN, ExternKonto, ExternRolle, ExternStatus, Kollektion, Lizenz, Mandant, Medienliste, Medium,
   Nutzungslizenz, ShopDownload, shopBildHochladen, ShopVerwaltung,
@@ -15,6 +16,7 @@ type Reiter = 'shop' | 'einbindung' | 'nutzung' | 'externe' | 'schnittstelle' | 
  * Konten für Externe (Portal) und die Foto-Schnittstelle für NAV. Ändern dürfen Mandantenleiter und Administratoren.
  */
 export function Einstellungen({ mandant, melden, onMenueGeaendert }: { mandant: Mandant; melden: (s: string) => void; onMenueGeaendert: () => void }) {
+  const reiterSortiert = useReiterSortierer('einstellungen');
   const [reiter, setReiter] = useState<Reiter>('shop');
   const [medien, setMedien] = useState<Medienliste | null>(null);
   const [lizenzen, setLizenzen] = useState<Lizenz[]>([]);
@@ -46,9 +48,8 @@ export function Einstellungen({ mandant, melden, onMenueGeaendert }: { mandant: 
             Fotografen und Agenturen, Schnittstelle zu NAV, Menüpunkte je Rolle und Benutzer.</p>
         </div>
       </div>
-      <div className="reiter" role="tablist">
-        {reiterListe.map(([k, l]) => <button key={k} role="tab" aria-selected={reiter === k} onClick={() => setReiter(k)}>{l}</button>)}
-      </div>
+      <Reiterleiste ansicht="einstellungen" aktiv={reiter} onWahl={(k) => setReiter(k as Reiter)}
+        reiter={reiterSortiert(reiterListe).map(([k, l]) => ({ key: k, inhalt: l }))} />
       <div className="reiterinhalt">
         {!shop ? <p className="leer">Lädt …</p> : <>
           {reiter === 'shop' && <ShopAussehen v={shop} medien={imShop} melden={melden} onGeaendert={laden} />}
