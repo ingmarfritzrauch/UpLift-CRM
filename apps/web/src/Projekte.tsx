@@ -5,6 +5,7 @@ import {
 } from './api';
 import { ProjektAktivitaetenListe } from './Dateiablage';
 import { Kennzahl, Kostenbalken, KostenLegende } from './Kostenbalken';
+import { StiftKnopf } from './Stift';
 
 const STATUS: Record<ProjektStatus, string> = { planung: 'Planung', laufend: 'Laufend', abgeschlossen: 'Abgeschlossen' };
 const AUFTRAG_STATUS: Record<AuftragStatus, string> = {
@@ -203,7 +204,7 @@ export function Projektkarte({ id, mandant, onZurueck, onGeloescht, melden }: {
               <button type="button" className="btn" onClick={() => setBearbeiten(false)}>Abbrechen</button>
               <button className="btn pri">Speichern</button>
             </>) : (<>
-              {r.bearbeiten && <button type="button" className="btn" onClick={() => setBearbeiten(true)}>Bearbeiten</button>}
+              {r.bearbeiten && <StiftKnopf onClick={() => setBearbeiten(true)} />}
               {r.loeschen && <button type="button" className="btn gefahr" onClick={loeschen}>Löschen</button>}
             </>)}
           </div>
