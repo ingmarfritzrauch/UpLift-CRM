@@ -26,7 +26,7 @@ werden, erscheinen im Projekt, und Medien, die im Projekt hochgeladen werden, er
 - `GET /api/aktivitaeten/:id/datei` – Datei herunterladen; `DELETE /api/aktivitaeten/:id/datei` – Dokument löschen.
 - `GET /api/medien?mandant=…&projekt=<id>|ohne`, `PATCH /api/medien/:id { projekt_id }` – Studio nach Projekt filtern und zuordnen.
 
-Datenbank: Migration `012_projekt_dokumente.sql` (Aktivitätstyp `dokument`, Spalten `datei_*` und `projekt_id` an `app.aktivitaet`,
+Datenbank: Migration `014_aktivitaet_dokumente.sql` (Aktivitätstyp `dokument`, Spalten `datei_*` und `projekt_id` an `app.aktivitaet`,
 `projekt_id` an `app.medium`, Projekt immer im selben Mandanten).
 
 ## Nur im Prototyp, noch nicht im Code
