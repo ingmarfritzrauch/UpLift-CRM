@@ -81,8 +81,8 @@ export function Dateiablage({ ziel, id, studio, onFertig }: {
           <input ref={ordnerFeld} type="file" multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; dazu(f); }} />
         </label>
         {studio && (
-          <label className="klein"><input type="checkbox" checked={nachStudio} onChange={(e) => setNachStudio(e.target.checked)} /> Bilder, Videos und PDFs
-            in Studio ablegen, verbunden mit dem Projekt</label>
+          <label className="klein"><input type="checkbox" checked={nachStudio} onChange={(e) => setNachStudio(e.target.checked)} /> <b>In Studio übernehmen</b>: Bilder, Videos und
+            PDFs landen in Studio, verbunden mit dem Projekt. Ohne Haken werden sie nur Dokumente unter Aktivitäten.</label>
         )}
       </div>
       {dateien.length > 0 && (

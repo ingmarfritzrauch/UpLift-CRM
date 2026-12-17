@@ -8,7 +8,7 @@ werden, erscheinen im Projekt, und Medien, die im Projekt hochgeladen werden, er
 
 | Wo | Was passiert mit einer Datei |
 | --- | --- |
-| Projekt → „Dateien oder Ordner hochladen“ | Bilder, Videos und PDFs werden mit Häkchen „in Studio ablegen“ ein Medium in Studio mit `projekt_id`; alles andere (und alles ohne Häkchen) wird eine Aktivität „Dokument“ am Projekt |
+| Projekt → „Dateien oder Ordner hochladen“ | Bilder, Videos und PDFs werden mit Häkchen „In Studio übernehmen“ (im Projekt vorausgewählt) ein Medium in Studio mit `projekt_id`; alles andere (und alles ohne Häkchen) wird eine Aktivität „Dokument“ am Projekt |
 | Firma → Tagebuch → „Dateien oder Ordner“ | jede Datei wird eine Aktivität „Dokument“ an der Firma |
 | Kontaktperson (API, `?person=`) | jede Datei wird eine Aktivität „Dokument“ an der Person (und ihrer Firma) |
 | Studio → Medium bearbeiten → Projekt | das Medium erscheint im Projekt unter „Medien aus Studio“; Filter „Projekt“ in Studio |
@@ -35,6 +35,10 @@ Verkäufe und Anfragen gibt es im Code noch nicht. Im Prototyp gilt schon:
 
 - Upload von Dateien und Ordnern auch bei Kontaktpersonen, Verkäufen und Anfragen.
 - Jede Aktivität lässt sich mit einer Anfrage verbinden und erscheint dann in der Anfrage.
+- Verkäufe: dieselbe Checkbox „In Studio übernehmen“, dort aber ohne Haken voreingestellt. Mit Haken wird das Medium in Studio
+  mit dem Verkauf (Feld `verkauf`) und, falls vorhanden, mit dessen Projekt verbunden und erscheint am Verkauf unter
+  „Medien aus Studio“. Bei Firmen und Kontaktpersonen gibt es die Checkbox nicht.
 - Dateien aus Aktivitäten von Anfragen gehen nie nach Studio (oft Reklamationen).
 
 Wenn Anfragen in den Code kommen: `app.aktivitaet.anfrage_id` ergänzen; der Upload mit `?anfrage=` legt immer Dokumente an, nie Studio-Medien.
+Wenn Verkäufe in den Code kommen: `app.medium.verkauf_id` ergänzen und `?verkauf=<id>[&studio=1]` wie beim Projekt (Häkchen standardmäßig aus).
