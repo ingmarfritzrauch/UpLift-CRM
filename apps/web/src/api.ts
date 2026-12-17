@@ -376,7 +376,7 @@ export type Verkauf = {
   firma_id: string | null; firma: string | null; person_id: string | null; person: string | null;
   kundenkonto_id: string | null; kundenkonto: string | null; gesellschaft: string | null; preisliste: string | null;
   projekt_id: string | null; projekt: string | null; phase: string; status: VerkaufStatus; wahrscheinlichkeit: number | null;
-  abschluss_bis: string | null; betrag: Geld | null; umsatz: Geld | null; besitzer_id: string | null; besitzer: string | null;
+  abschluss_bis: string | null; betrag: Geld | null; umsatz: Geld | null; ertrag_prozent: Geld; ertrag: Geld | null; besitzer_id: string | null; besitzer: string | null;
   verlust_kategorie: string | null; verlust_grund: string | null; notiz: string | null; abgeschlossen_am: string | null; version_basis: number | null;
   erstellt_am: string; erstellt_von_name: string | null; geaendert_am: string | null; geaendert_von_name: string | null;
   rechte: { bearbeiten: boolean; loeschen: boolean };

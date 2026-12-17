@@ -243,7 +243,10 @@ export function Verkaufskarte({ id, ich, mandant, onZurueck, onGeloescht, onAnfr
               </div>
             </div>
           </div>
-          {!bearbeiten && <div className="vk-betrag" title="Umsatz">{eur(v.umsatz)}</div>}
+          {!bearbeiten && <div className="vk-summen">
+            <div className="vk-betrag" title="Umsatz"><small>Umsatz</small>{eur(v.umsatz)}</div>
+            <div className="vk-betrag vk-ertrag" title={`Ertrag: ${Number(v.ertrag_prozent)} % vom Umsatz`}><small>Ertrag {Number(v.ertrag_prozent).toLocaleString('de-DE')} %</small>{eur(v.ertrag)}</div>
+          </div>}
           <div className="aktionen">
             {bearbeiten ? (<>
               <button type="button" className="btn" onClick={() => { setBearbeiten(false); setFirmaId(v.firma_id ?? ''); }}>Abbrechen</button>
@@ -263,6 +266,7 @@ export function Verkaufskarte({ id, ich, mandant, onZurueck, onGeloescht, onAnfr
               <div><dt>Projekt oder Kampagne</dt><dd><select name="projekt_id" defaultValue={v.projekt_id ?? ''}>
                 <option value="">–</option>{stamm.projekte.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></dd></div>
               <div><dt>Fortschritt (%)</dt><dd><input type="number" min="0" max="100" name="wahrscheinlichkeit" defaultValue={v.wahrscheinlichkeit ?? ''} /></dd></div>
+              <div><dt>Ertrag (% vom Umsatz)</dt><dd><input type="number" min="0" max="100" step="0.01" name="ertrag_prozent" defaultValue={Number(v.ertrag_prozent)} /></dd></div>
               <div><dt>Abschluss bis</dt><dd><input type="date" name="abschluss_bis" defaultValue={v.abschluss_bis ?? ''} /></dd></div>
               <div><dt>Betrag ohne Positionen (EUR)</dt><dd><input type="number" min="0" step="0.01" name="betrag" defaultValue={v.betrag ?? ''} /></dd></div>
               <div><dt>Verkäufer</dt><dd><select name="besitzer_id" defaultValue={v.besitzer_id ?? ''}>

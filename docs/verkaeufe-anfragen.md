@@ -11,6 +11,8 @@ Menüpunkte „Verkauf“ und „Anfragen“; sichtbar je Rolle und Benutzer wie
   verloren 0). „verloren“ verlangt eine Grund-Kategorie (Preis, Qualität, Exklusivität, Anforderung) und optional eine Bemerkung.
 - Angebot (Migration 017): eine oder mehrere Alternativen („Variante A/B“) mit Positionen (Artikel, Menge, Preis) und Überschriften.
   Umsatz = Summe der favorisierten Alternative; ohne Positionen zählt der Betrag.
+- Ertrag (Migration 022): Prozent vom Umsatz je Verkauf (Standard 25 %), im Kopf der Verkaufskarte neben dem Umsatz.
+  Der Ertrag in Euro wird berechnet (Umsatz × Prozent), nicht gespeichert.
 - „Angebot als PDF erzeugen“ schließt die aktuelle Fassung als Version ab: das PDF liegt als Aktivität „Dokument“ am Verkauf
   (mit Firma und Person), der Inhalt als unveränderliche Abschrift. Das PDF einer Version lässt sich nicht löschen.
   Eine abgeschlossene Version lässt sich ansehen und „reaktivieren“: ihr Inhalt wird wieder bearbeitbar, das nächste PDF
@@ -35,4 +37,4 @@ Aktivitäten lassen sich weiter mit Verkauf und Anfrage verbinden; Dateien aus A
 ## Noch nicht übernommen
 
 Aus dem Prototyp fehlen im Code noch: Briefvorlagen mit Logo für das PDF (im Code ein schlichtes A4-Layout), Artikelstamm mit
-Rabatt/Gebinde/Bildern in Positionen, Ertrag, Quelle/Incoterm, Übertragung an das ERP, Verkäufe am Projekt, Viva-Engage-Meldung.
+Rabatt/Gebinde/Bildern in Positionen, Ertrag je Position (Spanne), Quelle/Incoterm, Übertragung an das ERP, Verkäufe am Projekt, Viva-Engage-Meldung.
