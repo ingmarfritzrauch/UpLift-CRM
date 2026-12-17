@@ -4,6 +4,7 @@ import { NeuerVerkauf, VerkaeufeTabelle } from './Verkaeufe';
 import { AnfrageDialog, AnfragenTabelle } from './Anfragen';
 import { FirmenTagebuch } from './Tagebuch';
 import { Reiterleiste, sortiert } from './Reiter';
+import { useBisBildschirmrand } from './AktivitaetenFilter';
 import { MailLink, WebLink } from './Links';
 import { StiftKnopf } from './Stift';
 
@@ -28,6 +29,7 @@ export function Firmenkarte({ id, ich, mandant, onZurueck, onGeloescht, melden, 
   const mandanten = ich.mandanten;
   const ersterReiter = sortiert(FIRMA_REITER.map((k) => [k] as const), ich.reiter?.firma)[0][0];
   const [reiter, setReiter] = useState<Reiter>(ersterReiter);
+  const panel = useBisBildschirmrand<HTMLDivElement>();
   const [anzahlTagebuch, setAnzahlTagebuch] = useState<number | null>(null);
   const [benutzer, setBenutzer] = useState<Benutzer[]>([]);
 
@@ -153,7 +155,7 @@ export function Firmenkarte({ id, ich, mandant, onZurueck, onGeloescht, melden, 
           // Verkäufe und Anfragen nur, wenn der Menüpunkt für den Benutzer sichtbar ist.
           .filter(([k]) => !mandant?.menue || (k !== 'verkaeufe' || mandant.menue.includes('verkauf')) && (k !== 'anfragen' || mandant.menue.includes('anfragen')))
           .map(([k, l, n]) => ({ key: k, inhalt: <>{l}{n > 0 && <b>{n}</b>}</> }))} />
-      <div className="reiterinhalt">
+      <div className="reiterinhalt" ref={panel}>
         {reiter === 'tagebuch' && (
           <FirmenTagebuch firmaId={firma.id} personen={firma.personen} ich={ich} mandant={mandant} melden={melden} onAnzahl={setAnzahlTagebuch} />
         )}
