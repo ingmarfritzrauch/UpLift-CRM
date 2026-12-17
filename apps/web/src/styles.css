@@ -393,3 +393,9 @@ td.nowrap { white-space: nowrap; }
 .vk-pz { margin-left: 8px; font-size: 13.5px; }
 .vk-fuss { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; border-top: 1px solid var(--ln); margin-top: 10px; padding-top: 8px; font-size: 13.5px; }
 @media (max-width: 760px) { .vk-spalten { grid-template-columns: minmax(0, 1fr); } .vk-betrag { font-size: 20px; } }
+
+/* Verkostungen auf der Website (Termin-Dialog und Einstellungen) */
+.dialog .website-termin { margin-top: 0; padding: 12px 14px; display: grid; gap: 8px; }
+.einstellungen .zwei { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.einstellungen .zwei label { display: grid; gap: 4px; }
+@media (max-width: 560px) { .einstellungen .zwei { grid-template-columns: 1fr; } }

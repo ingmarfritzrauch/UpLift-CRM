@@ -19,6 +19,7 @@ import { ApiSchluesselGuard, SchnittstelleController, SchnittstelleDokuControlle
 import { StammController } from './stamm.controller';
 import { StudioController } from './studio.controller';
 import { TagebuchController } from './tagebuch.controller';
+import { WebsiteController, WebsiteOeffentlichController } from './website.controller';
 
 @Controller('api')
 class GesundheitController {
@@ -30,7 +31,8 @@ class GesundheitController {
 
 @Module({
   controllers: [BriefbogenController, GesundheitController, StammController, FirmenController, TagebuchController, ProjekteController, AktivitaetDateienController, AnfragenController, VerkaeufeController, MarketingController, BelegeController,
-    BudgetController, StudioController, MenueController, ExportController, SchnittstelleDokuController, SchnittstelleController, ExternController, PortalOeffentlichController, PortalController, PortalSeiteController],
+    BudgetController, StudioController, MenueController, ExportController, SchnittstelleDokuController, SchnittstelleController, ExternController, PortalOeffentlichController, PortalController, PortalSeiteController,
+    WebsiteOeffentlichController, WebsiteController],
   providers: [DbService, AuthGuard, BereichGuard, ApiSchluesselGuard, PortalGuard],
 })
 export class AppModule {}

@@ -115,6 +115,17 @@ export type Aktivitaet = {
   rechte: { bearbeiten: boolean; loeschen: boolean };
   /** Hochgeladenes Dokument (typ 'dokument'): Datei und Ordner beim Hochladen. */
   datei_name: string | null; datei_pfad: string | null; datei_groesse: number | null;
+  /** Nur bei Terminen. Verkostungen mit website = true erscheinen auf der Website des Mandanten. */
+  terminart: Terminart | null; website: boolean; website_text: string | null;
+};
+export type Terminart = 'kundentermin' | 'verkostung' | 'messe' | 'schulung' | 'intern';
+export const TERMINARTEN: [Terminart, string][] = [
+  ['kundentermin', 'Kundentermin'], ['verkostung', 'Verkostung'], ['messe', 'Messe'], ['schulung', 'Schulung'], ['intern', 'Intern'],
+];
+/** Veröffentlichung der Verkostungen auf der Website je Mandant. */
+export type WebsiteTermine = {
+  mandant_id: string; aktiv: boolean; kennung: string; ueberschrift: string; geaendert_am: string | null; geaendert_von_name: string | null;
+  gespeichert: boolean; darf_aendern: boolean; kommende: number;
 };
 export type Belegung = { benutzer_id: string; datum: string; beginn: string | null; dauer_min: number | null; mandant_kurz: string };
 

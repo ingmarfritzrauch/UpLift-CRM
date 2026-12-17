@@ -10,9 +10,11 @@ import { nichtsGetroffen } from './firmen.controller';
 
 const FELDER = [
   'typ', 'titel', 'beschreibung', 'datum', 'beginn', 'dauer_min', 'ort', 'erledigt', 'zustaendig_id', 'firma_id', 'person_id',
-  'projekt_id', 'verkauf_id', 'anfrage_id',
+  'projekt_id', 'verkauf_id', 'anfrage_id', 'terminart', 'website', 'website_text',
 ] as const;
 const TYPEN = ['termin', 'telefonat', 'aufgabe', 'notiz'];
+/** Terminarten (Migration 024). Verkostungen können auf der Website des Mandanten erscheinen. */
+export const TERMINARTEN = ['kundentermin', 'verkostung', 'messe', 'schulung', 'intern'];
 const MAX_TAGE = 62;
 
 function datum(v: unknown, feld: string): string {
@@ -47,6 +49,15 @@ function aktivitaetFelder(body: unknown, pflicht: string[]) {
   if ('beginn' in w) w.beginn = uhrzeit(w.beginn);
   for (const f of ['zustaendig_id', 'firma_id', 'person_id', 'projekt_id', 'verkauf_id', 'anfrage_id'] as const) if (w[f] != null) uuid(w[f], f);
   if (w.dauer_min != null && !Number.isInteger(Number(w.dauer_min))) throw new BadRequestException('dauer_min muss eine ganze Zahl sein.');
+  if (w.terminart != null && !TERMINARTEN.includes(String(w.terminart))) throw new BadRequestException('terminart ist unbekannt.');
+  if ('website' in w && typeof w.website !== 'boolean') {
+    if (w.website !== null) throw new BadRequestException('website muss true oder false sein.');
+    w.website = false;
+  }
+  if (w.website_text != null && String(w.website_text).length > 2000) throw new BadRequestException('Der Text für die Website ist zu lang (höchstens 2000 Zeichen).');
+  // Andere Typen haben keine Terminart; veröffentlicht werden nur Verkostungen.
+  if (w.typ != null && w.typ !== 'termin') { w.terminart = null; w.website = false; }
+  if ('terminart' in w && w.terminart !== 'verkostung') w.website = false;
   return { w, teilnehmer };
 }
 
@@ -60,7 +71,7 @@ const AUSWAHL = `
          a.firma_id, f.name as firma, a.person_id, nullif(concat_ws(' ', p.vorname, p.nachname), '') as person,
          a.erstellt_am, ev.name as erstellt_von_name, a.geaendert_am, gv.name as geaendert_von_name,
          a.projekt_id, pr.name as projekt, a.verkauf_id, vk.titel as verkauf, a.anfrage_id, an.betreff as anfrage,
-         a.datei_name, a.datei_pfad, a.datei_groesse,
+         a.datei_name, a.datei_pfad, a.datei_groesse, a.terminart, a.website, a.website_text,
          json_build_object(
            'bearbeiten', app.darf_schreiben(a.mandant_id) or a.zustaendig_id = app.aktueller_benutzer(),
            'loeschen', app.darf_loeschen(a.mandant_id)

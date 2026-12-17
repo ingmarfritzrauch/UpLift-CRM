@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Reiterleiste, useReiterSortierer } from './Reiter';
 import {
   api, ApiFehler, ApiSchluessel, EXTERN_ROLLEN, ExternKonto, ExternRolle, ExternStatus, Kollektion, Lizenz, Mandant, Medienliste, Medium,
-  Nutzungslizenz, ShopDownload, shopBildHochladen, ShopVerwaltung,
+  Nutzungslizenz, ShopDownload, shopBildHochladen, ShopVerwaltung, WebsiteTermine,
 } from './api';
 import './einstellungen.css';
 import { Menue } from './Menue';
@@ -11,7 +11,7 @@ import { MailLink } from './Links';
 
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion fehlgeschlagen');
 const zeit = (s: string | null) => (s ? new Date(s).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–');
-type Reiter = 'shop' | 'einbindung' | 'nutzung' | 'externe' | 'schnittstelle' | 'briefbogen' | 'menue';
+type Reiter = 'shop' | 'einbindung' | 'nutzung' | 'externe' | 'schnittstelle' | 'verkostungen' | 'briefbogen' | 'menue';
 
 /**
  * Einstellungen je Mandant: Medien-Shop (Aussehen, Kollektionen, Einbindung in die eigene Website), Nutzungslizenz und Downloads,
@@ -39,7 +39,7 @@ export function Einstellungen({ mandant, melden, onMenueGeaendert }: { mandant: 
   const reiterListe: [Reiter, string][] = [
     ['shop', 'Medien-Shop'], ['einbindung', 'Einbindung in die Website'], ['nutzung', 'Nutzungslizenz & Downloads'],
     ['externe', 'Externe & Portal'], ...(medien?.rechte.schnittstelle ? [['schnittstelle', 'Schnittstelle (NAV)'] as [Reiter, string]] : []),
-    ['briefbogen', 'Briefbogen & Fußzeile'],
+    ['verkostungen', 'Verkostungen auf der Website'], ['briefbogen', 'Briefbogen & Fußzeile'],
     ...(mandant.rolle === 'mandantenleiter' || mandant.rolle === 'administrator' ? [['menue', 'Menüpunkte, Rechte & Benutzer'] as [Reiter, string]] : []),
   ];
   return (
@@ -60,6 +60,7 @@ export function Einstellungen({ mandant, melden, onMenueGeaendert }: { mandant: 
           {reiter === 'nutzung' && <Nutzung mandant={mandant} medien={imShop} melden={melden} />}
           {reiter === 'externe' && <Externe mandant={mandant} lizenzen={lizenzen} melden={melden} />}
           {reiter === 'schnittstelle' && <Schnittstelle mandant={mandant} melden={melden} />}
+          {reiter === 'verkostungen' && <VerkostungenWebsite mandant={mandant} melden={melden} />}
           {reiter === 'briefbogen' && <Briefbogen mandant={mandant} melden={melden} />}
           {reiter === 'menue' && <Menue mandant={mandant} melden={melden} onGeaendert={onMenueGeaendert} />}
         </>}
@@ -248,6 +249,61 @@ function Einbindung({ v, melden, onGeaendert }: { v: ShopVerwaltung; melden: (s:
       <h2 className="kh">Vorschau</h2>
       <iframe className="einbettvorschau" src={`${v.portal_pfad}?einbettung=1`} title="Vorschau des eingebetteten Shops" />
     </>)}
+  </>);
+}
+
+/** Verkostungen auf der Website: öffentliche Adresse je Mandant ein- und ausschalten, Code zum Einbinden. */
+function VerkostungenWebsite({ mandant, melden }: { mandant: Mandant; melden: (s: string) => void }) {
+  const [w, setW] = useState<WebsiteTermine | null>(null);
+  const [laeuft, setLaeuft] = useState(false);
+  const laden = useCallback(async () => {
+    try { setW(await api<WebsiteTermine>('GET', `/mandanten/${mandant.id}/website-termine`)); } catch (e) { melden(fehlertext(e)); }
+  }, [mandant.id, melden]);
+  useEffect(() => { void laden(); }, [laden]);
+  if (!w) return <p className="mu">Lädt …</p>;
+  const basis = `${window.location.origin}/api/v1/website/${w.kennung}/verkostungen`;
+  const code = `<div data-uplift-verkostungen></div>\n<script src="${basis}.js" async></script>`;
+  const kopieren = (t: string) => { void navigator.clipboard?.writeText(t); melden('Kopiert'); };
+  async function speichern(neu: Partial<WebsiteTermine>) {
+    setLaeuft(true);
+    try {
+      await api('PUT', `/mandanten/${mandant.id}/website-termine`, { aktiv: w!.aktiv, kennung: w!.kennung, ueberschrift: w!.ueberschrift, ...neu });
+      melden('Gespeichert'); await laden();
+    } catch (e) { melden(fehlertext(e)); }
+    setLaeuft(false);
+  }
+  return (<>
+    <p className="mu" style={{ marginTop: 0 }}>Termine mit der Terminart <b>Verkostung</b> und dem Haken <b>Auf der Website zeigen</b> erscheinen
+      automatisch auf der Website von {mandant.kurz}. Öffentlich sind nur Titel, Datum, Uhrzeit, Ort, Name und Adresse der Firma (Markt)
+      und der Text für die Website. Zurzeit {w.kommende === 1 ? 'ist 1 kommende Verkostung' : `sind ${w.kommende} kommende Verkostungen`} zum Veröffentlichen markiert.</p>
+    <div className="karte">
+      <label className="haken"><input type="checkbox" checked={w.aktiv} disabled={!w.darf_aendern || laeuft}
+        onChange={(e) => void speichern({ aktiv: e.target.checked })} /> Verkostungen veröffentlichen</label>
+      <div className="zwei" style={{ marginTop: 10 }}>
+        <label>Kennung in der Adresse
+          <input value={w.kennung} disabled={!w.darf_aendern} onChange={(e) => setW({ ...w, kennung: e.target.value.toLowerCase() })} />
+        </label>
+        <label>Überschrift
+          <input value={w.ueberschrift} disabled={!w.darf_aendern} onChange={(e) => setW({ ...w, ueberschrift: e.target.value })} />
+        </label>
+      </div>
+      {w.darf_aendern
+        ? <button className="btn" disabled={laeuft} onClick={() => void speichern({})}>Speichern</button>
+        : <small className="mu">Ändern dürfen Mandantenleiter und Administratoren.</small>}
+      {w.geaendert_am && <small className="mu"> Zuletzt geändert {zeit(w.geaendert_am)} {w.geaendert_von_name}</small>}
+    </div>
+    {w.gespeichert && w.aktiv ? (<>
+      <h2 className="kh">Auf der Website einbinden</h2>
+      <p className="mu">Diesen Code an der Stelle der Seite einfügen, an der die Termine stehen sollen. Die Liste zeigt die kommenden 180 Tage
+        und aktualisiert sich von selbst.</p>
+      <pre className="code">{code}</pre>
+      <button className="btn klein" onClick={() => kopieren(code)}>Code kopieren</button>
+      <h2 className="kh">Weitere Adressen</h2>
+      <pre className="code">{`JSON (für eigene Gestaltung):  ${basis}
+Kalender zum Abonnieren:       ${basis}.ics
+Zeitraum wählen:               ${basis}?von=2027-01-01&bis=2027-03-31`}</pre>
+      <p><a href={basis} target="_blank" rel="noreferrer">Vorschau der Daten öffnen</a></p>
+    </>) : <p className="mu">Sobald die Veröffentlichung eingeschaltet und gespeichert ist, steht hier der Code zum Einbinden.</p>}
   </>);
 }
 
