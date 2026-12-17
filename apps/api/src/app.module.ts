@@ -11,6 +11,7 @@ import { PortalController, PortalGuard, PortalOeffentlichController } from './po
 import { PortalSeiteController } from './portal-seite';
 import { MarketingController } from './marketing.controller';
 import { AktivitaetDateienController } from './aktivitaet-dateien.controller';
+import { VerkaeufeController } from './verkaeufe.controller';
 import { ProjekteController } from './projekte.controller';
 import { SchnittstelleController, ApiSchluesselGuard } from './schnittstelle.controller';
 import { StammController } from './stamm.controller';
@@ -26,7 +27,7 @@ class GesundheitController {
 }
 
 @Module({
-  controllers: [GesundheitController, StammController, FirmenController, TagebuchController, ProjekteController, AktivitaetDateienController, MarketingController, BelegeController,
+  controllers: [GesundheitController, StammController, FirmenController, TagebuchController, ProjekteController, AktivitaetDateienController, VerkaeufeController, MarketingController, BelegeController,
     BudgetController, StudioController, MenueController, ExportController, SchnittstelleController, ExternController, PortalOeffentlichController, PortalController, PortalSeiteController],
   providers: [DbService, AuthGuard, BereichGuard, ApiSchluesselGuard, PortalGuard],
 })

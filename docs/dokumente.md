@@ -30,16 +30,11 @@ werden, erscheinen im Projekt, und Medien, die im Projekt hochgeladen werden, er
 Datenbank: Migration `014_aktivitaet_dokumente.sql` (Aktivitätstyp `dokument`, Spalten `datei_*` und `projekt_id` an `app.aktivitaet`,
 `projekt_id` an `app.medium`, Projekt immer im selben Mandanten).
 
-## Nur im Prototyp, noch nicht im Code
+## Verkäufe und Anfragen (Migration 016)
 
-Verkäufe und Anfragen gibt es im Code noch nicht. Im Prototyp gilt schon:
-
-- Upload von Dateien und Ordnern auch bei Kontaktpersonen, Verkäufen und Anfragen.
-- Jede Aktivität lässt sich mit einer Anfrage verbinden und erscheint dann in der Anfrage.
-- Verkäufe: dieselbe Checkbox „In Studio übernehmen“, dort aber ohne Haken voreingestellt. Mit Haken wird das Medium in Studio
-  mit dem Verkauf (Feld `verkauf`) und, falls vorhanden, mit dessen Projekt verbunden und erscheint am Verkauf unter
-  „Medien aus Studio“.
-- Dateien aus Aktivitäten von Anfragen gehen nie nach Studio (oft Reklamationen).
-
-Wenn Anfragen in den Code kommen: `app.aktivitaet.anfrage_id` ergänzen; der Upload mit `?anfrage=` legt immer Dokumente an, nie Studio-Medien.
-Wenn Verkäufe in den Code kommen: `app.medium.verkauf_id` ergänzen und `?verkauf=<id>[&studio=1]` wie beim Projekt (Häkchen standardmäßig aus).
+- Upload auch beim Verkauf (`?verkauf=`) und bei einer Anfrage (`?anfrage=`); die Aktivität übernimmt Firma, Person, Projekt bzw. Verkauf.
+- Verkauf: „In Studio übernehmen“ zuerst aus. Mit Haken wird das Medium mit dem Verkauf (`medium.verkauf_id`) und dessen Projekt
+  verbunden und erscheint am Verkauf unter „Medien aus Studio“.
+- Anfrage: keine Checkbox. Dateien aus Anfragen gehen nie nach Studio (oft Reklamationen), auch nicht mit `&studio=1`.
+- Jede Aktivität lässt sich mit einem Verkauf und einer Anfrage verbinden (`aktivitaet.verkauf_id`, `anfrage_id`) und erscheint dort.
+- Mehr in [verkaeufe-anfragen.md](verkaeufe-anfragen.md).

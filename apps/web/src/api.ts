@@ -109,10 +109,12 @@ export type Aktivitaet = {
   erledigt: boolean; erledigt_am: string | null; zustaendig_id: string; zustaendig: string; zustaendig_kuerzel: string | null;
   teilnehmer: string[]; teilnehmer_namen: Benutzer[];
   firma_id: string | null; firma: string | null; person_id: string | null; person: string | null;
+  projekt_id: string | null; projekt: string | null; verkauf_id: string | null; verkauf: string | null;
+  anfrage_id: string | null; anfrage: string | null;
   erstellt_am: string; erstellt_von_name: string | null; geaendert_am: string | null; geaendert_von_name: string | null;
   rechte: { bearbeiten: boolean; loeschen: boolean };
   /** Hochgeladenes Dokument (typ 'dokument'): Datei und Ordner beim Hochladen. */
-  projekt_id: string | null; datei_name: string | null; datei_pfad: string | null; datei_groesse: number | null;
+  datei_name: string | null; datei_pfad: string | null; datei_groesse: number | null;
 };
 export type Belegung = { benutzer_id: string; datum: string; beginn: string | null; dauer_min: number | null; mandant_kurz: string };
 
@@ -277,7 +279,8 @@ export async function mediumHochladen(mandantId: string, datei: File): Promise<M
 /** Aktivität im Projekt, auch ein hochgeladenes Dokument (typ 'dokument' mit Datei). */
 export type ProjektAktivitaet = {
   id: string; mandant_id: string; typ: AktivitaetTyp; titel: string; beschreibung: string | null; datum: string; erledigt: boolean;
-  zustaendig_id: string; zustaendig: string | null; firma_id: string | null; firma: string | null; person_id: string | null; projekt_id: string;
+  zustaendig_id: string; zustaendig: string | null; firma_id: string | null; firma: string | null; person_id: string | null; projekt_id: string | null;
+  verkauf_id: string | null; anfrage_id: string | null;
   datei_name: string | null; datei_pfad: string | null; datei_typ: string | null; datei_groesse: number | null;
   erstellt_am: string; erstellt_von_name: string | null; loeschen: boolean;
 };
@@ -288,7 +291,8 @@ export type ProjektUpload = { art: 'medium' | 'dokument'; id: string; vorhanden?
 export const dateiPfad = (d: File) => (d as File & { pfad?: string }).pfad || d.webkitRelativePath || d.name;
 
 /** Eine Datei als Aktivität ablegen (Projekt, Firma oder Kontaktperson). studio (nur Projekt): Bilder, Videos und PDFs werden Medien in Studio. */
-export async function aktivitaetDateiHochladen(ziel: 'projekt' | 'firma' | 'person', id: string, datei: File, studio: boolean): Promise<ProjektUpload> {
+export type DateiZiel = 'projekt' | 'firma' | 'person' | 'verkauf' | 'anfrage';
+export async function aktivitaetDateiHochladen(ziel: DateiZiel, id: string, datei: File, studio: boolean): Promise<ProjektUpload> {
   const res = await fetch(`/api/aktivitaeten/dateien?${ziel}=${id}&studio=${studio ? 1 : 0}`, {
     method: 'POST',
     headers: {
@@ -342,3 +346,32 @@ export async function shopBildHochladen(mandantId: string, art: 'logo' | 'hinter
   if (!res.ok) throw new ApiFehler(res.status, daten?.message ?? `Fehler ${res.status}`);
   return daten as ShopEinstellung;
 }
+
+// ---------------------------------------------------------------- Verkäufe und Anfragen
+
+export type VerkaufStatus = 'offen' | 'gewonnen' | 'verloren';
+export type Verkauf = {
+  id: string; mandant_id: string; mandant_kurz: string; mandant_farbe: string; titel: string;
+  firma_id: string | null; firma: string | null; person_id: string | null; person: string | null;
+  kundenkonto_id: string | null; kundenkonto: string | null; gesellschaft: string | null; preisliste: string | null;
+  projekt_id: string | null; projekt: string | null; phase: string; status: VerkaufStatus; wahrscheinlichkeit: number | null;
+  abschluss_bis: string | null; betrag: Geld | null; umsatz: Geld | null; besitzer_id: string | null; besitzer: string | null;
+  verlust_kategorie: string | null; verlust_grund: string | null; notiz: string | null; abgeschlossen_am: string | null;
+  erstellt_am: string; erstellt_von_name: string | null; geaendert_am: string | null; geaendert_von_name: string | null;
+  rechte: { bearbeiten: boolean; loeschen: boolean };
+};
+export type VerkaufPosition = { id: string; reihe: number; artikel: string; menge: Geld; preis: Geld; summe: Geld };
+export type Anfrage = {
+  id: string; mandant_id: string; mandant_kurz: string; mandant_farbe: string; betreff: string;
+  firma_id: string | null; firma: string | null; person_id: string | null; person: string | null; verkauf_id: string | null; verkauf: string | null;
+  kategorie: string; prioritaet: string; status: string; eingang: string; anliegen: string | null; aktivitaeten: number;
+  erstellt_am: string; erstellt_von_name: string | null; geaendert_am: string | null;
+  rechte: { bearbeiten: boolean; loeschen: boolean };
+};
+export type AnfrageNachricht = { id: string; von: 'kunde' | 'wir'; text: string; datum: string; erstellt_von_name: string | null };
+export type VerkaufDetail = Verkauf & { positionen: VerkaufPosition[]; aktivitaeten: ProjektAktivitaet[]; anfragen: Anfrage[]; medien: Medium[] };
+export type AnfrageDetail = Anfrage & { nachrichten: AnfrageNachricht[]; aktivitaeten: ProjektAktivitaet[] };
+export type VerkaufListenwerte = {
+  phasen: string[]; prozent: Record<string, number>; verlust_kategorien: string[]; anfrage_kategorien: string[];
+  prioritaeten: string[]; anfrage_status: string[];
+};

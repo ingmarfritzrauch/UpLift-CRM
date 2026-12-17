@@ -72,7 +72,7 @@ export const MEDIEN = `
          app.darf_schreiben(m.mandant_id) as bearbeiten,
          m.pruefung, m.pruef_notiz, m.shop, m.extern_konto_id, ek.name as extern_name, ek.firma as extern_firma, ek.rolle as extern_rolle,
          m.projekt_id, pr.name as projekt, m.firma_id, fi.name as firma, m.person_id,
-         nullif(concat_ws(' ', kp.vorname, kp.nachname), '') as person
+         nullif(concat_ws(' ', kp.vorname, kp.nachname), '') as person, m.verkauf_id
   from app.medium m
   join app.mandant mm on mm.id = m.mandant_id
   left join app.projekt pr on pr.id = m.projekt_id
