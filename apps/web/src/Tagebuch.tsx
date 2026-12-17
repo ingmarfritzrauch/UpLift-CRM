@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { abhakAnimation } from './Abhaken';
-import { Aktivitaet, AktivitaetTyp, api, ApiFehler, Belegung, Benutzer, FirmaZeile, Ich, Mandant, Person } from './api';
+import { Aktivitaet, AktivitaetTyp, aktivitaetDateiLaden, api, ApiFehler, Belegung, Benutzer, FirmaZeile, Ich, Mandant, Person } from './api';
+import { Dateiablage, groesse } from './Dateiablage';
 
 // ---------------------------------------------------------------- Datum
 
@@ -33,9 +34,9 @@ const sortieren = <T extends { datum: string; beginn: string | null }>(l: T[]) =
 
 // ---------------------------------------------------------------- Typen
 
-export const TYPEN: [AktivitaetTyp, string][] = [['termin', 'Termin'], ['telefonat', 'Telefonat'], ['aufgabe', 'Aufgabe'], ['notiz', 'Notiz']];
-const TYP_NAME = Object.fromEntries(TYPEN) as Record<AktivitaetTyp, string>;
-const TYP_ZEICHEN: Record<AktivitaetTyp, string> = { termin: '◷', telefonat: '☎', aufgabe: '☐', notiz: '✎' };
+export const TYPEN: [Exclude<AktivitaetTyp, 'dokument'>, string][] = [['termin', 'Termin'], ['telefonat', 'Telefonat'], ['aufgabe', 'Aufgabe'], ['notiz', 'Notiz']];
+const TYP_NAME = { ...Object.fromEntries(TYPEN), dokument: 'Dokument' } as Record<AktivitaetTyp, string>;
+const TYP_ZEICHEN: Record<AktivitaetTyp, string> = { termin: '◷', telefonat: '☎', aufgabe: '☐', notiz: '✎', dokument: '📄' };
 
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion fehlgeschlagen');
 const beteiligt = (a: Aktivitaet, id: string) => a.zustaendig_id === id || a.teilnehmer.includes(id);
@@ -306,6 +307,7 @@ function Liste({ eintraege, ich, mandant, von, bis, onOeffnen, onErledigen, onFi
         <select className="filter" value={typ} onChange={(e) => setTyp(e.target.value as AktivitaetTyp | '')} aria-label="Typ">
           <option value="">Alle Typen</option>
           {TYPEN.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          <option value="dokument">Dokument</option>
         </select>
         <label className="schalter"><input type="checkbox" checked={nurMeine} onChange={(e) => setNurMeine(e.target.checked)} /> Nur meine</label>
         <label className="schalter"><input type="checkbox" checked={nurOffen} onChange={(e) => setNurOffen(e.target.checked)} /> Nur offene</label>
@@ -337,6 +339,7 @@ export function FirmenTagebuch({ firmaId, personen, ich, mandant, melden, onAnza
   const [eintraege, setEintraege] = useState<Aktivitaet[] | null>(null);
   const [offen, setOffen] = useState<Aktivitaet | Vorlage | null>(null);
   const [stand, setStand] = useState(0);
+  const [ablage, setAblage] = useState(false);
 
   useEffect(() => {
     api<Aktivitaet[]>('GET', `/aktivitaeten?firma=${firmaId}`)
@@ -361,7 +364,11 @@ export function FirmenTagebuch({ firmaId, personen, ich, mandant, melden, onAnza
           {TYPEN.map(([k, l]) => (
             <button key={k} className="btn klein" onClick={() => setOffen({ typ: k, firma_id: firmaId, datum: isoTag(new Date()) })}>+ {l}</button>
           ))}
+          <button className="btn klein" aria-expanded={ablage} onClick={() => setAblage(!ablage)}>⇪ Dateien oder Ordner</button>
         </div>
+      )}
+      {darfAnlegen && ablage && (
+        <Dateiablage ziel="firma" id={firmaId} onFertig={(m) => { melden(m); setAblage(false); setStand((s) => s + 1); }} />
       )}
       {!eintraege ? <p className="leer">Lädt …</p> : !eintraege.length ? <p className="leer">Noch keine Einträge.</p> : (
         <ul className="verlauf">
@@ -370,10 +377,11 @@ export function FirmenTagebuch({ firmaId, personen, ich, mandant, melden, onAnza
               {a.typ !== 'notiz' && (
                 <input type="checkbox" checked={a.erledigt} disabled={!a.rechte.bearbeiten} onChange={(e) => { if (!a.erledigt) abhakAnimation(e.currentTarget); void erledigen(a); }} aria-label={`${a.titel} erledigt`} />
               )}
-              <button onClick={() => setOffen(a)}>
+              <button onClick={() => (a.datei_name ? aktivitaetDateiLaden(a.id, a.datei_name).catch((e) => melden(fehlertext(e))) : setOffen(a))}
+                title={a.datei_name ? `${a.datei_name} herunterladen` : undefined}>
                 <span className="mu">{langDatum(a.datum)}{zeit(a) && ` · ${zeit(a)}`} · {TYP_NAME[a.typ]}</span>
                 <b>{a.titel}</b>
-                <small className="mu">{[a.person, a.zustaendig].filter(Boolean).join(' · ')}</small>
+                <small className="mu">{(a.datei_name ? [a.datei_pfad, groesse(a.datei_groesse)] : [a.person, a.zustaendig]).filter(Boolean).join(' · ')}</small>
               </button>
               <span className="mk" style={{ '--c': a.mandant_farbe } as React.CSSProperties}>{a.mandant_kurz}</span>
             </li>

@@ -76,6 +76,10 @@ Studio verwaltet Fotos und andere Medien (JPEG, PNG, WebP, PDF, MP4, höchstens 
 
 Über `/api/v1` holt NAV (oder jedes andere System) die Fotos eines Mandanten ab, mit einem API-Schlüssel je Mandant (Studio → Schnittstelle, nur Mandantenleiter und Administratoren). Geliefert werden nur Bilder mit Artikelnummer und gültiger Lizenz. Beschreibung für die NAV-Seite: [docs/schnittstelle-nav.md](docs/schnittstelle-nav.md).
 
+### Dokumente und Medien in Aktivitäten
+
+Im Projekt und im Tagebuch einer Firma lassen sich Dateien und ganze Ordner hochladen (Mails, PDFs, Bilder, Office-Dateien, je höchstens 32 MB). Jede Datei wird eine Aktivität „Dokument“ mit Datei und Ordnerpfad. Im Projekt können Bilder, Videos und PDFs stattdessen nach Studio gehen, verbunden mit dem Projekt; Medien, die in Studio einem Projekt zugeordnet werden, erscheinen im Projekt. Einzelheiten: [docs/dokumente.md](docs/dokumente.md).
+
 ### Portal für Externe und Medien-Shop
 
 Unter `/portal/<kürzel>` (z. B. `/portal/ol`) gibt es je Mandant eine eigene Seite für Externe. Lieferanten, Fotografen und Agenturen laden dort Medien mit Schlagwörtern hoch; die Uploads landen im Studio unter „Eingang von Externen“ und gehen erst nach „Übernehmen“ an NAV oder in den Shop. Kunden sehen im Shop alle Medien mit dem Haken „Im Shop für Kunden“ (geprüft, gültige Lizenz) und bestätigen vor jedem Download unsere Nutzungslizenz und die Bedingungen der Medienlizenz; jede Bestätigung wird mit Wortlaut gespeichert. Konten entstehen über die Registrierung im Portal (intern freigeben) oder intern mit Einladungslink. Aussehen (Titelbild, Logo, Farbe, Kollektionen), Gastzugang und das HTML zum Einbinden in die eigene Website stellt jeder Mandant unter **Einstellungen** ein. Mehr: [docs/portal-shop.md](docs/portal-shop.md).

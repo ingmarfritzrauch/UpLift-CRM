@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Reiterleiste, useReiterSortierer } from './Reiter';
 import {
   api, ApiFehler, EXTERN_ROLLEN, Ich, Lizenz, Mandant, Medienliste, Medium,
-  mediumHochladen, mediumUrl, RECHTE, Rechte, tag,
+  mediumHochladen, mediumUrl, Projekt, RECHTE, Rechte, tag,
 } from './api';
 
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion fehlgeschlagen');
@@ -24,20 +24,25 @@ export function Studio({ ich, mandant, melden, onEinstellungen }: {
   const [daten, setDaten] = useState<Medienliste | null>(null);
   const [lizenzen, setLizenzen] = useState<Lizenz[]>([]);
   const [q, setQ] = useState('');
+  // '' alle, 'ohne' ohne Projekt, sonst Projekt-ID
+  const [projekt, setProjekt] = useState('');
+  const [projekte, setProjekte] = useState<Projekt[]>([]);
   const [fehler, setFehler] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
 
   const laden = useCallback(async () => {
     try {
-      const [d, l] = await Promise.all([
-        api<Medienliste>('GET', `/medien?mandant=${mandant.id}&q=${encodeURIComponent(q)}`),
+      const [d, l, p] = await Promise.all([
+        api<Medienliste>('GET', `/medien?mandant=${mandant.id}&q=${encodeURIComponent(q)}&projekt=${encodeURIComponent(projekt)}`),
         api<Lizenz[]>('GET', `/lizenzen?mandant=${mandant.id}`),
+        api<Projekt[]>('GET', `/projekte?mandant=${mandant.id}`).catch(() => [] as Projekt[]),
       ]);
       setDaten(d);
       setLizenzen(l);
+      setProjekte(p);
       setFehler(null);
     } catch (e) { setFehler(fehlertext(e)); }
-  }, [mandant.id, q]);
+  }, [mandant.id, q, projekt]);
   useEffect(() => { const t = window.setTimeout(() => void laden(), 200); return () => window.clearTimeout(t); }, [laden]);
 
   async function hochladen(dateien: File[]) {
@@ -45,7 +50,12 @@ export function Studio({ ich, mandant, melden, onEinstellungen }: {
     const probleme: string[] = [];
     for (const [i, d] of dateien.entries()) {
       setStatus(`Lädt ${i + 1} von ${dateien.length}: ${d.name} …`);
-      try { await mediumHochladen(mandant.id, d); ok++; } catch (e) { probleme.push(`${d.name}: ${fehlertext(e)}`); }
+      try {
+        const m = await mediumHochladen(mandant.id, d);
+        // Ist ein Projekt gewählt, wird das neue Medium gleich mit ihm verbunden.
+        if (projekt && projekt !== 'ohne') await api('PATCH', `/medien/${m.id}`, { projekt_id: projekt });
+        ok++;
+      } catch (e) { probleme.push(`${d.name}: ${fehlertext(e)}`); }
     }
     setStatus([`${ok} Datei${ok === 1 ? '' : 'en'} hochgeladen.`, ...probleme].join(' '));
     await laden();
@@ -68,7 +78,14 @@ export function Studio({ ich, mandant, melden, onEinstellungen }: {
             Schnittstelle an NAV. Medien-Shop, Portal für Externe und Schnittstelle verwalten Sie unter{' '}
             <button className="link" onClick={onEinstellungen}>Einstellungen</button>.</p>
         </div>
-        <input className="suchfeld" type="search" placeholder="Titel, Artikelnummer, Schlagwort …" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="chips">
+          <input className="suchfeld" type="search" placeholder="Titel, Artikelnummer, Schlagwort …" value={q} onChange={(e) => setQ(e.target.value)} />
+          <select aria-label="Projekt" value={projekt} onChange={(e) => setProjekt(e.target.value)}>
+            <option value="">Alle Projekte</option>
+            <option value="ohne">Ohne Projekt</option>
+            {projekte.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </div>
       </div>
       {fehler && <p className="fehler">{fehler}</p>}
       <Reiterleiste ansicht="studio" aktiv={reiter} onWahl={(k) => setReiter(k as Reiter)}
@@ -91,6 +108,7 @@ export function Studio({ ich, mandant, melden, onEinstellungen }: {
           {!daten ? <p className="leer">Lädt …</p> : !medien.length ? <p className="leer">{reiter === 'eingang' ? 'Keine Uploads von Externen offen.' : 'Noch keine Medien.'}</p>
             : <div className="medien">{medien.map((m) => (
               <MediumKarte key={m.id} m={m} lizenzen={lizenzen.filter((l) => l.mandant_id === m.mandant_id)} ich={ich}
+                projekte={projekte.filter((p) => p.mandant_id === m.mandant_id)}
                 melden={melden} onGeaendert={laden} />
             ))}</div>}
         </>)}
@@ -111,13 +129,14 @@ function Vorschau({ m }: { m: Medium }) {
   return url ? <img src={url} alt={m.titel} /> : <span className="mu">{m.mime_typ === 'application/pdf' ? 'PDF' : m.mime_typ === 'video/mp4' ? 'Video' : '…'}</span>;
 }
 
-function MediumKarte({ m, lizenzen, ich, melden, onGeaendert }: {
-  m: Medium; lizenzen: Lizenz[]; ich: Ich; melden: (s: string) => void; onGeaendert: () => Promise<void>;
+function MediumKarte({ m, lizenzen, ich, projekte, melden, onGeaendert }: {
+  m: Medium; lizenzen: Lizenz[]; ich: Ich; projekte: Projekt[]; melden: (s: string) => void; onGeaendert: () => Promise<void>;
 }) {
   const [offen, setOffen] = useState(false);
   const [w, setW] = useState({ titel: m.titel, artikelnummern: m.artikelnummern.join(', '), schlagwoerter: m.schlagwoerter.join(', '), urheber: m.urheber ?? '' });
   const [geteilt, setGeteilt] = useState<string[]>(m.mandanten);
   const [shop, setShop] = useState(m.shop);
+  const [projektId, setProjektId] = useState(m.projekt_id ?? '');
   const andere = ich.mandanten.filter((x) => x.id !== m.mandant_id);
   async function tun(fn: () => Promise<unknown>, ok: string) {
     try { await fn(); melden(ok); await onGeaendert(); } catch (e) { melden(fehlertext(e)); }
@@ -135,6 +154,7 @@ function MediumKarte({ m, lizenzen, ich, melden, onGeaendert }: {
           {m.extern_konto_id && <span className="chip" title="Upload über das Portal">von {m.extern_firma || m.extern_name}</span>}
           {m.pruefung !== 'ok' && <span className={`chip ${m.pruefung === 'offen' ? 'warn' : 'aus'}`}>{m.pruefung === 'offen' ? 'in Prüfung' : 'abgelehnt'}</span>}
           {m.shop && <span className={`chip ${m.pruefung === 'ok' && ['ok', 'warn'].includes(m.rechte) ? 'ok' : 'aus'}`}>im Shop</span>}
+          {m.projekt_id && <span className="chip" title="Erscheint im Projekt unter Aktivitäten">Projekt: {m.projekt ?? '…'}</span>}
           {m.mandanten.length > 0 && <span className="chip">auch {m.mandanten.map((x) => ich.mandanten.find((y) => y.id === x)?.kurz ?? '?').join(', ')}</span>}
         </div>
         {m.bildnachweis && <small className="mu">{m.bildnachweis}</small>}
@@ -157,6 +177,11 @@ function MediumKarte({ m, lizenzen, ich, melden, onGeaendert }: {
             <label>Artikelnummern<input value={w.artikelnummern} placeholder="10012, 10013" onChange={(e) => setW({ ...w, artikelnummern: e.target.value })} /></label>
             <label>Schlagwörter<input value={w.schlagwoerter} onChange={(e) => setW({ ...w, schlagwoerter: e.target.value })} /></label>
             <label>Urheber<input value={w.urheber} onChange={(e) => setW({ ...w, urheber: e.target.value })} /></label>
+            <label>Projekt<select value={projektId} onChange={(e) => setProjektId(e.target.value)}>
+              <option value="">– kein Projekt –</option>
+              {m.projekt_id && !projekte.some((p) => p.id === m.projekt_id) && <option value={m.projekt_id}>{m.projekt ?? 'Projekt'}</option>}
+              {projekte.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select></label>
           </div>
           {andere.length > 0 && (
             <div className="chips"><span className="mu klein">Auch für:</span>
@@ -168,7 +193,7 @@ function MediumKarte({ m, lizenzen, ich, melden, onGeaendert }: {
           )}
           <div className="chips">
             <label className="klein"><input type="checkbox" checked={shop} onChange={(e) => setShop(e.target.checked)} /> Im Shop für Kunden</label>
-            <button className="btn klein pri" onClick={() => tun(() => api('PATCH', `/medien/${m.id}`, { ...w, mandanten: geteilt, shop }), 'Gespeichert')}>Speichern</button>
+            <button className="btn klein pri" onClick={() => tun(() => api('PATCH', `/medien/${m.id}`, { ...w, mandanten: geteilt, shop, projekt_id: projektId || null }), 'Gespeichert')}>Speichern</button>
             <select className="klein" value="" onChange={(e) => e.target.value && tun(() => api('POST', `/medien/${m.id}/lizenzen`, { lizenz_id: e.target.value }), 'Lizenz zugeordnet')}>
               <option value="">Lizenz zuordnen …</option>
               {lizenzen.filter((l) => !m.lizenzen.includes(l.id)).map((l) => <option key={l.id} value={l.id}>{l.bezeichnung} ({RECHTE[l.status]})</option>)}

@@ -47,6 +47,8 @@ function mediumFelder(body: unknown) {
   if ('pruefung' in w && !['offen', 'ok', 'abgelehnt'].includes(String(w.pruefung))) throw new BadRequestException('pruefung ist ungültig.');
   if ('mandanten' in b) w.mandanten = liste(b.mandanten, 'mandanten').map((m) => uuid(m, 'mandanten'));
   if ('titel' in w && !w.titel) throw new BadRequestException('Bitte einen Titel angeben.');
+  // Projekt im selben Mandanten wie das Medium; null löst die Verbindung.
+  if ('projekt_id' in b) w.projekt_id = b.projekt_id == null || b.projekt_id === '' ? null : uuid(b.projekt_id, 'projekt_id');
   return w;
 }
 
@@ -61,16 +63,18 @@ function lizenzFelder(body: unknown) {
 }
 
 /** Medien ohne Dateiinhalt, mit Rechtestatus. */
-const MEDIEN = `
+export const MEDIEN = `
   select m.id, m.mandant_id, mm.kurz as mandant_kurz, m.mandanten, m.titel, m.datei_name, m.mime_typ, m.groesse, m.artikelnummern,
          m.schlagwoerter, m.marke, m.kampagne, m.urheber, m.beschreibung, m.erstellt_am, ev.name as erstellt_von_name, m.geaendert_am,
          app.medium_rechte(m.id) as rechte, to_char(app.medium_rechte_bis(m.id), 'YYYY-MM-DD') as rechte_bis,
          app.medium_bildnachweis(m.id) as bildnachweis,
          coalesce((select array_agg(ml.lizenz_id) from app.medium_lizenz ml where ml.medium_id = m.id), '{}') as lizenzen,
          app.darf_schreiben(m.mandant_id) as bearbeiten,
-         m.pruefung, m.pruef_notiz, m.shop, m.extern_konto_id, ek.name as extern_name, ek.firma as extern_firma, ek.rolle as extern_rolle
+         m.pruefung, m.pruef_notiz, m.shop, m.extern_konto_id, ek.name as extern_name, ek.firma as extern_firma, ek.rolle as extern_rolle,
+         m.projekt_id, pr.name as projekt
   from app.medium m
   join app.mandant mm on mm.id = m.mandant_id
+  left join app.projekt pr on pr.id = m.projekt_id
   left join app.benutzer ev on ev.id = m.erstellt_von
   left join app.extern_konto ek on ek.id = m.extern_konto_id`;
 
@@ -110,8 +114,10 @@ export class StudioController {
 
   /** Medien eines Mandanten: eigene und ihm zugeordnete. q sucht in Titel, Artikelnummern, Schlagwörtern, Urheber. */
   @Get('medien')
-  medien(@BenutzerId() b: string, @Query('mandant') mandant?: string, @Query('q') q?: string) {
+  medien(@BenutzerId() b: string, @Query('mandant') mandant?: string, @Query('q') q?: string, @Query('projekt') projekt?: string) {
     const m = uuid(mandant, 'mandant');
+    // projekt=<id> nur Medien dieses Projekts, projekt=ohne nur Medien ohne Projekt
+    const pr = projekt == null || projekt === '' ? null : projekt === 'ohne' ? 'ohne' : uuid(projekt, 'projekt');
     const such = (q ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
     return this.db.alsBenutzer(b, async (c) => {
       const { rows } = await c.query(
@@ -119,8 +125,9 @@ export class StudioController {
            and (select bool_and(lower(concat_ws(' ', m.titel, m.datei_name, m.marke, m.kampagne, m.urheber,
                                                 array_to_string(m.artikelnummern, ' '), array_to_string(m.schlagwoerter, ' '))) like '%' || w || '%')
                 from unnest($2::text[]) w) is not false
+           and ($3::text is null or ($3 = 'ohne' and m.projekt_id is null) or m.projekt_id::text = $3)
          order by m.erstellt_am desc limit 500`,
-        [m, such],
+        [m, such, pr],
       );
       const recht = await c.query('select app.darf_schreiben($1) as hochladen, app.darf_loeschen($1) as schnittstelle', [m]);
       return { medien: rows, rechte: recht.rows[0] };

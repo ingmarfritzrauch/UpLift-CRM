@@ -331,3 +331,9 @@ pre.code { background: var(--pn); border-radius: 10px; padding: 10px 12px; overf
   table.karten tfoot tr { border-bottom: 0; }
   .liste table.karten tr { padding: 10px 8px; }
 }
+
+/* Dateien oder Ordner als Aktivitäten ablegen */
+.dateiablage { display: grid; gap: 8px; margin: 8px 0 14px; }
+.dateiliste { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow: auto; border: 1px solid var(--ln); border-radius: 8px; }
+.dateiliste li { display: flex; gap: 10px; align-items: center; padding: 4px 10px; border-bottom: 1px solid var(--ln); font-size: 13.5px; }
+.dateiliste li span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

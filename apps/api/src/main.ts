@@ -8,6 +8,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module';
 import { BELEG_TYPEN } from './belege.controller';
 import { MEDIUM_MAX, MEDIUM_TYPEN } from './studio.controller';
+import { AKTIVITAET_DATEI_TYP } from './aktivitaet-dateien.controller';
 import { FehlerFilter } from './fehler';
 
 const MIN_PASSWORT = 16;
@@ -88,8 +89,8 @@ export async function erstelleApp(env = process.env) {
   const web = resolve(env.WEB_DIST ?? join(__dirname, '../../web/dist'));
   if (existsSync(join(web, 'index.html'))) oberflaeche(app, web);
 
-  // Belege und Studio-Medien kommen als Datei im Anfragekörper; die Grenze je Zweck prüft der Controller (Belege 10 MB, Medien 32 MB).
-  app.useBodyParser('raw', { type: [...new Set([...Object.keys(BELEG_TYPEN), ...Object.keys(MEDIUM_TYPEN)])], limit: MEDIUM_MAX });
+  // Belege, Studio-Medien und Dateien für Aktivitäten (application/octet-stream) kommen als Datei im Anfragekörper; die Grenze je Zweck prüft der Controller (Belege 10 MB, Medien 32 MB).
+  app.useBodyParser('raw', { type: [...new Set([...Object.keys(BELEG_TYPEN), ...Object.keys(MEDIUM_TYPEN), AKTIVITAET_DATEI_TYP])], limit: MEDIUM_MAX });
   app.useGlobalFilters(new FehlerFilter());
   app.enableShutdownHooks();
   return app;

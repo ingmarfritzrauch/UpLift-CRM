@@ -40,7 +40,8 @@ function aktivitaetFelder(body: unknown, pflicht: string[]) {
   const roh = body as Record<string, unknown> | null;
   const teilnehmer = roh && typeof roh === 'object' && 'teilnehmer' in roh ? idListe(roh.teilnehmer ?? [], 'teilnehmer') : undefined;
   const w = felder(body, FELDER, pflicht);
-  if (w.typ != null && !TYPEN.includes(String(w.typ))) throw new BadRequestException('typ ist unbekannt.');
+  // 'dokument' entsteht nur beim Hochladen einer Datei, darf beim Ändern aber stehen bleiben.
+  if (w.typ != null && ![...TYPEN, 'dokument'].includes(String(w.typ))) throw new BadRequestException('typ ist unbekannt.');
   if ('datum' in w) w.datum = datum(w.datum, 'datum');
   if ('beginn' in w) w.beginn = uhrzeit(w.beginn);
   for (const f of ['zustaendig_id', 'firma_id', 'person_id'] as const) if (w[f] != null) uuid(w[f], f);
@@ -57,6 +58,7 @@ const AUSWAHL = `
                    from app.benutzer t where t.id = any (a.teilnehmer)), '[]') as teilnehmer_namen,
          a.firma_id, f.name as firma, a.person_id, nullif(concat_ws(' ', p.vorname, p.nachname), '') as person,
          a.erstellt_am, ev.name as erstellt_von_name, a.geaendert_am, gv.name as geaendert_von_name,
+         a.projekt_id, a.datei_name, a.datei_pfad, a.datei_groesse,
          json_build_object(
            'bearbeiten', app.darf_schreiben(a.mandant_id) or a.zustaendig_id = app.aktueller_benutzer(),
            'loeschen', app.darf_loeschen(a.mandant_id)
@@ -108,7 +110,7 @@ export class TagebuchController {
     }
     const ben = benutzer ? idListe(benutzer, 'benutzer') : null;
     const typen = typ ? typ.split(',') : null;
-    if (typen?.some((t) => !TYPEN.includes(t))) throw new BadRequestException('typ ist unbekannt.');
+    if (typen?.some((t) => ![...TYPEN, 'dokument'].includes(t))) throw new BadRequestException('typ ist unbekannt.');
     const nurOffen = offen === '1' || offen === 'true';
     return this.db.alsBenutzer(b, async (c) => {
       const { rows } = await c.query(
@@ -155,6 +157,7 @@ export class TagebuchController {
   @Post('aktivitaeten')
   anlegen(@BenutzerId() b: string, @Body() body: unknown) {
     const { w, teilnehmer } = aktivitaetFelder(body, ['typ', 'titel', 'datum']);
+    if (w.typ === 'dokument') throw new BadRequestException('Dokumente entstehen beim Hochladen einer Datei.');
     const mandant = uuid((body as Record<string, unknown>).mandant_id, 'mandant_id');
     const werte: Record<string, unknown> = { ...w, mandant_id: mandant };
     if (teilnehmer) werte.teilnehmer = teilnehmer;
