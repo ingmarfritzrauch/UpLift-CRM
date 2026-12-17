@@ -135,13 +135,40 @@ h2{font-size:18px;margin:8px 0 14px;font-weight:600}
 .korb .pos div{flex:1;min-width:0;font-size:14px}
 .korb .fuss{padding:14px 18px;border-top:1px solid var(--ln)}
 /* Anmeldung */
-.tor{min-height:100vh;display:grid;place-items:center;padding:30px 16px;background:linear-gradient(160deg,var(--mf),#0b0d12);background-size:cover;background-position:center}
-.eingebettet .tor{min-height:0}
-.tor .box{background:var(--bg);border-radius:14px;padding:30px 32px;width:min(460px,100%);box-shadow:0 20px 60px rgb(0 0 0/.3)}
-.tor .box.breit{width:min(620px,100%)}
-.tor h1{font-size:24px;text-align:center;margin:0 0 4px;font-weight:600}
-.tor .unter{text-align:center;color:var(--mu);margin:0 0 20px}
-.tor .logo{display:block;margin:18px auto 0;max-height:46px;max-width:160px}
+.tor{min-height:100vh;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(380px,560px);background:var(--bg)}
+.tor-marke{position:relative;color:#fff;padding:48px 52px;display:flex;flex-direction:column;justify-content:flex-end;gap:10px;
+  background:linear-gradient(160deg,var(--mf),#0b0d12);background-size:cover;background-position:center;overflow:hidden}
+.tor-marke.bild::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgb(0 0 0/.05) 30%,rgb(0 0 0/.65))}
+.tor-marke>*{position:relative}
+.tor-marke .logo-gross{position:absolute;top:40px;left:52px;max-height:84px;max-width:260px;object-fit:contain;filter:drop-shadow(0 2px 10px rgb(0 0 0/.35))}
+.tor-marke .kz{position:absolute;top:40px;left:52px;width:64px;height:64px;border-radius:16px;background:rgb(255 255 255/.18);display:grid;place-items:center;font-weight:800;font-size:20px;font-style:normal}
+.tor-marke h1{font-size:clamp(28px,3.6vw,46px);margin:0;font-weight:650;text-shadow:0 2px 14px rgb(0 0 0/.35)}
+.tor-marke p{margin:0;max-width:560px;font-size:17px;opacity:.95}
+.tor-marke ul.sicher{list-style:none;padding:0;margin:14px 0 0;display:flex;flex-wrap:wrap;gap:8px}
+.tor-marke ul.sicher li{background:rgb(0 0 0/.28);backdrop-filter:blur(4px);border:1px solid rgb(255 255 255/.25);border-radius:999px;padding:4px 12px;font-size:13px}
+.tor-form{display:grid;place-items:center;padding:36px 24px;border-top:6px solid var(--mf)}
+.tor .box{background:var(--bg);width:min(420px,100%)}
+.tor .box.breit{width:min(520px,100%)}
+.tor h2{font-size:24px;margin:0 0 4px;font-weight:600}
+.tor .unter{color:var(--mu);margin:0 0 20px}
+.tor .schritt{display:inline-block;font-size:12px;font-weight:600;color:var(--mf);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
+.tor ol.anleitung{padding-left:20px;margin:0 0 14px}.tor ol.anleitung li{margin-bottom:10px}
+.tor .qr{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.tor .qr img{width:176px;height:176px;background:#fff;border-radius:10px;padding:6px;border:1px solid var(--ln)}
+.tor code.geheim{font:600 14px/1.6 ui-monospace,Menlo,Consolas,monospace;background:var(--pn);border:1px solid var(--ln);border-radius:8px;padding:6px 10px;display:inline-block;word-break:break-all;user-select:all}
+input.code{font:600 26px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.3em;text-align:center;padding:12px}
+@media(max-width:860px){.tor{grid-template-columns:1fr}.tor-marke{min-height:260px;padding:28px}.tor-marke .logo-gross,.tor-marke .kz{top:24px;left:28px;max-height:60px}.tor-marke ul.sicher{display:none}}
+.eingebettet .tor{min-height:0;grid-template-columns:1fr}.eingebettet .tor-marke{min-height:150px;padding:20px}.eingebettet .tor-marke ul.sicher,.eingebettet .tor-marke p{display:none}
+/* Band mit Mandanten-Design über den Seiten für Eingeladene */
+.band{position:relative;color:#fff;background:linear-gradient(160deg,var(--mf),#0b0d12);background-size:cover;background-position:center}
+.band.bild::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgb(0 0 0/.6),rgb(0 0 0/.2))}
+.band-in{position:relative;max-width:1280px;margin:0 auto;padding:34px 20px;display:flex;gap:22px;align-items:center}
+.band-in img{max-height:64px;max-width:170px;object-fit:contain;background:rgb(255 255 255/.92);border-radius:10px;padding:8px}
+.band h1{margin:0;font-size:clamp(22px,3vw,32px);font-weight:650}
+.band p{margin:4px 0 0;opacity:.92}
+.eingebettet .band-in{padding:18px 16px}
+.kopf{border-top:4px solid var(--mf)}
+.chip.marke{background:color-mix(in srgb,var(--mf) 12%,var(--bg));border-color:color-mix(in srgb,var(--mf) 35%,var(--ln));color:var(--mf);font-weight:600}
 .zeilen{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}@media(max-width:560px){.zeilen{grid-template-columns:1fr}}
 .tor .breit-btn{width:100%;justify-content:center;padding:11px}
 .tor .wege{display:flex;flex-direction:column;gap:6px;margin-top:14px;font-size:14px}
@@ -150,7 +177,7 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
 footer.fuss{max-width:1280px;margin:0 auto;padding:20px;color:var(--mu);font-size:13px;display:flex;gap:14px;flex-wrap:wrap}
 /* Zusammenarbeit */
 .vorgaenge{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
-button.vorgang{text-align:left;cursor:pointer;font:inherit;color:inherit;margin:0}
+button.vorgang{text-align:left;cursor:pointer;font:inherit;color:inherit;margin:0;border-left:5px solid var(--mf)}
 button.vorgang:hover{border-color:var(--mf)}
 button.vorgang h3{margin:8px 0 4px}
 table.tab{width:100%;border-collapse:collapse;margin:8px 0 14px;font-size:14px}
@@ -219,7 +246,7 @@ const SKRIPT = String.raw`'use strict';
   async function start() {
     try { M = await api('GET', '/mandant/' + encodeURIComponent(kurz)); }
     catch (e) { leeren(app).append(h('div', { class: 'tor' }, h('div', { class: 'box' }, h('h1', { text: 'Shop nicht gefunden' }), h('p', { class: 'unter', text: 'Bitte den Link prüfen, den Sie von uns erhalten haben.' })))); return; }
-    document.title = M.titel;
+    document.title = M.portal;
     if (M.farbe) document.documentElement.style.setProperty('--mf', M.farbe);
     if (params.get('einladung')) return einladung(params.get('einladung'));
     try { ich = await api('GET', '/ich'); } catch (e) { ich = null; }
@@ -243,20 +270,89 @@ const SKRIPT = String.raw`'use strict';
     ladeShop();
   }
 
-  function torHintergrund(el) {
-    if (M.hintergrund) el.style.backgroundImage = 'url("' + M.hintergrund + '")';
-    return el;
+  /** Anmeldeseiten: links das Erscheinungsbild des Mandanten (Titelbild, Logo, Farbe), rechts das Formular. */
+  function torSeite(box) {
+    var marke = h('section', { class: 'tor-marke' + (M.hintergrund ? ' bild' : '') },
+      M.logo ? h('img', { class: 'logo-gross', src: M.logo, alt: M.name }) : h('i', { class: 'kz', text: M.kurz }),
+      h('h1', { text: M.portal }),
+      h('p', { text: 'Zusammenarbeit, Uploads und Medien-Shop von ' + M.name + (/\.$/.test(M.name) ? '' : '.') }),
+      h('ul', { class: 'sicher' }, h('li', { text: 'Zugang nur auf persönliche Einladung' }), h('li', { text: 'Passwort + Authenticator-App' }),
+        h('li', { text: 'Sie sehen nur, was wir für Sie freigeben' })));
+    if (M.hintergrund) marke.style.backgroundImage = 'url("' + M.hintergrund + '")';
+    document.title = M.portal;
+    return h('div', { class: 'tor' }, marke, h('section', { class: 'tor-form' }, box));
+  }
+
+  /** Band mit Titelbild, Logo und Farbe des Mandanten über Zusammenarbeit und Uploads. */
+  function band(titel, text) {
+    var b = h('section', { class: 'band' + (M.hintergrund ? ' bild' : '') },
+      h('div', { class: 'band-in' }, M.logo ? h('img', { src: M.logo, alt: M.name }) : null,
+        h('div', null, h('h1', { text: titel }), text ? h('p', { text: text }) : null)));
+    if (M.hintergrund) b.style.backgroundImage = 'url("' + M.hintergrund + '")';
+    return b;
+  }
+
+  function sauber() { history.replaceState(null, '', location.pathname + (eingebettet ? '?einbettung=1' : '')); }
+
+  /** Eingabefeld für den 6-stelligen Code aus der Authenticator-App. */
+  function codeForm(vorgang, knopf) {
+    var info = h('div');
+    var f = h('form', { onsubmit: async function (ev) {
+      ev.preventDefault();
+      try { ich = await api('POST', '/anmelden/code', { vorgang: vorgang, code: f.code.value }); sauber(); route(); }
+      catch (e) { f.code.value = ''; f.code.focus(); meldung(info, e.message); }
+    } },
+      h('label', { class: 'f' }, '6-stelliger Code aus der App',
+        h('input', { name: 'code', class: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9 ]{6,7}', maxlength: '7', required: true, placeholder: '000000' })),
+      h('button', { class: 'btn pri breit-btn', type: 'submit', text: knopf }), info);
+    setTimeout(function () { f.code.focus(); }, 0);
+    return f;
+  }
+
+  function codeSeite(vorgang) {
+    var box = h('div', { class: 'box' },
+      h('span', { class: 'schritt', text: 'Schritt 2 von 2' }), h('h2', { text: 'Code aus der App' }),
+      h('p', { class: 'unter', text: 'Öffnen Sie Ihre Authenticator-App und geben Sie den aktuellen Code für „' + M.portal + '“ ein.' }),
+      codeForm(vorgang, 'Bestätigen und anmelden'),
+      h('div', { class: 'wege' },
+        h('span', null, h('button', { type: 'button', class: 'link', onclick: function () { tor('anmelden'); }, text: '‹ Zurück zur Anmeldung' })),
+        h('span', { class: 'mu', text: 'Neues Handy oder App verloren? Ihre Ansprechperson bei uns setzt die App-Anmeldung zurück und schickt Ihnen einen neuen Link.' })));
+    leeren(app).append(torSeite(box));
+    hoehe();
+  }
+
+  function einrichtenSeite(d) {
+    var gruppen = d.geheimnis.match(/.{1,4}/g).join(' ');
+    var box = h('div', { class: 'box breit' },
+      h('span', { class: 'schritt', text: 'Schritt 2 von 2' }), h('h2', { text: 'Authenticator-App koppeln' }),
+      h('p', { class: 'unter', text: 'Damit nur Sie sich anmelden können, fragen wir bei jeder Anmeldung zusätzlich einen Code aus Ihrem Handy ab.' }),
+      h('ol', { class: 'anleitung' },
+        h('li', { text: 'Installieren Sie eine Authenticator-App, z. B. Microsoft Authenticator oder Google Authenticator (falls noch nicht vorhanden).' }),
+        h('li', null, 'Scannen Sie in der App diesen QR-Code:',
+          h('div', { class: 'qr' }, h('img', { src: d.qr, alt: 'QR-Code für die Authenticator-App' }),
+            h('div', null, h('small', { class: 'mu', text: 'Scannen nicht möglich? Diesen Schlüssel in der App eingeben:' }), h('br'),
+              h('code', { class: 'geheim', text: gruppen }), h('br'),
+              h('a', { class: 'btn klein', href: d.otpauth, style: 'margin-top:8px', text: 'Auf diesem Handy in der App öffnen' })))),
+        h('li', { text: 'Geben Sie den 6-stelligen Code ein, den die App jetzt anzeigt.' })),
+      codeForm(d.vorgang, 'App koppeln und anmelden'),
+      h('p', { class: 'mu', style: 'font-size:13px', text: 'Ihr Passwort gilt erst, wenn die App gekoppelt ist. Der Vorgang läuft nach 15 Minuten ab; dann einfach den Einladungslink noch einmal öffnen.' }));
+    leeren(app).append(torSeite(box));
+    hoehe();
   }
 
   // ------------------------------------------------------------ Anmelden, registrieren, Einladung
 
   function tor(art) {
     var info = h('div');
-    var box = h('div', { class: 'box' + (art === 'registrieren' ? ' breit' : '') }, h('h1', { text: M.titel }));
+    var box = h('div', { class: 'box' + (art === 'registrieren' ? ' breit' : '') }, h('h2', { text: art === 'registrieren' ? 'Zugang beantragen' : 'Anmelden' }));
     if (art === 'anmelden') {
       var f = h('form', { onsubmit: async function (ev) {
         ev.preventDefault();
-        try { ich = await api('POST', '/anmelden', { mandant: kurz, email: f.email.value, passwort: f.passwort.value }); route(); }
+        try {
+          var d = await api('POST', '/anmelden', { mandant: kurz, email: f.email.value, passwort: f.passwort.value });
+          if (d && d.schritt === 'code') return codeSeite(d.vorgang);
+          ich = d; route();
+        }
         catch (e) { meldung(info, e.message); }
       } },
         h('label', { class: 'f' }, 'E-Mail', h('input', { name: 'email', type: 'email', required: true, autocomplete: 'username', placeholder: 'name@firma.de' })),
@@ -266,7 +362,7 @@ const SKRIPT = String.raw`'use strict';
           h('span', null, 'Noch keinen Zugang? → ', h('button', { type: 'button', class: 'link', onclick: function () { tor('registrieren'); }, text: 'Jetzt registrieren' })),
           h('span', { class: 'mu', text: 'Passwort vergessen? Ihre Ansprechperson bei uns schickt Ihnen einen neuen Link.' }),
           M.gaeste ? h('span', { style: 'text-align:right' }, '→ ', h('button', { type: 'button', class: 'link', onclick: route, text: 'Ohne Anmeldung stöbern' })) : null));
-      box.append(h('p', { class: 'unter', text: 'Im Medien-Shop anmelden' }), f);
+      box.append(h('p', { class: 'unter', text: 'Mit E-Mail und Passwort; Lieferanten und Partner bestätigen danach mit dem Code aus ihrer Authenticator-App.' }), f);
     } else {
       var r = h('form', { onsubmit: async function (ev) {
         ev.preventDefault();
@@ -294,25 +390,25 @@ const SKRIPT = String.raw`'use strict';
         h('div', { class: 'wege' }, h('span', null, 'Schon registriert? → ', h('button', { type: 'button', class: 'link', onclick: function () { tor('anmelden'); }, text: 'Anmelden' }))));
       box.append(h('p', { class: 'unter', text: 'Wir prüfen jede Anfrage und schalten den Zugang frei.' }), r);
     }
-    if (M.logo) box.append(h('img', { class: 'logo', src: M.logo, alt: M.name }));
-    leeren(app).append(torHintergrund(h('div', { class: 'tor' }, box)));
+    leeren(app).append(torSeite(box));
     hoehe();
   }
 
   async function einladung(token) {
     var box = h('div', { class: 'box' });
-    leeren(app).append(torHintergrund(h('div', { class: 'tor' }, box)));
+    leeren(app).append(torSeite(box));
     var e;
     try { e = await api('GET', '/einladung/' + encodeURIComponent(token)); }
-    catch (x) { box.append(h('h1', { text: 'Einladung ungültig' }), h('p', { class: 'unter', text: 'Der Link ist abgelaufen oder wurde schon benutzt. Bitte fordern Sie einen neuen an.' }),
+    catch (x) { box.append(h('h2', { text: 'Einladung ungültig' }), h('p', { class: 'unter', text: 'Der Link ist abgelaufen oder wurde schon benutzt. Bitte fordern Sie einen neuen an.' }),
       h('button', { class: 'btn pri breit-btn', onclick: function () { history.replaceState(null, '', location.pathname); tor('anmelden'); }, text: 'Zur Anmeldung' })); return; }
     var info = h('div');
     var f = h('form', { onsubmit: async function (ev) {
       ev.preventDefault();
       if (f.passwort.value !== f.passwort2.value) return meldung(info, 'Die Passwörter stimmen nicht überein.');
       try {
-        await api('POST', '/einladung', { token: token, passwort: f.passwort.value });
-        history.replaceState(null, '', location.pathname + (eingebettet ? '?einbettung=1' : ''));
+        var d = await api('POST', '/einladung', { token: token, passwort: f.passwort.value });
+        if (d && d.schritt === 'einrichten') return einrichtenSeite(d);
+        sauber();
         ich = await api('POST', '/anmelden', { mandant: kurz, email: e.email, passwort: f.passwort.value });
         route();
       } catch (x) { meldung(info, x.message); }
@@ -320,8 +416,10 @@ const SKRIPT = String.raw`'use strict';
       h('input', { type: 'hidden', name: 'username', value: e.email, autocomplete: 'username' }),
       h('label', { class: 'f' }, 'Neues Passwort (mind. 10 Zeichen)', h('input', { name: 'passwort', type: 'password', required: true, minlength: '10', autocomplete: 'new-password' })),
       h('label', { class: 'f' }, 'Passwort wiederholen', h('input', { name: 'passwort2', type: 'password', required: true, minlength: '10', autocomplete: 'new-password' })),
-      h('button', { class: 'btn pri breit-btn', type: 'submit', text: 'Passwort setzen und anmelden' }), info);
-    box.append(h('h1', { text: 'Willkommen, ' + e.name }), h('p', { class: 'unter', text: 'Zugang als ' + ROLLEN[e.rolle] + ' bei ' + e.mandant_name + ' (' + e.email + ').' }), f);
+      h('button', { class: 'btn pri breit-btn', type: 'submit', text: e.zwei_faktor ? 'Weiter zur Authenticator-App' : 'Passwort setzen und anmelden' }), info);
+    box.append(e.zwei_faktor ? h('span', { class: 'schritt', text: 'Schritt 1 von 2' }) : null,
+      h('h2', { text: 'Willkommen, ' + e.name }), h('p', { class: 'unter', text: 'Persönlicher Zugang als ' + ROLLEN[e.rolle] + ' bei ' + e.mandant_name + ' (' + e.email + '). ' +
+        (e.zwei_faktor ? 'Legen Sie zuerst Ihr Passwort fest, danach koppeln Sie Ihre Authenticator-App.' : 'Bitte legen Sie Ihr Passwort fest.') }), f);
   }
 
   async function abmelden() {
@@ -334,7 +432,7 @@ const SKRIPT = String.raw`'use strict';
   function kopfleiste(mitSuche) {
     var zeile = h('div', { class: 'zeile' },
       h('button', { class: 'marke', type: 'button', onclick: function () { if (!shop || (ich && ich.rolle !== 'kunde')) return ich ? startseite() : null; ansicht.koll = ''; ansicht.q = ''; zeichnen(); scrollTo(0, 0); } },
-        M.logo ? h('img', { src: M.logo, alt: '' }) : h('i', { class: 'kz', text: M.kurz }), h('span', { text: M.titel })));
+        M.logo ? h('img', { src: M.logo, alt: '' }) : h('i', { class: 'kz', text: M.kurz }), h('span', { text: mitSuche ? M.titel : M.portal })));
     if (mitSuche) {
       var s = h('input', { type: 'search', placeholder: 'Suchen: Titel, Artikelnummer, Schlagwort …', value: ansicht.q, 'aria-label': 'Suchen' });
       var t;
@@ -565,7 +663,7 @@ const SKRIPT = String.raw`'use strict';
     if (!vorgaenge.length) liste.append(h('p', { class: 'mu', text: 'Sie sind noch zu keinem Verkauf oder Projekt eingeladen. Sobald wir Sie einladen, erscheint es hier.' }));
     vorgaenge.forEach(function (v) {
       liste.append(h('button', { class: 'feld vorgang', type: 'button', onclick: function () { vorgangSeite(v.id); } },
-        h('div', { class: 'chips' }, h('span', { class: 'chip', text: v.art === 'verkauf' ? 'Anfrage Einkauf' : 'Projekt' }),
+        h('div', { class: 'chips' }, h('span', { class: 'chip marke', text: v.art === 'verkauf' ? 'Anfrage Einkauf' : 'Projekt' }),
           v.nummer ? h('span', { class: 'chip', text: v.nummer }) : null,
           v.offen ? h('span', { class: 'chip warn', text: v.offen + ' in Prüfung' }) : null,
           v.abgelehnt ? h('span', { class: 'chip bad', text: v.abgelehnt + ' abgelehnt' }) : null),
@@ -574,9 +672,9 @@ const SKRIPT = String.raw`'use strict';
         h('small', { class: 'mu', text: [v.start ? 'ab ' + datum(v.start) : '', v.ende ? (v.art === 'verkauf' ? 'Entscheidung bis ' : 'bis ') + datum(v.ende) : '',
           v.bis ? 'Zugang bis ' + datum(v.bis) : ''].filter(Boolean).join(' · ') })));
     });
-    leeren(app).append(h('header', { class: 'kopf' }, kopfleiste(false)), h('main', null,
-      h('h2', { text: 'Zusammenarbeit mit ' + M.name }),
-      h('p', { class: 'mu', text: 'Verkäufe und Projekte, zu denen wir Sie eingeladen haben. Ihre Angaben prüfen wir, bevor wir sie übernehmen.' }), liste));
+    leeren(app).append(h('header', { class: 'kopf' }, kopfleiste(false)),
+      band('Zusammenarbeit mit ' + M.name, 'Guten Tag, ' + ich.name + '. Hier sind die Verkäufe und Projekte, zu denen wir Sie eingeladen haben. Ihre Angaben prüfen wir, bevor wir sie übernehmen.'),
+      h('main', null, liste));
     hoehe();
   }
 
@@ -682,7 +780,8 @@ const SKRIPT = String.raw`'use strict';
         }, text: 'Zurückziehen' }) : null));
     });
     main.append(h('h2', { text: 'Verlauf' }), verlauf);
-    leeren(app).append(h('header', { class: 'kopf' }, kopfleiste(false)), main);
+    leeren(app).append(h('header', { class: 'kopf' }, kopfleiste(false)),
+      band(v.titel, (v.art === 'verkauf' ? 'Anfrage Einkauf' : 'Projekt') + ' · Zusammenarbeit mit ' + M.name), main);
     scrollTo(0, 0);
     hoehe();
   }
@@ -724,7 +823,7 @@ const SKRIPT = String.raw`'use strict';
       h('button', { class: 'btn pri', type: 'submit', text: 'Hochladen' }), status);
     function waehlen(l) { dateien = l; gewaehlt.textContent = l.length ? l.length + ' Datei(en): ' + l.map(function (x) { return x.name; }).join(', ') : ''; }
 
-    leeren(app).append(h('header', { class: 'kopf' }, kopfleiste(false)), h('main', null,
+    leeren(app).append(h('header', { class: 'kopf' }, kopfleiste(false)), band('Medien für ' + M.name, 'Guten Tag, ' + ich.name + '. Laden Sie hier Fotos, Videos und Datenblätter für uns hoch.'), h('main', null,
       h('div', { class: 'feld' }, h('h2', { text: 'Medien hochladen' }),
         h('p', { class: 'mu', text: 'Ihre Uploads prüfen wir, bevor wir sie verwenden. Solange sie in Prüfung sind, können Sie Angaben ändern oder sie zurückziehen.' +
           (ich.lizenz ? ' Für Ihre Uploads gilt die Lizenz „' + ich.lizenz + '“.' : '') }), f),

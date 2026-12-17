@@ -390,6 +390,7 @@ function Externe({ mandant, lizenzen, melden }: { mandant: Mandant; lizenzen: Li
     {link && (
       <div className="karte">
         <b>Einladungslink für {link.name} (7 Tage gültig, nur einmal benutzbar). Jetzt kopieren und selbst verschicken:</b>
+        <div className="mu klein">Über den Link legt die Person ihr Passwort fest und koppelt ihre Authenticator-App (Pflicht für alle außer reinen Shop-Kunden). Am besten persönlich oder per Mail an die bekannte Adresse schicken.</div>
         <pre className="code">{link.url}</pre>
         <button className="btn klein" onClick={() => { void navigator.clipboard?.writeText(link.url); melden('Kopiert'); }}>Kopieren</button>
       </div>
@@ -417,7 +418,9 @@ function Externe({ mandant, lizenzen, melden }: { mandant: Mandant; lizenzen: Li
               {k.nachricht && <div className="klein">„{k.nachricht}“</div>}</td>
             <td>{EXTERN_ROLLEN[k.rolle]}<div className="mu klein">{k.herkunft === 'portal' ? 'Registrierung' : 'intern angelegt'}</div></td>
             <td><span className={`chip ${STATUS_TEXT[k.status][1]}`}>{STATUS_TEXT[k.status][0]}</span>
-              {k.freigegeben_von_name && <div className="mu klein">von {k.freigegeben_von_name}</div>}</td>
+              {k.freigegeben_von_name && <div className="mu klein">von {k.freigegeben_von_name}</div>}
+              {k.zwei_faktor_pflicht && <div className="klein" title="Anmeldung mit Passwort und Code aus der Authenticator-App">
+                {k.totp_aktiv ? <span className="chip ok">🔒 App gekoppelt</span> : <span className="chip warn">App fehlt – Einladungslink schicken</span>}</div>}</td>
             <td>{k.rolle === 'kunde' ? '–' : k.bearbeiten ? (
               <select className="klein" value={k.lizenz_id ?? ''} onChange={(e) => tun(() => api('PATCH', `/extern/konten/${k.id}`, { lizenz_id: e.target.value || null }), 'Gespeichert')}>
                 <option value="">keine</option>{lizenzen.map((l) => <option key={l.id} value={l.id}>{l.bezeichnung}</option>)}</select>) : k.lizenz ?? '–'}</td>
@@ -428,6 +431,8 @@ function Externe({ mandant, lizenzen, melden }: { mandant: Mandant; lizenzen: Li
               {k.status !== 'freigegeben' && <button className="btn klein pri" onClick={() => tun(() => api('PATCH', `/extern/konten/${k.id}`, { status: 'freigegeben' }), 'Freigegeben')}>Freigeben</button>}
               {k.status === 'beantragt' && <button className="btn klein" onClick={() => tun(() => api('PATCH', `/extern/konten/${k.id}`, { status: 'abgelehnt' }), 'Abgelehnt')}>Ablehnen</button>}
               {k.status === 'freigegeben' && <button className="btn klein" onClick={() => tun(() => api('POST', `/extern/konten/${k.id}/einladung`), 'Neuer Link')}>Einladungslink</button>}
+              {k.status === 'freigegeben' && k.totp_aktiv && <button className="btn klein" title="Bei neuem Handy: Passwort und App-Kopplung zurücksetzen, neuer Einladungslink"
+                onClick={() => { if (window.confirm(`Zwei-Faktor für ${k.name} zurücksetzen? Passwort und App-Kopplung gelten dann nicht mehr; ${k.name} richtet beides über den neuen Link neu ein.`)) void tun(() => api('POST', `/extern/konten/${k.id}/zwei-faktor-zuruecksetzen`), 'Zurückgesetzt'); }}>Zwei-Faktor zurücksetzen</button>}
               {k.status === 'freigegeben' && <button className="btn klein gefahr" onClick={() => tun(() => api('PATCH', `/extern/konten/${k.id}`, { status: 'gesperrt' }), 'Gesperrt')}>Sperren</button>}
             </div>}</td>
           </tr>))}</tbody>
