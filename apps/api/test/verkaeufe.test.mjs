@@ -84,6 +84,19 @@ describe('Verkäufe und Anfragen', { skip: !url && 'DATABASE_URL nicht gesetzt' 
     assert.ok(v.body.abgeschlossen_am);
   });
 
+  it('Verkauf bekommt die Uplift-Nummer S000010…; die SuperOffice-Nummer bleibt als alte Nummer', async () => {
+    const r = await api(ANNA, 'POST', '/api/verkaeufe', { mandant_id: MS, titel: 'Test Nummer', firma_id: HUBER, alte_nummer: ' 34195 ' });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    aufraeumen.push(`/api/verkaeufe/${r.body.id}`);
+    assert.match(r.body.nr, /^S\d{6}$/);
+    assert.equal(r.body.alte_nummer, '34195');
+    const zu_lang = await api(ANNA, 'PATCH', `/api/verkaeufe/${r.body.id}`, { alte_nummer: 'x'.repeat(51) });
+    assert.equal(zu_lang.status, 400);
+    const leer = await api(ANNA, 'PATCH', `/api/verkaeufe/${r.body.id}`, { alte_nummer: null });
+    assert.equal(leer.status, 200, JSON.stringify(leer.body));
+    assert.equal(leer.body.alte_nummer, null);
+  });
+
   it('verloren braucht eine Grund-Kategorie; Wiederöffnen löscht den Grund', async () => {
     const r = await api(ANNA, 'POST', '/api/verkaeufe', { mandant_id: MS, titel: 'Test verloren', firma_id: HUBER });
     aufraeumen.push(`/api/verkaeufe/${r.body.id}`);
