@@ -1,20 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Reiterleiste, useReiterSortierer } from './Reiter';
 import {
   api, ApiFehler, ApiSchluessel, EXTERN_ROLLEN, ExternKonto, ExternRolle, ExternStatus, Kollektion, Lizenz, Mandant, Medienliste, Medium,
   Nutzungslizenz, ShopDownload, shopBildHochladen, ShopVerwaltung,
 } from './api';
 import './einstellungen.css';
 import { Menue } from './Menue';
+import { Briefbogen } from './Briefbogen';
+import { MailLink } from './Links';
 
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion fehlgeschlagen');
 const zeit = (s: string | null) => (s ? new Date(s).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–');
-type Reiter = 'shop' | 'einbindung' | 'nutzung' | 'externe' | 'schnittstelle' | 'menue';
+type Reiter = 'shop' | 'einbindung' | 'nutzung' | 'externe' | 'schnittstelle' | 'briefbogen' | 'menue';
 
 /**
  * Einstellungen je Mandant: Medien-Shop (Aussehen, Kollektionen, Einbindung in die eigene Website), Nutzungslizenz und Downloads,
  * Konten für Externe (Portal) und die Foto-Schnittstelle für NAV. Ändern dürfen Mandantenleiter und Administratoren.
  */
 export function Einstellungen({ mandant, melden, onMenueGeaendert }: { mandant: Mandant; melden: (s: string) => void; onMenueGeaendert: () => void }) {
+  const reiterSortiert = useReiterSortierer('einstellungen');
   const [reiter, setReiter] = useState<Reiter>('shop');
   const [medien, setMedien] = useState<Medienliste | null>(null);
   const [lizenzen, setLizenzen] = useState<Lizenz[]>([]);
@@ -35,7 +39,8 @@ export function Einstellungen({ mandant, melden, onMenueGeaendert }: { mandant: 
   const reiterListe: [Reiter, string][] = [
     ['shop', 'Medien-Shop'], ['einbindung', 'Einbindung in die Website'], ['nutzung', 'Nutzungslizenz & Downloads'],
     ['externe', 'Externe & Portal'], ...(medien?.rechte.schnittstelle ? [['schnittstelle', 'Schnittstelle (NAV)'] as [Reiter, string]] : []),
-    ...(mandant.rolle === 'mandantenleiter' || mandant.rolle === 'administrator' ? [['menue', 'Menüpunkte & Benutzer'] as [Reiter, string]] : []),
+    ['briefbogen', 'Briefbogen & Fußzeile'],
+    ...(mandant.rolle === 'mandantenleiter' || mandant.rolle === 'administrator' ? [['menue', 'Menüpunkte, Rechte & Benutzer'] as [Reiter, string]] : []),
   ];
   return (
     <section className="einstellungen">
@@ -46,9 +51,8 @@ export function Einstellungen({ mandant, melden, onMenueGeaendert }: { mandant: 
             Fotografen und Agenturen, Schnittstelle zu NAV, Menüpunkte je Rolle und Benutzer.</p>
         </div>
       </div>
-      <div className="reiter" role="tablist">
-        {reiterListe.map(([k, l]) => <button key={k} role="tab" aria-selected={reiter === k} onClick={() => setReiter(k)}>{l}</button>)}
-      </div>
+      <Reiterleiste ansicht="einstellungen" aktiv={reiter} onWahl={(k) => setReiter(k as Reiter)}
+        reiter={reiterSortiert(reiterListe).map(([k, l]) => ({ key: k, inhalt: l }))} />
       <div className="reiterinhalt">
         {!shop ? <p className="leer">Lädt …</p> : <>
           {reiter === 'shop' && <ShopAussehen v={shop} medien={imShop} melden={melden} onGeaendert={laden} />}
@@ -56,6 +60,7 @@ export function Einstellungen({ mandant, melden, onMenueGeaendert }: { mandant: 
           {reiter === 'nutzung' && <Nutzung mandant={mandant} medien={imShop} melden={melden} />}
           {reiter === 'externe' && <Externe mandant={mandant} lizenzen={lizenzen} melden={melden} />}
           {reiter === 'schnittstelle' && <Schnittstelle mandant={mandant} melden={melden} />}
+          {reiter === 'briefbogen' && <Briefbogen mandant={mandant} melden={melden} />}
           {reiter === 'menue' && <Menue mandant={mandant} melden={melden} onGeaendert={onMenueGeaendert} />}
         </>}
       </div>
@@ -350,7 +355,7 @@ function Externe({ mandant, lizenzen, melden }: { mandant: Mandant; lizenzen: Li
         <thead><tr><th>Name</th><th>Rolle</th><th>Status</th><th>Lizenz für Uploads</th><th className="rechts">Uploads</th><th className="rechts">Downloads</th><th>Zuletzt</th><th></th></tr></thead>
         <tbody>{konten.map((k) => (
           <tr key={k.id}>
-            <td><b>{k.name}</b>{k.firma && <> · {k.firma}</>}<div className="mu klein">{k.email}{k.telefon && ` · ${k.telefon}`}</div>
+            <td><b>{k.name}</b>{k.firma && <> · {k.firma}</>}<div className="mu klein"><MailLink email={k.email} />{k.telefon && ` · ${k.telefon}`}</div>
               {k.nachricht && <div className="klein">„{k.nachricht}“</div>}</td>
             <td>{EXTERN_ROLLEN[k.rolle]}<div className="mu klein">{k.herkunft === 'portal' ? 'Registrierung' : 'intern angelegt'}</div></td>
             <td><span className={`chip ${STATUS_TEXT[k.status][1]}`}>{STATUS_TEXT[k.status][0]}</span>
@@ -422,7 +427,7 @@ function Nutzung({ mandant, medien, melden }: { mandant: Mandant; medien: Medium
         <tbody>{dl.map((d) => (
           <tr key={d.id}>
             <td>{zeit(d.bestaetigt_am)}</td>
-            <td>{d.konto_name}{d.konto_firma && ` · ${d.konto_firma}`}<div className="mu klein">{d.konto_email}</div></td>
+            <td>{d.konto_name}{d.konto_firma && ` · ${d.konto_firma}`}<div className="mu klein"><MailLink email={d.konto_email} /></div></td>
             <td>{d.medium_titel}</td>
             <td>Nutzungslizenz F. {d.nutzungslizenz_version}<div className="mu klein">{d.medienlizenzen.map((l) => l.bezeichnung).join(', ') || '–'}</div></td>
             <td>{d.zweck ?? '–'}</td><td className="rechts">{d.downloads}</td>

@@ -51,7 +51,7 @@ async function uebertragung(c: PoolClient, id: string) {
 
 /**
  * Bildrechte intern an andere Mandanten übertragen (Abschrift), entziehen und den Hinweis an den Empfänger quittieren.
- * Die Regeln stehen in db/migrations/011_rechte_uebertragung.sql.
+ * Die Regeln stehen in db/migrations/020_rechte_uebertragung.sql.
  */
 @Controller('api')
 @UseGuards(AuthGuard)

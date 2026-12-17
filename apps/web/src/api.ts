@@ -3,15 +3,19 @@
 
 export type Rolle = 'leser' | 'vertrieb' | 'mandantenleiter' | 'administrator';
 /** menue: Bereiche, die der Benutzer in diesem Mandanten im Menü sieht (aus Rolle und persönlichen Ausnahmen). */
-export type Mandant = { id: string; name: string; kurz: string; farbe: string; rolle?: Rolle; menue?: string[] };
+export type Mandant = { id: string; name: string; kurz: string; farbe: string; rolle?: Rolle; menue?: string[]; exportieren?: boolean };
 
 /** Menüpunkte eines Mandanten verwalten: ausgeblendete Bereiche je Rolle, Ausnahmen je Benutzer. */
 export type MenueVerwaltung = {
   bereiche: string[];
   rollen: Record<Rolle, string[]>;
-  benutzer: { id: string; name: string; kuerzel: string | null; rolle: Rolle; an: string[]; aus: string[] }[];
+  /** wirksame Funktionsrechte je Rolle, z. B. { vertrieb: { exportieren: false } } */
+  rechte: Record<Rolle, Record<string, boolean>>;
+  /** rechte: Ausnahmen des Benutzers (fehlt = wie Rolle) */
+  benutzer: { id: string; name: string; kuerzel: string | null; rolle: Rolle; an: string[]; aus: string[]; rechte: Record<string, boolean> }[];
 };
-export type Ich = { id: string; name: string; email: string; kuerzel: string | null; mandanten: Mandant[] };
+/** reiter: eigene Reihenfolge der Reiter je Ansicht (z. B. firma, studio, belege, einstellungen). */
+export type Ich = { id: string; name: string; email: string; kuerzel: string | null; mandanten: Mandant[]; reiter?: Record<string, string[]> };
 export type Benutzer = { id: string; name: string; kuerzel: string | null };
 
 export type FirmaZeile = {
@@ -84,15 +88,33 @@ export async function api<T>(methode: string, pfad: string, body?: unknown): Pro
   return daten as T;
 }
 
-export type AktivitaetTyp = 'termin' | 'telefonat' | 'aufgabe' | 'notiz';
+/** Lädt einen Export (CSV) herunter; nur mit dem Recht „Daten exportieren“. */
+export async function exportieren(art: 'firmen' | 'projekte', mandantId: string, dateiname: string) {
+  const res = await fetch(`/api/export/${art}?mandant=${mandantId}`, { headers: { 'x-benutzer': benutzer } });
+  if (!res.ok) {
+    const d = await res.json().catch(() => null);
+    throw new ApiFehler(res.status, d?.message ?? `Fehler ${res.status}`);
+  }
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url; a.download = dateiname;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export type AktivitaetTyp = 'termin' | 'telefonat' | 'aufgabe' | 'notiz' | 'dokument';
 export type Aktivitaet = {
   id: string; mandant_id: string; mandant_kurz: string; mandant_farbe: string; typ: AktivitaetTyp;
   titel: string; beschreibung: string | null; datum: string; beginn: string | null; dauer_min: number | null; ort: string | null;
   erledigt: boolean; erledigt_am: string | null; zustaendig_id: string; zustaendig: string; zustaendig_kuerzel: string | null;
   teilnehmer: string[]; teilnehmer_namen: Benutzer[];
   firma_id: string | null; firma: string | null; person_id: string | null; person: string | null;
+  projekt_id: string | null; projekt: string | null; verkauf_id: string | null; verkauf: string | null;
+  anfrage_id: string | null; anfrage: string | null;
   erstellt_am: string; erstellt_von_name: string | null; geaendert_am: string | null; geaendert_von_name: string | null;
   rechte: { bearbeiten: boolean; loeschen: boolean };
+  /** Hochgeladenes Dokument (typ 'dokument'): Datei und Ordner beim Hochladen. */
+  datei_name: string | null; datei_pfad: string | null; datei_groesse: number | null;
 };
 export type Belegung = { benutzer_id: string; datum: string; beginn: string | null; dauer_min: number | null; mandant_kurz: string };
 
@@ -212,6 +234,8 @@ export type Medium = {
   rechte: Rechte; rechte_bis: string | null; bildnachweis: string | null; lizenzen: string[]; bearbeiten: boolean;
   pruefung: 'offen' | 'ok' | 'abgelehnt'; pruef_notiz: string | null; shop: boolean; extern_konto_id: string | null;
   extern_name: string | null; extern_firma: string | null; extern_rolle: ExternRolle | null;
+  projekt_id: string | null; projekt: string | null;
+  firma_id: string | null; firma: string | null; person_id: string | null; person: string | null;
 };
 export type RechteMedium = {
   medium_id: string; entzug_id: string | null;
@@ -258,15 +282,82 @@ export type ApiSchluessel = {
   zuletzt_am: string | null; aufrufe: number; widerrufen_am: string | null; widerrufen_von_name: string | null; schluessel?: string;
 };
 
-export async function mediumHochladen(mandantId: string, datei: File): Promise<Medium> {
-  const res = await fetch(`/api/medien?mandant=${mandantId}`, {
+/** Erlaubte Dateien in Studio (wie dateiablage.ts in der API). */
+export const STUDIO_ENDUNGEN = '.jpg,.jpeg,.jpe,.png,.webp,.gif,.tif,.tiff,.psd,.psb,.heic,.heif,.pdf,.ai,.eps,.ps,.indd,.docx,.mov,.qt,.m4v,.mp4,.webm,.mkv,.avi,.mp3,.file';
+/** Bis 25 MB liefert die Schnittstelle an NAV; größere Dateien bleiben in Studio. */
+export const API_GRENZE = 25 * 1024 * 1024;
+/** Kann der Browser die Datei als Vorschau zeigen? */
+export const anzeigbar = (m: { mime_typ: string; groesse: number }) =>
+  ['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(m.mime_typ) && m.groesse <= API_GRENZE;
+
+/**
+ * Datei in Studio hochladen. Der Inhalt geht als Datenstrom (auch Filme mit mehreren GB); der Typ ergibt sich auf dem Server
+ * aus Endung und Inhalt. onFortschritt bekommt den Anteil 0..1.
+ */
+export function mediumHochladen(mandantId: string, datei: File, onFortschritt?: (anteil: number) => void): Promise<Medium> {
+  return new Promise((fertig, fehler) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', `/api/medien?mandant=${mandantId}`);
+    x.setRequestHeader('content-type', 'application/octet-stream');
+    x.setRequestHeader('x-typ', datei.type || 'application/octet-stream');
+    x.setRequestHeader('x-benutzer', benutzer);
+    x.setRequestHeader('x-dateiname', encodeURIComponent(datei.name));
+    x.upload.onprogress = (e) => { if (e.lengthComputable) onFortschritt?.(e.loaded / e.total); };
+    x.onload = () => {
+      let daten: { message?: string } | null = null;
+      try { daten = JSON.parse(x.responseText); } catch { /* leer */ }
+      if (x.status >= 200 && x.status < 300) fertig(daten as Medium);
+      else fehler(new ApiFehler(x.status, daten?.message ?? `Fehler ${x.status}`));
+    };
+    x.onerror = () => fehler(new ApiFehler(0, 'Verbindung unterbrochen.'));
+    x.send(datei);
+  });
+}
+
+// ---------------------------------------------------------------- Dokumente und Medien im Projekt
+
+/** Aktivität im Projekt, auch ein hochgeladenes Dokument (typ 'dokument' mit Datei). */
+export type ProjektAktivitaet = {
+  id: string; mandant_id: string; typ: AktivitaetTyp; titel: string; beschreibung: string | null; datum: string; erledigt: boolean;
+  zustaendig_id: string; zustaendig: string | null; firma_id: string | null; firma: string | null; person_id: string | null; projekt_id: string | null;
+  verkauf_id: string | null; anfrage_id: string | null;
+  datei_name: string | null; datei_pfad: string | null; datei_typ: string | null; datei_groesse: number | null;
+  erstellt_am: string; erstellt_von_name: string | null; loeschen: boolean;
+};
+export type ProjektAktivitaeten = { aktivitaeten: ProjektAktivitaet[]; medien: Medium[]; hochladen: boolean };
+export type ProjektUpload = { art: 'medium' | 'dokument'; id: string; vorhanden?: boolean; anderes_projekt?: boolean };
+
+/** Pfad einer Datei im gewählten oder hineingezogenen Ordner („Kunde/Mails/angebot.pdf“), sonst nur der Name. */
+export const dateiPfad = (d: File) => (d as File & { pfad?: string }).pfad || d.webkitRelativePath || d.name;
+
+/** Eine Datei als Aktivität ablegen (Projekt, Firma oder Kontaktperson). studio (nur Projekt): Bilder, Videos und PDFs werden Medien in Studio. */
+export type DateiZiel = 'projekt' | 'firma' | 'person' | 'verkauf' | 'anfrage';
+export async function aktivitaetDateiHochladen(ziel: DateiZiel, id: string, datei: File, studio: boolean): Promise<ProjektUpload> {
+  const res = await fetch(`/api/aktivitaeten/dateien?${ziel}=${id}&studio=${studio ? 1 : 0}`, {
     method: 'POST',
-    headers: { 'content-type': datei.type || 'application/octet-stream', 'x-benutzer': benutzer, 'x-dateiname': encodeURIComponent(datei.name) },
+    headers: {
+      'content-type': 'application/octet-stream', 'x-benutzer': benutzer, 'x-dateiname': encodeURIComponent(datei.name),
+      'x-typ': encodeURIComponent(datei.type || ''), 'x-pfad': encodeURIComponent(dateiPfad(datei)),
+    },
     body: datei,
   });
   const daten = await res.json().catch(() => null);
   if (!res.ok) throw new ApiFehler(res.status, daten?.message ?? `Fehler ${res.status}`);
-  return daten as Medium;
+  return daten as ProjektUpload;
+}
+
+/** Hochgeladene Datei einer Aktivität herunterladen (mit Anmeldung geladen). */
+export async function aktivitaetDateiLaden(id: string, name: string) {
+  const res = await fetch(`/api/aktivitaeten/${id}/datei`, { headers: { 'x-benutzer': benutzer } });
+  if (!res.ok) throw new ApiFehler(res.status, 'Datei konnte nicht geladen werden.');
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 /** Datei eines Mediums als Objekt-URL (für Vorschaubilder; die Datei wird mit Anmeldung geladen). */
@@ -295,3 +386,40 @@ export async function shopBildHochladen(mandantId: string, art: 'logo' | 'hinter
   if (!res.ok) throw new ApiFehler(res.status, daten?.message ?? `Fehler ${res.status}`);
   return daten as ShopEinstellung;
 }
+
+// ---------------------------------------------------------------- Verkäufe und Anfragen
+
+export type VerkaufStatus = 'offen' | 'gewonnen' | 'verloren';
+export type Verkauf = {
+  id: string; mandant_id: string; mandant_kurz: string; mandant_farbe: string; titel: string;
+  firma_id: string | null; firma: string | null; person_id: string | null; person: string | null;
+  kundenkonto_id: string | null; kundenkonto: string | null; gesellschaft: string | null; preisliste: string | null;
+  projekt_id: string | null; projekt: string | null; phase: string; status: VerkaufStatus; wahrscheinlichkeit: number | null;
+  abschluss_bis: string | null; betrag: Geld | null; umsatz: Geld | null; besitzer_id: string | null; besitzer: string | null;
+  verlust_kategorie: string | null; verlust_grund: string | null; notiz: string | null; abgeschlossen_am: string | null; version_basis: number | null;
+  erstellt_am: string; erstellt_von_name: string | null; geaendert_am: string | null; geaendert_von_name: string | null;
+  rechte: { bearbeiten: boolean; loeschen: boolean };
+};
+export type VerkaufPosition = { id?: string; artikel: string; menge: Geld; preis: Geld; ueberschrift: boolean; summe?: Geld | null };
+export type VerkaufAlternative = { id?: string; name: string; favorit: boolean; summe: Geld; positionen: VerkaufPosition[] };
+export type VerkaufVersion = {
+  nummer: number; basis: number | null; betrag: Geld | null; inhalt: VerkaufAlternative[]; abgeschlossen_am: string; abgeschlossen_von: string | null;
+  aktivitaet_id: string | null; datei_name: string | null;
+};
+export type Anfrage = {
+  id: string; mandant_id: string; mandant_kurz: string; mandant_farbe: string; betreff: string;
+  firma_id: string | null; firma: string | null; person_id: string | null; person: string | null; verkauf_id: string | null; verkauf: string | null;
+  kategorie: string; prioritaet: string; status: string; eingang: string; anliegen: string | null; aktivitaeten: number;
+  erstellt_am: string; erstellt_von_name: string | null; geaendert_am: string | null;
+  rechte: { bearbeiten: boolean; loeschen: boolean };
+};
+export type AnfrageNachricht = { id: string; von: 'kunde' | 'wir'; text: string; datum: string; erstellt_von_name: string | null };
+export type VerkaufDetail = Verkauf & {
+  alternativen: VerkaufAlternative[]; versionen: VerkaufVersion[]; naechste_version: number;
+  aktivitaeten: ProjektAktivitaet[]; anfragen: Anfrage[]; medien: Medium[];
+};
+export type AnfrageDetail = Anfrage & { nachrichten: AnfrageNachricht[]; aktivitaeten: ProjektAktivitaet[] };
+export type VerkaufListenwerte = {
+  phasen: string[]; prozent: Record<string, number>; verlust_kategorien: string[]; anfrage_kategorien: string[];
+  prioritaeten: string[]; anfrage_status: string[];
+};

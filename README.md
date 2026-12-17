@@ -30,7 +30,15 @@ Eine Freigabe „bearbeiten“ erlaubt Änderungen, aber kein Löschen; sie gilt
 
 ### Menüpunkte je Rolle und Benutzer
 
-Damit niemand mit Bereichen überfordert wird, die er nicht braucht, legen Mandantenleiter und Administratoren unter **Einstellungen → Menüpunkte & Benutzer** je Mandant fest, welche Menüpunkte jede Rolle sieht. Für einzelne Benutzer gibt es Ausnahmen (zusätzlich freischalten oder ausblenden), ebenfalls je Mandant. Ohne Einstellung sieht jeder alles. Ausgeblendete Bereiche sperrt auch die API (Listen und Anlegen im Bereich); was jemand mit Daten darf, regelt weiter die Rolle. „Einstellungen“ bleibt für Mandantenleiter und Administratoren immer sichtbar.
+Damit niemand mit Bereichen überfordert wird, die er nicht braucht, legen Mandantenleiter und Administratoren unter **Einstellungen → Menüpunkte, Rechte & Benutzer** je Mandant fest, welche Menüpunkte jede Rolle sieht. Für einzelne Benutzer gibt es Ausnahmen (zusätzlich freischalten oder ausblenden), ebenfalls je Mandant. Ohne Einstellung sieht jeder alles. Ausgeblendete Bereiche sperrt auch die API (Listen und Anlegen im Bereich); was jemand mit Daten darf, regelt weiter die Rolle. „Einstellungen“ bleibt für Mandantenleiter und Administratoren immer sichtbar.
+
+### Daten exportieren
+
+Exportieren (Firmen- und Projektliste als CSV für Excel) ist ein Recht. Standard: Mandantenleiter und Administratoren dürfen, Vertrieb und Leser nicht. Unter **Einstellungen → Menüpunkte, Rechte & Benutzer** lässt es sich je Mandant für jede Rolle ändern und für einzelne Benutzer erlauben oder sperren. Ohne das Recht fehlt der Knopf „⇩ Exportieren“, und die API (`/api/export/…`) antwortet mit 403.
+
+### Reiter selbst anordnen
+
+Jeder Benutzer kann die Reiter einer Ansicht (Firmenkarte, Studio, Belege, Einstellungen) per Drag & Drop oder mit Alt + Pfeiltaste umsortieren, z. B. „Tagebuch“ ganz nach links. Die Reihenfolge gilt nur für ihn und wird gespeichert (`app.benutzer_reiter`); ↺ stellt die Standardreihenfolge wieder her. Der erste Reiter ist beim Öffnen aktiv.
 
 ### Tagebuch
 
@@ -64,9 +72,17 @@ Alle Projekte eines Mandanten mit Budget oder Kosten, gefiltert nach Jahr, Statu
 
 ### Studio und Foto-Schnittstelle für NAV
 
-Studio verwaltet Fotos und andere Medien (JPEG, PNG, WebP, PDF, MP4, höchstens 32 MB) mit Artikelnummern, Schlagwörtern und Lizenzen. Ein Medium gehört einem Mandanten und kann weiteren Mandanten freigegeben werden. Der Rechtestatus ergibt sich aus den zugeordneten Lizenzen (gültig, läuft in 60 Tagen ab, abgelaufen, noch nicht gültig, keine Lizenz).
+Studio verwaltet Fotos und andere Medien (JPG, PNG, WebP, GIF, TIF, HEIC, PSD/PSB, AI, EPS, PS, INDD, PDF, DOCX, MP4, M4V, MOV, MKV, AVI, WebM, MP3 und Altdateien mit Endung .file; auch Filme mit mehreren GB, Grenze `MEDIUM_MAX_GB`, Standard 20 GB) mit Artikelnummern, Schlagwörtern und Lizenzen. Ein Medium gehört einem Mandanten und kann weiteren Mandanten freigegeben werden. Der Rechtestatus ergibt sich aus den zugeordneten Lizenzen (gültig, läuft in 60 Tagen ab, abgelaufen, noch nicht gültig, keine Lizenz). Dateien bis 25 MB liegen in der Datenbank, größere in der Dateiablage (`DATEI_VERZEICHNIS`, auf dem Server das Volume `dateien`; gehört in die Server-Sicherung, nicht in den täglichen pg_dump).
 
-Über `/api/v1` holt NAV (oder jedes andere System) die Fotos eines Mandanten ab, mit einem API-Schlüssel je Mandant (Studio → Schnittstelle, nur Mandantenleiter und Administratoren). Geliefert werden nur Bilder mit Artikelnummer und gültiger Lizenz. Beschreibung für die NAV-Seite: [docs/schnittstelle-nav.md](docs/schnittstelle-nav.md).
+Über `/api/v1` holt NAV (oder jedes andere System) die Fotos eines Mandanten ab, mit einem API-Schlüssel je Mandant (Studio → Schnittstelle, nur Mandantenleiter und Administratoren). Geliefert werden Medien aller Dateitypen mit Artikelnummer und gültiger Lizenz bis 25 MB. OpenAPI-Beschreibung: `/api/v1/openapi.json` (Kopie in [docs/openapi.json](docs/openapi.json)). Beschreibung für die NAV-Seite: [docs/schnittstelle-nav.md](docs/schnittstelle-nav.md).
+
+### Dokumente und Medien in Aktivitäten
+
+Im Projekt, im Tagebuch einer Firma, im Verkauf und in einer Anfrage lassen sich Dateien und ganze Ordner hochladen (Mails, PDFs, Bilder, Office-Dateien, je höchstens 25 MB; größere Dateien direkt in Studio). Jede Datei wird eine Aktivität „Dokument“ mit Datei und Ordnerpfad. Mit „In Studio übernehmen“ (im Projekt vorausgewählt, bei Firma, Person und Verkauf zuerst aus) gehen Bilder, Videos und PDFs stattdessen nach Studio, verbunden mit dem Datensatz; aus Anfragen nie. Einzelheiten: [docs/dokumente.md](docs/dokumente.md).
+
+## Verkäufe und Anfragen
+
+Verkäufe mit Stufen, Angebotspositionen und Verlustgrund; Anfragen mit Verlauf. Jede Aktivität lässt sich mit einem Verkauf und einer Anfrage verbinden und erscheint dort. Einzelheiten: [docs/verkaeufe-anfragen.md](docs/verkaeufe-anfragen.md).
 
 ### Portal für Externe und Medien-Shop
 

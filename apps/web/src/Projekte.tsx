@@ -1,9 +1,11 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import {
-  api, ApiFehler, AuftragStatus, Benutzer, belegAnsehen, belegHochladen, eur, eur2, FirmaZeile, Kosten, KostenTyp, Mandant,
+  api, exportieren, ApiFehler, AuftragStatus, Benutzer, belegAnsehen, belegHochladen, eur, eur2, FirmaZeile, Kosten, KostenTyp, Mandant,
   MarketingUebersicht, Projekt, Projektart, ProjektDetail, ProjektStatus, tag, Zahlweg, ZAHLWEGE,
 } from './api';
+import { ProjektAktivitaetenListe } from './Dateiablage';
 import { Kennzahl, Kostenbalken, KostenLegende } from './Kostenbalken';
+import { StiftKnopf } from './Stift';
 
 const STATUS: Record<ProjektStatus, string> = { planung: 'Planung', laufend: 'Laufend', abgeschlossen: 'Abgeschlossen' };
 const AUFTRAG_STATUS: Record<AuftragStatus, string> = {
@@ -51,7 +53,14 @@ export function Projektliste({ mandant, onOeffnen, melden }: {
     <section>
       <div className="kopfzeile">
         <div><h1>Projekte</h1><p className="mu">{mandant.name}</p></div>
-        {darf && <button className="btn pri" onClick={() => setNeu(true)}>+ Projekt</button>}
+        <div className="aktionen">
+          {mandant.exportieren && (
+            <button className="btn" title="Alle Projekte dieses Mandanten als CSV für Excel"
+              onClick={() => exportieren('projekte', mandant.id, `Projekte ${mandant.kurz}.csv`).catch((e) => setFehler(fehlertext(e)))}>
+              ⇩ Exportieren</button>
+          )}
+          {darf && <button className="btn pri" onClick={() => setNeu(true)}>+ Projekt</button>}
+        </div>
       </div>
       {fehler && <p className="fehler">{fehler}</p>}
       {zeilen && !zeilen.length && <p className="leer">Noch keine Projekte.</p>}
@@ -195,7 +204,7 @@ export function Projektkarte({ id, mandant, onZurueck, onGeloescht, melden }: {
               <button type="button" className="btn" onClick={() => setBearbeiten(false)}>Abbrechen</button>
               <button className="btn pri">Speichern</button>
             </>) : (<>
-              {r.bearbeiten && <button type="button" className="btn" onClick={() => setBearbeiten(true)}>Bearbeiten</button>}
+              {r.bearbeiten && <StiftKnopf onClick={() => setBearbeiten(true)} />}
               {r.loeschen && <button type="button" className="btn gefahr" onClick={loeschen}>Löschen</button>}
             </>)}
           </div>
@@ -322,6 +331,8 @@ export function Projektkarte({ id, mandant, onZurueck, onGeloescht, melden }: {
           </table></div>
         )}
       </div>
+
+      <div className="karte"><ProjektAktivitaetenListe projektId={p.id} melden={melden} /></div>
 
       {dialog && <KostenDialog typ={dialog} projekt={p} kostenarten={stamm.kostenarten} mandant={mandant} benutzer={stamm.benutzer}
         onAbbrechen={() => setDialog(null)}

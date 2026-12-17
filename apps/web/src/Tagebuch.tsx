@@ -1,5 +1,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
-import { Aktivitaet, AktivitaetTyp, api, ApiFehler, Belegung, Benutzer, FirmaZeile, Ich, Mandant, Person } from './api';
+import { abhakAnimation } from './Abhaken';
+import { Aktivitaet, AktivitaetTyp, aktivitaetDateiLaden, api, ApiFehler, Belegung, Benutzer, FirmaZeile, Ich, Mandant, Medium, Person } from './api';
+import { Dateiablage, groesse, MedienKacheln } from './Dateiablage';
 
 // ---------------------------------------------------------------- Datum
 
@@ -32,15 +34,15 @@ const sortieren = <T extends { datum: string; beginn: string | null }>(l: T[]) =
 
 // ---------------------------------------------------------------- Typen
 
-export const TYPEN: [AktivitaetTyp, string][] = [['termin', 'Termin'], ['telefonat', 'Telefonat'], ['aufgabe', 'Aufgabe'], ['notiz', 'Notiz']];
-const TYP_NAME = Object.fromEntries(TYPEN) as Record<AktivitaetTyp, string>;
-const TYP_ZEICHEN: Record<AktivitaetTyp, string> = { termin: '◷', telefonat: '☎', aufgabe: '☐', notiz: '✎' };
+export const TYPEN: [Exclude<AktivitaetTyp, 'dokument'>, string][] = [['termin', 'Termin'], ['telefonat', 'Telefonat'], ['aufgabe', 'Aufgabe'], ['notiz', 'Notiz']];
+const TYP_NAME = { ...Object.fromEntries(TYPEN), dokument: 'Dokument' } as Record<AktivitaetTyp, string>;
+const TYP_ZEICHEN: Record<AktivitaetTyp, string> = { termin: '◷', telefonat: '☎', aufgabe: '☐', notiz: '✎', dokument: '📄' };
 
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion fehlgeschlagen');
 const beteiligt = (a: Aktivitaet, id: string) => a.zustaendig_id === id || a.teilnehmer.includes(id);
 
 type Ansicht = 'woche' | 'gruppe' | 'liste';
-type Vorlage = Partial<Pick<Aktivitaet, 'typ' | 'datum' | 'beginn' | 'firma_id' | 'person_id' | 'zustaendig_id'>>;
+export type Vorlage = Partial<Pick<Aktivitaet, 'typ' | 'datum' | 'beginn' | 'firma_id' | 'person_id' | 'zustaendig_id' | 'projekt_id' | 'verkauf_id' | 'anfrage_id'>>;
 
 // ---------------------------------------------------------------- Tagebuch
 
@@ -173,7 +175,7 @@ function Kachel({ a, onOeffnen, onErledigen, kurz }: {
   return (
     <div className={`kachel t-${a.typ}${a.erledigt ? ' erledigt' : ''}`} style={{ '--c': a.mandant_farbe } as React.CSSProperties}>
       {abhakbar && (
-        <input type="checkbox" checked={a.erledigt} onChange={() => onErledigen(a)} aria-label={`${a.titel} erledigt`} />
+        <input type="checkbox" checked={a.erledigt} onChange={(e) => { if (!a.erledigt) abhakAnimation(e.currentTarget); onErledigen(a); }} aria-label={`${a.titel} erledigt`} />
       )}
       <button onClick={() => onOeffnen(a)}>
         <span className="zeile1">
@@ -284,7 +286,7 @@ function Liste({ eintraege, ich, mandant, von, bis, onOeffnen, onErledigen, onFi
     <tr key={a.id} className={a.erledigt ? 'aus' : ''} onClick={() => onOeffnen(a)}>
       <td onClick={(e) => e.stopPropagation()}>
         {a.typ !== 'notiz' && (
-          <input type="checkbox" checked={a.erledigt} disabled={!a.rechte.bearbeiten} onChange={() => onErledigen(a)} aria-label={`${a.titel} erledigt`} />
+          <input type="checkbox" checked={a.erledigt} disabled={!a.rechte.bearbeiten} onChange={(e) => { if (!a.erledigt) abhakAnimation(e.currentTarget); onErledigen(a); }} aria-label={`${a.titel} erledigt`} />
         )}
       </td>
       <td className={spaet ? 'spaet' : ''}>{langDatum(a.datum)}<br /><small className="mu">{zeit(a)}</small></td>
@@ -305,6 +307,7 @@ function Liste({ eintraege, ich, mandant, von, bis, onOeffnen, onErledigen, onFi
         <select className="filter" value={typ} onChange={(e) => setTyp(e.target.value as AktivitaetTyp | '')} aria-label="Typ">
           <option value="">Alle Typen</option>
           {TYPEN.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          <option value="dokument">Dokument</option>
         </select>
         <label className="schalter"><input type="checkbox" checked={nurMeine} onChange={(e) => setNurMeine(e.target.checked)} /> Nur meine</label>
         <label className="schalter"><input type="checkbox" checked={nurOffen} onChange={(e) => setNurOffen(e.target.checked)} /> Nur offene</label>
@@ -336,8 +339,11 @@ export function FirmenTagebuch({ firmaId, personen, ich, mandant, melden, onAnza
   const [eintraege, setEintraege] = useState<Aktivitaet[] | null>(null);
   const [offen, setOffen] = useState<Aktivitaet | Vorlage | null>(null);
   const [stand, setStand] = useState(0);
+  const [ablage, setAblage] = useState(false);
+  const [medien, setMedien] = useState<Medium[]>([]);
 
   useEffect(() => {
+    api<Medium[]>('GET', `/firmen/${firmaId}/medien`).then(setMedien).catch(() => setMedien([]));
     api<Aktivitaet[]>('GET', `/aktivitaeten?firma=${firmaId}`)
       .then((l) => { setEintraege(l); onAnzahl?.(l.length); })
       .catch((e) => { setEintraege([]); melden(fehlertext(e)); });
@@ -360,24 +366,35 @@ export function FirmenTagebuch({ firmaId, personen, ich, mandant, melden, onAnza
           {TYPEN.map(([k, l]) => (
             <button key={k} className="btn klein" onClick={() => setOffen({ typ: k, firma_id: firmaId, datum: isoTag(new Date()) })}>+ {l}</button>
           ))}
+          <button className="btn klein" aria-expanded={ablage} onClick={() => setAblage(!ablage)}>⇪ Dateien oder Ordner</button>
         </div>
+      )}
+      {darfAnlegen && ablage && (
+        <Dateiablage ziel="firma" id={firmaId} studio onFertig={(m) => { melden(m); setAblage(false); setStand((s) => s + 1); }} />
       )}
       {!eintraege ? <p className="leer">Lädt …</p> : !eintraege.length ? <p className="leer">Noch keine Einträge.</p> : (
         <ul className="verlauf">
           {eintraege.map((a) => (
             <li key={a.id} className={a.erledigt ? 'erledigt' : ''}>
               {a.typ !== 'notiz' && (
-                <input type="checkbox" checked={a.erledigt} disabled={!a.rechte.bearbeiten} onChange={() => erledigen(a)} aria-label={`${a.titel} erledigt`} />
+                <input type="checkbox" checked={a.erledigt} disabled={!a.rechte.bearbeiten} onChange={(e) => { if (!a.erledigt) abhakAnimation(e.currentTarget); void erledigen(a); }} aria-label={`${a.titel} erledigt`} />
               )}
-              <button onClick={() => setOffen(a)}>
+              <button onClick={() => (a.datei_name ? aktivitaetDateiLaden(a.id, a.datei_name).catch((e) => melden(fehlertext(e))) : setOffen(a))}
+                title={a.datei_name ? `${a.datei_name} herunterladen` : undefined}>
                 <span className="mu">{langDatum(a.datum)}{zeit(a) && ` · ${zeit(a)}`} · {TYP_NAME[a.typ]}</span>
                 <b>{a.titel}</b>
-                <small className="mu">{[a.person, a.zustaendig].filter(Boolean).join(' · ')}</small>
+                <small className="mu">{(a.datei_name ? [a.datei_pfad, groesse(a.datei_groesse)] : [a.person, a.zustaendig]).filter(Boolean).join(' · ')}</small>
               </button>
               <span className="mk" style={{ '--c': a.mandant_farbe } as React.CSSProperties}>{a.mandant_kurz}</span>
             </li>
           ))}
         </ul>
+      )}
+      {medien.length > 0 && (
+        <>
+          <h3 className="kh">Medien aus Studio ({medien.length})</h3>
+          <MedienKacheln medien={medien} />
+        </>
       )}
       {offen && mandant && (
         <Eintrag wert={offen} mandant={mandant} ich={ich} personenVorlage={personen}
@@ -389,7 +406,7 @@ export function FirmenTagebuch({ firmaId, personen, ich, mandant, melden, onAnza
 
 // ---------------------------------------------------------------- Dialog
 
-function Eintrag({ wert, mandant, ich, personenVorlage, onSchliessen }: {
+export function Eintrag({ wert, mandant, ich, personenVorlage, onSchliessen }: {
   wert: Aktivitaet | Vorlage; mandant: Mandant; ich: Ich; personenVorlage?: Person[];
   onSchliessen: (meldung?: string) => void;
 }) {
@@ -400,6 +417,10 @@ function Eintrag({ wert, mandant, ich, personenVorlage, onSchliessen }: {
   const [typ, setTyp] = useState<AktivitaetTyp>(wert.typ ?? 'termin');
   const [firmaId, setFirmaId] = useState(wert.firma_id ?? '');
   const [personId, setPersonId] = useState(wert.person_id ?? '');
+  const [verkaufId, setVerkaufId] = useState(wert.verkauf_id ?? '');
+  const [anfrageId, setAnfrageId] = useState(wert.anfrage_id ?? '');
+  const [verkaeufe, setVerkaeufe] = useState<{ id: string; titel: string; firma_id: string | null }[]>([]);
+  const [anfragen, setAnfragen] = useState<{ id: string; betreff: string; firma_id: string | null; status: string }[]>([]);
   const [beginn, setBeginn] = useState(wert.beginn ?? (!vorhanden && ['termin', 'telefonat'].includes(wert.typ ?? 'termin') ? '09:00' : ''));
   const [teilnehmer, setTeilnehmer] = useState<string[]>(vorhanden?.teilnehmer ?? []);
   const [firmen, setFirmen] = useState<FirmaZeile[]>([]);
@@ -414,6 +435,9 @@ function Eintrag({ wert, mandant, ich, personenVorlage, onSchliessen }: {
     api<FirmaZeile[]>('GET', `/firmen?mandant=${mandantId}`).then(setFirmen).catch(() => undefined);
     api<Benutzer[]>('GET', `/benutzer?mandant=${mandantId}`).then(setMitarbeiter).catch(() => undefined);
     api<Benutzer[]>('GET', '/benutzer').then(setAlleBenutzer).catch(() => undefined);
+    // Verkauf und Anfrage nur, wenn der Bereich im Mandanten sichtbar ist (sonst bleibt die Liste leer).
+    api<{ id: string; titel: string; firma_id: string | null }[]>('GET', `/verkaeufe?mandant=${mandantId}`).then(setVerkaeufe).catch(() => undefined);
+    api<{ id: string; betreff: string; firma_id: string | null; status: string }[]>('GET', `/anfragen?mandant=${mandantId}`).then(setAnfragen).catch(() => undefined);
   }, [mandantId, nurLesen]);
 
   useEffect(() => {
@@ -435,7 +459,8 @@ function Eintrag({ wert, mandant, ich, personenVorlage, onSchliessen }: {
       dauer_min: (mitZeit || beginn) && beginn && f.get('dauer_min') ? Number(f.get('dauer_min')) : null,
       ort: typ === 'termin' ? f.get('ort') : null,
       zustaendig_id: f.get('zustaendig_id'), teilnehmer,
-      firma_id: firmaId || null, person_id: personId || null,
+      firma_id: firmaId || null, person_id: personId || null, verkauf_id: verkaufId || null, anfrage_id: anfrageId || null,
+      ...(!vorhanden && wert.projekt_id ? { projekt_id: wert.projekt_id } : {}),
       erledigt: f.get('erledigt') === 'on',
     };
     setLaeuft(true);
@@ -516,26 +541,49 @@ function Eintrag({ wert, mandant, ich, personenVorlage, onSchliessen }: {
               </label>
             </div>
             <div className="zwei">
+              <label>Verkauf
+                <select value={verkaufId} onChange={(e) => setVerkaufId(e.target.value)}>
+                  <option value="">–</option>
+                  {verkaeufe.filter((v) => !firmaId || !v.firma_id || v.firma_id === firmaId || v.id === verkaufId)
+                    .map((v) => <option key={v.id} value={v.id}>{v.titel}</option>)}
+                  {vorhanden?.verkauf_id && !verkaeufe.some((v) => v.id === vorhanden.verkauf_id) &&
+                    <option value={vorhanden.verkauf_id}>{vorhanden.verkauf ?? '(nicht sichtbar)'}</option>}
+                </select>
+              </label>
+              <label>Anfrage
+                <select value={anfrageId} onChange={(e) => setAnfrageId(e.target.value)}>
+                  <option value="">–</option>
+                  {anfragen.filter((a) => !firmaId || !a.firma_id || a.firma_id === firmaId || a.id === anfrageId)
+                    .map((a) => <option key={a.id} value={a.id}>{a.betreff}{a.status === 'Erledigt' ? ' (erledigt)' : ''}</option>)}
+                  {vorhanden?.anfrage_id && !anfragen.some((a) => a.id === vorhanden.anfrage_id) &&
+                    <option value={vorhanden.anfrage_id}>{vorhanden.anfrage ?? '(nicht sichtbar)'}</option>}
+                </select>
+              </label>
+            </div>
+            <div className="zwei">
               <label>Zuständig
                 <select name="zustaendig_id" defaultValue={zustaendig} key={mitarbeiterAuswahl.length}>
                   {mitarbeiterAuswahl.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                 </select>
               </label>
               {mitZeit && (
-                <fieldset className="teilnehmer">
-                  <legend>Weitere Teilnehmer</legend>
-                  {alleBenutzer.filter((b) => b.id !== zustaendig).map((b) => (
-                    <label key={b.id} className="schalter">
-                      <input type="checkbox" checked={teilnehmer.includes(b.id)}
-                        onChange={(e) => setTeilnehmer((t) => e.target.checked ? [...t, b.id] : t.filter((x) => x !== b.id))} /> {b.name}
-                    </label>
-                  ))}
-                </fieldset>
+                <div className="teilnehmerfeld">
+                  <span id="teilnehmer-titel">Weitere Teilnehmer</span>
+                  <div className="teilnehmer" role="group" aria-labelledby="teilnehmer-titel">
+                    {alleBenutzer.filter((b) => b.id !== zustaendig).map((b) => (
+                      <label key={b.id} className={`schalter${teilnehmer.includes(b.id) ? ' an' : ''}`}>
+                        <input type="checkbox" checked={teilnehmer.includes(b.id)}
+                          onChange={(e) => setTeilnehmer((t) => e.target.checked ? [...t, b.id] : t.filter((x) => x !== b.id))} /> {b.name}
+                      </label>
+                    ))}
+                  </div>
+                </div>
               )}
             </div>
             <label>Beschreibung<textarea name="beschreibung" rows={3} defaultValue={vorhanden?.beschreibung ?? ''} /></label>
             {typ !== 'notiz' && (
-              <label className="schalter"><input type="checkbox" name="erledigt" defaultChecked={vorhanden?.erledigt ?? false} /> Erledigt</label>
+              <label className="schalter"><input type="checkbox" name="erledigt" defaultChecked={vorhanden?.erledigt ?? false}
+                onChange={(e) => { if (e.target.checked) abhakAnimation(e.target); }} /> Erledigt</label>
             )}
             {vorhanden && (
               <p className="stempel mu">
@@ -566,6 +614,9 @@ function Ansehen({ a }: { a: Aktivitaet }) {
     ['Ort', a.ort],
     ['Firma', a.firma],
     ['Person', a.person],
+    ['Projekt', a.projekt],
+    ['Verkauf', a.verkauf],
+    ['Anfrage', a.anfrage],
     ['Zuständig', a.zustaendig],
     ['Teilnehmer', a.teilnehmer_namen.map((t) => t.name).join(', ')],
     ['Status', a.typ === 'notiz' ? null : a.erledigt ? 'erledigt' : 'offen'],

@@ -16,7 +16,7 @@ export class FehlerFilter implements ExceptionFilter {
   }
 
   private ausDatenbank(err: unknown): HttpException {
-    if ((err as { type?: string })?.type === 'entity.too.large') return new PayloadTooLargeException('Die Datei ist zu groß (Belege höchstens 10 MB, Studio-Medien höchstens 32 MB).');
+    if ((err as { type?: string })?.type === 'entity.too.large') return new PayloadTooLargeException('Die Datei ist zu groß (Belege höchstens 10 MB, sonst 25 MB; große Dateien bitte direkt in Studio hochladen).');
     const code = (err as { code?: string })?.code;
     switch (code) {
       case '42501': return new ForbiddenException('Keine Berechtigung für diese Aktion.');

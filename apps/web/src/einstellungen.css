@@ -41,3 +41,20 @@
 .menue-tabelle th, .menue-tabelle td { padding: 6px 10px; border-bottom: 1px solid var(--ln); text-align: left; }
 .menue-tabelle .mitte { text-align: center; }
 .menue-tabelle input[type=checkbox] { width: 18px; height: 18px; }
+/* Reiter per Drag & Drop umsortieren (Reiter.tsx) */
+.reiter [draggable=true] { cursor: grab; }
+.reiter [draggable=true].ziel, .reiter.zieht .ziel { box-shadow: inset 3px 0 0 var(--ac); }
+.reiter [data-reiter] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.reiter.zieht { overflow-x: hidden; }
+.reiter.zieht [data-reiter] { opacity: .75; }
+.reiter .zuruecksetzen { margin-left: auto; color: var(--mu); }
+.briefbogen .felder { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.briefbogen .felder .breit { grid-column: 1 / -1; }
+.briefbogen .ges { display: grid; gap: 4px; max-width: 420px; margin: 8px 0 14px; }
+.briefbogen h3 { margin: 22px 0 8px; font-size: 16px; }
+.briefbogen .siegel { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 6px; }
+.briefbogen .siegel > span { position: relative; display: inline-grid; place-items: center; width: 64px; height: 64px;
+  border: 1px solid var(--ln); border-radius: 8px; background: #fff; }
+.briefbogen .siegel img { width: 52px; height: 52px; object-fit: contain; }
+.briefbogen .siegel .x { position: absolute; top: -8px; right: -8px; width: 22px; height: 22px; border-radius: 50%;
+  border: 1px solid var(--ln); background: var(--bg); color: inherit; cursor: pointer; line-height: 1; padding: 0; }

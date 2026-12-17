@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Reiterleiste, useReiterSortierer } from './Reiter';
 import {
   api, ApiFehler, EXTERN_ROLLEN, Ich, Lizenz, Mandant, Medienliste, Medium,
-  mediumHochladen, mediumUrl, RECHTE, Rechte, RechteHinweis, RechteUebertragung, tag,
+  anzeigbar, API_GRENZE, mediumHochladen, mediumUrl, Projekt, RECHTE, Rechte, RechteHinweis, RechteUebertragung, STUDIO_ENDUNGEN, tag,
 } from './api';
+import { groesse } from './Dateiablage';
 
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion fehlgeschlagen');
 type Reiter = 'medien' | 'eingang' | 'lizenzen' | 'mandanten' | 'hinweise';
@@ -18,10 +20,14 @@ const Status = ({ r, bis }: { r: Rechte; bis?: string | null }) =>
 export function Studio({ ich, mandant, melden, onEinstellungen }: {
   ich: Ich; mandant: Mandant; melden: (s: string) => void; onEinstellungen: () => void;
 }) {
-  const [reiter, setReiter] = useState<Reiter>('medien');
+  const reiterSortiert = useReiterSortierer('studio');
+  const [reiter, setReiter] = useState<Reiter>(reiterSortiert(['medien', 'eingang', 'lizenzen'].map((k) => [k] as [Reiter]))[0][0]);
   const [daten, setDaten] = useState<Medienliste | null>(null);
   const [lizenzen, setLizenzen] = useState<Lizenz[]>([]);
   const [q, setQ] = useState('');
+  // '' alle, 'ohne' ohne Projekt, sonst Projekt-ID
+  const [projekt, setProjekt] = useState('');
+  const [projekte, setProjekte] = useState<Projekt[]>([]);
   const [fehler, setFehler] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [rechte, setRechte] = useState<{ abgegeben: RechteUebertragung[]; erhalten: RechteUebertragung[] }>({ abgegeben: [], erhalten: [] });
@@ -31,29 +37,37 @@ export function Studio({ ich, mandant, melden, onEinstellungen }: {
 
   const laden = useCallback(async () => {
     try {
-      const [d, l, r, h] = await Promise.all([
-        api<Medienliste>('GET', `/medien?mandant=${mandant.id}&q=${encodeURIComponent(q)}`),
+      const [d, l, p, r, h] = await Promise.all([
+        api<Medienliste>('GET', `/medien?mandant=${mandant.id}&q=${encodeURIComponent(q)}&projekt=${encodeURIComponent(projekt)}`),
         api<Lizenz[]>('GET', `/lizenzen?mandant=${mandant.id}`),
+        api<Projekt[]>('GET', `/projekte?mandant=${mandant.id}`).catch(() => [] as Projekt[]),
         api<{ abgegeben: RechteUebertragung[]; erhalten: RechteUebertragung[] }>('GET', `/rechte-uebertragungen?mandant=${mandant.id}`),
         api<RechteHinweis[]>('GET', `/rechte-hinweise?mandant=${mandant.id}`),
       ]);
       setDaten(d);
       setLizenzen(l);
+      setProjekte(p);
       // Übertragungen, deren Medien alle gelöscht sind, zeigen wir nicht mehr.
       setRechte({ abgegeben: r.abgegeben.filter((u) => u.medien.length), erhalten: r.erhalten.filter((u) => u.medien.length) });
       setHinweise(h);
       setAuswahl((a) => a.filter((id) => d.medien.some((m) => m.id === id)));
       setFehler(null);
     } catch (e) { setFehler(fehlertext(e)); }
-  }, [mandant.id, q]);
+  }, [mandant.id, q, projekt]);
   useEffect(() => { const t = window.setTimeout(() => void laden(), 200); return () => window.clearTimeout(t); }, [laden]);
 
   async function hochladen(dateien: File[]) {
     let ok = 0;
     const probleme: string[] = [];
     for (const [i, d] of dateien.entries()) {
-      setStatus(`Lädt ${i + 1} von ${dateien.length}: ${d.name} …`);
-      try { await mediumHochladen(mandant.id, d); ok++; } catch (e) { probleme.push(`${d.name}: ${fehlertext(e)}`); }
+      const text = `Lädt ${i + 1} von ${dateien.length}: ${d.name} (${groesse(d.size)})`;
+      setStatus(`${text} …`);
+      try {
+        const m = await mediumHochladen(mandant.id, d, (a) => setStatus(`${text} … ${Math.round(a * 100)} %`));
+        // Ist ein Projekt gewählt, wird das neue Medium gleich mit ihm verbunden.
+        if (projekt && projekt !== 'ohne') await api('PATCH', `/medien/${m.id}`, { projekt_id: projekt });
+        ok++;
+      } catch (e) { probleme.push(`${d.name}: ${fehlertext(e)}`); }
     }
     setStatus([`${ok} Datei${ok === 1 ? '' : 'en'} hochgeladen.`, ...probleme].join(' '));
     await laden();
@@ -64,12 +78,12 @@ export function Studio({ ich, mandant, melden, onEinstellungen }: {
   const medien = reiter === 'eingang' ? eingang : alle;
   const offeneHinweise = hinweise.filter((h) => !h.kunden_informiert_am);
   const eigene = (m: Medium) => m.mandant_id === mandant.id && m.bearbeiten;
-  const reiterListe: [Reiter, string, number | null][] = [
+  const reiterListe = reiterSortiert([
     ['medien', 'Medien', alle.length], ['eingang', 'Eingang von Externen', eingang.filter((m) => m.pruefung === 'offen').length],
     ['lizenzen', 'Lizenzen', lizenzen.length],
     ['mandanten', 'Rechte an Mandanten', rechte.abgegeben.filter((u) => u.aktiv > 0).length + rechte.erhalten.filter((u) => u.aktiv > 0).length],
     ['hinweise', 'Hinweise', offeneHinweise.length],
-  ];
+  ] as [Reiter, string, number | null][]);
 
   return (
     <section>
@@ -80,7 +94,14 @@ export function Studio({ ich, mandant, melden, onEinstellungen }: {
             Schnittstelle an NAV. Medien-Shop, Portal für Externe und Schnittstelle verwalten Sie unter{' '}
             <button className="link" onClick={onEinstellungen}>Einstellungen</button>.</p>
         </div>
-        <input className="suchfeld" type="search" placeholder="Titel, Artikelnummer, Schlagwort …" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="chips">
+          <input className="suchfeld" type="search" placeholder="Titel, Artikelnummer, Schlagwort …" value={q} onChange={(e) => setQ(e.target.value)} />
+          <select aria-label="Projekt" value={projekt} onChange={(e) => setProjekt(e.target.value)}>
+            <option value="">Alle Projekte</option>
+            <option value="ohne">Ohne Projekt</option>
+            {projekte.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </div>
       </div>
       {fehler && <p className="fehler">{fehler}</p>}
       {offeneHinweise.length > 0 && reiter !== 'hinweise' && (
@@ -90,11 +111,8 @@ export function Studio({ ich, mandant, melden, onEinstellungen }: {
           <button className="link" onClick={() => setReiter('hinweise')}>Zu den Hinweisen</button>
         </p>
       )}
-      <div className="reiter" role="tablist">
-        {reiterListe.map(([k, l, n]) => (
-          <button key={k} role="tab" aria-selected={reiter === k} onClick={() => setReiter(k)}>{l}{n != null && <b>{n}</b>}</button>
-        ))}
-      </div>
+      <Reiterleiste ansicht="studio" aktiv={reiter} onWahl={(k) => setReiter(k as Reiter)}
+        reiter={reiterListe.map(([k, l, n]) => ({ key: k, inhalt: <>{l}{n != null && <b>{n}</b>}</> }))} />
       <div className="reiterinhalt">
         {(reiter === 'medien' || reiter === 'eingang') && (<>
           {reiter === 'eingang' && <p className="mu" style={{ marginTop: 0 }}>Uploads von Lieferanten, Fotografen und Agenturen über das Portal. Erst nach
@@ -102,10 +120,11 @@ export function Studio({ ich, mandant, melden, onEinstellungen }: {
           {reiter === 'medien' && daten?.rechte.hochladen && (
             <label className="ablage" style={{ marginBottom: 12 }}
               onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void hochladen([...e.dataTransfer.files]); }}>
-              <input type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf,video/mp4"
+              <input type="file" multiple accept={STUDIO_ENDUNGEN}
                 onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; void hochladen(f); }} />
               <span>Dateien hier ablegen oder klicken</span>
-              <small className="mu">JPEG, PNG, WebP, PDF oder MP4, je höchstens 32 MB. Beginnt der Dateiname mit der Artikelnummer
+              <small className="mu">Bilder (JPG, PNG, WebP, GIF, TIF, HEIC, PSD), Grafik (AI, EPS, INDD), PDF, DOCX, Videos (MP4, MOV, M4V, MKV, AVI, WebM)
+                und MP3, auch Filme mit mehreren GB. An NAV gehen Dateien bis 25 MB. Beginnt der Dateiname mit der Artikelnummer
                 („10012_Speck.jpg“), wird sie gleich eingetragen.</small>
             </label>
           )}
@@ -124,6 +143,7 @@ export function Studio({ ich, mandant, melden, onEinstellungen }: {
           {!daten ? <p className="leer">Lädt …</p> : !medien.length ? <p className="leer">{reiter === 'eingang' ? 'Keine Uploads von Externen offen.' : 'Noch keine Medien.'}</p>
             : <div className="medien">{medien.map((m) => (
               <MediumKarte key={m.id} m={m} lizenzen={lizenzen.filter((l) => l.mandant_id === m.mandant_id)} ich={ich} mandant={mandant}
+                projekte={projekte.filter((p) => p.mandant_id === m.mandant_id)}
                 gewaehlt={reiter === 'medien' && eigene(m) ? auswahl.includes(m.id) : null}
                 onWaehlen={(x) => setAuswahl((a) => (x ? [...a, m.id] : a.filter((y) => y !== m.id)))}
                 melden={melden} onGeaendert={laden} />
@@ -140,25 +160,28 @@ export function Studio({ ich, mandant, melden, onEinstellungen }: {
 function Vorschau({ m }: { m: Medium }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
-    if (!m.mime_typ.startsWith('image/')) return;
+    if (!anzeigbar(m)) return;
     let u: string | null = null;
     mediumUrl(m.id).then((x) => { u = x; setUrl(x); }).catch(() => undefined);
     return () => { if (u) URL.revokeObjectURL(u); };
-  }, [m.id, m.mime_typ, m.geaendert_am]);
-  return url ? <img src={url} alt={m.titel} /> : <span className="mu">{m.mime_typ === 'application/pdf' ? 'PDF' : m.mime_typ === 'video/mp4' ? 'Video' : '…'}</span>;
+  }, [m]);
+  const art = (m.datei_name.match(/\.([A-Za-z0-9]{1,6})$/)?.[1] ?? m.mime_typ.split('/')[1] ?? 'Datei').toUpperCase();
+  return url ? <img src={url} alt={m.titel} /> : <span className="mu">{art} · {groesse(m.groesse)}</span>;
 }
 
-function MediumKarte({ m, lizenzen, ich, mandant, gewaehlt, onWaehlen, melden, onGeaendert }: {
-  m: Medium; lizenzen: Lizenz[]; ich: Ich; mandant: Mandant; gewaehlt: boolean | null; onWaehlen: (x: boolean) => void;
+function MediumKarte({ m, lizenzen, ich, mandant, projekte, gewaehlt, onWaehlen, melden, onGeaendert }: {
+  m: Medium; lizenzen: Lizenz[]; ich: Ich; mandant: Mandant; projekte: Projekt[]; gewaehlt: boolean | null; onWaehlen: (x: boolean) => void;
   melden: (s: string) => void; onGeaendert: () => Promise<void>;
 }) {
   const [offen, setOffen] = useState(false);
   const [w, setW] = useState({ titel: m.titel, artikelnummern: m.artikelnummern.join(', '), schlagwoerter: m.schlagwoerter.join(', '), urheber: m.urheber ?? '' });
   const [shop, setShop] = useState(m.shop);
+  const [projektId, setProjektId] = useState(m.projekt_id ?? '');
   async function tun(fn: () => Promise<unknown>, ok: string) {
     try { await fn(); melden(ok); await onGeaendert(); } catch (e) { melden(fehlertext(e)); }
   }
-  const nav = m.mime_typ.startsWith('image/') && m.artikelnummern.length > 0;
+  const nav = m.artikelnummern.length > 0;
+  const zuGross = m.groesse > API_GRENZE;
   return (
     <article className={`medium${gewaehlt ? ' gewaehlt' : ''}`}>
       <div className="bild"><Vorschau m={m} />
@@ -170,10 +193,12 @@ function MediumKarte({ m, lizenzen, ich, mandant, gewaehlt, onWaehlen, melden, o
         <div className="chips">
           <Status r={m.rechte} bis={m.rechte_bis} />
           {m.artikelnummern.map((a) => <span key={a} className="chip">Art. {a}</span>)}
-          {nav && <span className={`chip ${['ok', 'warn'].includes(m.rechte) ? 'ok' : 'aus'}`}>{['ok', 'warn'].includes(m.rechte) ? 'an NAV' : 'für NAV gesperrt'}</span>}
+          {nav && (zuGross ? <span className="chip" title="Die Schnittstelle liefert Dateien bis 25 MB">nicht an NAV (über 25 MB)</span>
+            : <span className={`chip ${['ok', 'warn'].includes(m.rechte) ? 'ok' : 'aus'}`}>{['ok', 'warn'].includes(m.rechte) ? 'an NAV' : 'für NAV gesperrt'}</span>)}
           {m.extern_konto_id && <span className="chip" title="Upload über das Portal">von {m.extern_firma || m.extern_name}</span>}
           {m.pruefung !== 'ok' && <span className={`chip ${m.pruefung === 'offen' ? 'warn' : 'aus'}`}>{m.pruefung === 'offen' ? 'in Prüfung' : 'abgelehnt'}</span>}
           {m.shop && <span className={`chip ${m.pruefung === 'ok' && ['ok', 'warn'].includes(m.rechte) ? 'ok' : 'aus'}`}>im Shop</span>}
+          {m.projekt_id && <span className="chip" title="Erscheint im Projekt unter Aktivitäten">Projekt: {m.projekt ?? '…'}</span>}
           {m.mandant_id !== mandant.id && <span className="chip" title="Rechte übertragen vom Eigentümer-Mandanten, nur lesen">Abschrift von {m.mandant_kurz}</span>}
           {m.mandant_id === mandant.id && m.mandanten.length > 0 && <span className="chip">übertragen an {m.mandanten.map((x) => ich.mandanten.find((y) => y.id === x)?.kurz ?? 'anderen Mandanten').join(', ')}</span>}
         </div>
@@ -197,10 +222,15 @@ function MediumKarte({ m, lizenzen, ich, mandant, gewaehlt, onWaehlen, melden, o
             <label>Artikelnummern<input value={w.artikelnummern} placeholder="10012, 10013" onChange={(e) => setW({ ...w, artikelnummern: e.target.value })} /></label>
             <label>Schlagwörter<input value={w.schlagwoerter} onChange={(e) => setW({ ...w, schlagwoerter: e.target.value })} /></label>
             <label>Urheber<input value={w.urheber} onChange={(e) => setW({ ...w, urheber: e.target.value })} /></label>
+            <label>Projekt<select value={projektId} onChange={(e) => setProjektId(e.target.value)}>
+              <option value="">– kein Projekt –</option>
+              {m.projekt_id && !projekte.some((p) => p.id === m.projekt_id) && <option value={m.projekt_id}>{m.projekt ?? 'Projekt'}</option>}
+              {projekte.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select></label>
           </div>
           <div className="chips">
             <label className="klein"><input type="checkbox" checked={shop} onChange={(e) => setShop(e.target.checked)} /> Im Shop für Kunden</label>
-            <button className="btn klein pri" onClick={() => tun(() => api('PATCH', `/medien/${m.id}`, { ...w, shop }), 'Gespeichert')}>Speichern</button>
+            <button className="btn klein pri" onClick={() => tun(() => api('PATCH', `/medien/${m.id}`, { ...w, shop, projekt_id: projektId || null }), 'Gespeichert')}>Speichern</button>
             <select className="klein" value="" onChange={(e) => e.target.value && tun(() => api('POST', `/medien/${m.id}/lizenzen`, { lizenz_id: e.target.value }), 'Lizenz zugeordnet')}>
               <option value="">Lizenz zuordnen …</option>
               {lizenzen.filter((l) => !m.lizenzen.includes(l.id)).map((l) => <option key={l.id} value={l.id}>{l.bezeichnung} ({RECHTE[l.status]})</option>)}

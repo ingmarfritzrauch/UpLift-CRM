@@ -3,6 +3,10 @@
 // Beispieldaten: db/seed/005_studio.sql. Angelegtes wird am Ende wieder gelöscht.
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import main from '../dist/main.js';
 
 const url = process.env.DATABASE_URL;
@@ -41,6 +45,7 @@ describe('Studio und Foto-Schnittstelle', { skip: !url && 'DATABASE_URL nicht ge
 
   before(async () => {
     process.env.AUTH_MODUS = 'dev';
+    process.env.DATEI_VERZEICHNIS = mkdtempSync(join(tmpdir(), 'uplift-ablage-'));
     app = await main.erstelleApp();
     await app.listen(0);
     basis = (await app.getUrl()).replace('[::1]', 'localhost');
@@ -161,6 +166,81 @@ describe('Studio und Foto-Schnittstelle', { skip: !url && 'DATABASE_URL nicht ge
     medien.push(a.body.id);
     const b = await api(ADMIN, 'POST', `/api/medien?mandant=${OL}`, datei, { 'x-dateiname': 'doppelt.png' });
     assert.equal(b.status, 409);
+  });
+
+  it('OpenAPI-Beschreibung ohne Schlüssel, gleich wie docs/openapi.json', async () => {
+    const r = await api(null, 'GET', '/api/v1/openapi.json');
+    assert.equal(r.status, 200);
+    assert.equal(r.body.openapi, '3.0.3');
+    assert.ok(r.body.components.schemas.Foto.properties.mime_typ.enum.includes('image/vnd.adobe.photoshop'));
+    assert.deepEqual(r.body, JSON.parse(readFileSync(new URL('../../../docs/openapi.json', import.meta.url), 'utf8')));
+  });
+
+  it('weitere Dateitypen der IT-Liste: Typ aus Endung und Inhalt, an NAV wie Fotos', async () => {
+    const lade = (name, inhalt) => api(ADMIN, 'POST', `/api/medien?mandant=${OL}`, inhalt,
+      { 'content-type': 'application/octet-stream', 'x-dateiname': encodeURIComponent(name) });
+    const zufall = () => Buffer.from(` ${Math.random()} `.repeat(4));
+    const faelle = [
+      ['99101_Plakat.psd', Buffer.concat([Buffer.from('8BPS'), zufall()]), 'image/vnd.adobe.photoshop'],
+      ['99102_Etikett.tif', Buffer.concat([Buffer.from('II*\0'), zufall()]), 'image/tiff'],
+      ['99103_Logo.eps', Buffer.concat([Buffer.from('%!PS-Adobe-3.0 EPSF-3.0\n'), zufall()]), 'application/postscript'],
+      ['99104_Spot.mov', Buffer.concat([Buffer.from([0, 0, 0, 20]), Buffer.from('ftypqt  '), zufall()]), 'video/quicktime'],
+      ['99105_Handy.heic', Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypheic'), zufall()]), 'image/heic'],
+      ['99106_Jingle.mp3', Buffer.concat([Buffer.from('ID3'), zufall()]), 'audio/mpeg'],
+      ['99107_Altbestand.file', zufall(), 'application/octet-stream'],
+      ['99108_falsch.jpg', Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), zufall()]), 'image/png'],
+    ];
+    const l = await api(ADMIN, 'POST', '/api/lizenzen', { mandant_id: OL, bezeichnung: 'Testlizenz Typen', gueltig_bis: '2099-12-31' });
+    lizenzen.push(l.body.id);
+    for (const [name, inhalt, mime] of faelle) {
+      const r = await lade(name, inhalt);
+      assert.equal(r.status, 201, `${name}: ${JSON.stringify(r.body)}`);
+      assert.equal(r.body.mime_typ, mime, name);
+      medien.push(r.body.id);
+      await api(ADMIN, 'POST', `/api/medien/${r.body.id}/lizenzen`, { lizenz_id: l.body.id });
+    }
+    assert.equal((await lade('Vertrag.exe', Buffer.from('MZ' + Math.random()))).status, 400);
+    assert.equal((await lade('Bild.psd', Buffer.from('kein psd ' + Math.random()))).status, 400);
+    const psd = await nav(schluesselOL, '/api/v1/fotos?artikel=99101');
+    assert.equal(psd.body.anzahl, 1);
+    assert.equal(psd.body.fotos[0].mime_typ, 'image/vnd.adobe.photoshop');
+    assert.equal(typeof psd.body.fotos[0].groesse, 'number');
+    const d = await nav(schluesselOL, `/api/v1/fotos/${psd.body.fotos[0].id}/datei`);
+    assert.equal(d.status, 200);
+    assert.equal(d.headers.get('content-type'), 'image/vnd.adobe.photoshop');
+  });
+
+  it('große Datei (über 25 MB): in der Ablage statt in der Datenbank, mit Range; nicht an NAV', async () => {
+    const gross = Buffer.alloc(26 * 1024 * 1024 + 123, 7);
+    Buffer.from([0, 0, 0, 20, ...Buffer.from('ftypisom')]).copy(gross);
+    gross.write(String(Math.random()), 100);
+    const r = await api(ADMIN, 'POST', `/api/medien?mandant=${OL}`, gross,
+      { 'content-type': 'application/octet-stream', 'x-dateiname': encodeURIComponent('99200_Imagefilm.mp4') });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    medien.push(r.body.id);
+    assert.equal(r.body.ablage, true);
+    assert.equal(r.body.groesse, gross.length);
+    const l = await api(ADMIN, 'POST', '/api/lizenzen', { mandant_id: OL, bezeichnung: 'Testlizenz Film', gueltig_bis: '2099-12-31' });
+    lizenzen.push(l.body.id);
+    await api(ADMIN, 'POST', `/api/medien/${r.body.id}/lizenzen`, { lizenz_id: l.body.id });
+
+    const teil = await api(ADMIN, 'GET', `/api/medien/${r.body.id}/datei`, undefined, { range: 'bytes=0-15' });
+    assert.equal(teil.status, 206);
+    assert.equal(teil.body.length, 16);
+    assert.equal(teil.headers.get('content-type'), 'video/mp4');
+    const ganz = await api(ADMIN, 'GET', `/api/medien/${r.body.id}/datei`);
+    assert.equal(ganz.body.length, gross.length);
+
+    assert.equal((await nav(schluesselOL, '/api/v1/fotos?artikel=99200')).body.anzahl, 0, 'über 25 MB nicht an NAV');
+    assert.equal((await nav(schluesselOL, `/api/v1/fotos/${r.body.id}/datei`)).status, 404);
+
+    const sha = createHash('sha256').update(gross).digest('hex');
+    const pfad = join(process.env.DATEI_VERZEICHNIS, 'medien', sha.slice(0, 2), sha);
+    assert.ok(existsSync(pfad), 'Datei liegt in der Ablage');
+    const del = await api(ADMIN, 'DELETE', `/api/medien/${r.body.id}`);
+    assert.equal(del.status, 204);
+    medien.pop();
+    assert.ok(!existsSync(pfad), 'nach dem Löschen aufgeräumt');
   });
 
   it('widerrufener Schlüssel gilt sofort nicht mehr', async () => {
