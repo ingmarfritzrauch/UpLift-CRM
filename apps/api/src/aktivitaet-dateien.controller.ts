@@ -10,7 +10,8 @@ import { dateiname } from './belege.controller';
 import { DbService } from './db.service';
 import { uuid } from './eingabe';
 import { nichtsGetroffen } from './firmen.controller';
-import { MEDIEN, MEDIUM_MAX, MEDIUM_TYPEN } from './studio.controller';
+import { MEDIEN, MEDIUM_MAX } from './studio.controller';
+import { mediumTyp } from './dateiablage';
 
 /** Dateien für Aktivitäten (Projekt, Firma, Person) kommen immer als application/octet-stream; der eigentliche Typ steht in X-Typ. */
 export const AKTIVITAET_DATEI_TYP = 'application/octet-stream';
@@ -128,7 +129,11 @@ export class AktivitaetDateienController {
     const typ = kopf(req, 'x-typ', 100).toLowerCase().split(';')[0].trim() || 'application/octet-stream';
     const sha = createHash('sha256').update(inhalt).digest('hex');
     // Dateien aus Anfragen werden nie Studio-Medien (oft Reklamationen).
-    const alsMedium = art !== 'anfrage' && q.studio === '1' && !!MEDIUM_TYPEN[typ] && MEDIUM_TYPEN[typ](inhalt);
+    // Typ wie in Studio aus Endung und Inhalt; Word-Dateien und Unbekanntes bleiben Dokumente.
+    let medienTyp: string | null = null;
+    try { medienTyp = mediumTyp(name, typ, inhalt.subarray(0, 64)); } catch { medienTyp = null; }
+    const alsMedium = art !== 'anfrage' && q.studio === '1' && !!medienTyp
+      && !['application/octet-stream', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(medienTyp);
     return this.db.alsBenutzer(b, async (c) => {
       const z = await ziel(c, art, zielId);
       if (!z.schreiben) throw new ForbiddenException('Keine Berechtigung, hier hochzuladen.');
@@ -150,7 +155,7 @@ export class AktivitaetDateienController {
         const { rows } = await c.query(
           `insert into app.medium (mandant_id, titel, datei_name, mime_typ, groesse, sha256, inhalt, projekt_id, firma_id, person_id, verkauf_id, kampagne)
            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id`,
-          [z.mandant_id, titel.slice(0, 200), name, typ, inhalt.length, sha, inhalt, z.projekt_id, fi, pe, z.verkauf_id, pfad],
+          [z.mandant_id, titel.slice(0, 200), name, medienTyp, inhalt.length, sha, inhalt, z.projekt_id, fi, pe, z.verkauf_id, pfad],
         );
         return { art: 'medium', id: rows[0].id, vorhanden: false };
       }
