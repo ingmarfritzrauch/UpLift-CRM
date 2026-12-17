@@ -1,4 +1,5 @@
 import { DragEvent, useEffect, useRef, useState } from 'react';
+import { AktivitaetenFilter, filtern, istMail, useAktivitaetenFilter } from './AktivitaetenFilter';
 import {
   api, ApiFehler, aktivitaetDateiHochladen, aktivitaetDateiLaden, DateiZiel, dateiPfad, Medium, mediumUrl, ProjektAktivitaet, ProjektAktivitaeten, tag,
 } from './api';
@@ -162,21 +163,24 @@ export function ProjektAktivitaetenListe({ projektId, melden }: { projektId: str
 }
 
 /** Aktivitäten als Tabelle; hochgeladene Dokumente lassen sich herunterladen und löschen. */
-export function AktivitaetenTabelle({ aktivitaeten, melden, onGeaendert, onOeffnen, leer }: {
+export function AktivitaetenTabelle({ aktivitaeten: alle, melden, onGeaendert, onOeffnen, leer, ichId }: {
   aktivitaeten: ProjektAktivitaet[]; melden: (s: string) => void; onGeaendert: () => void;
-  onOeffnen?: (a: ProjektAktivitaet) => void; leer?: string;
+  onOeffnen?: (a: ProjektAktivitaet) => void; leer?: string; ichId?: string;
 }) {
+  const [filter] = useAktivitaetenFilter();
+  const aktivitaeten = filtern(alle, filter);
   async function entfernen(id: string, name: string) {
     if (!window.confirm(`„${name}“ löschen?`)) return;
     try { await api('DELETE', `/aktivitaeten/${id}/datei`); onGeaendert(); melden('Gelöscht'); } catch (e) { melden(fehlertext(e)); }
   }
-  if (!aktivitaeten.length) return <p className="leer">{leer ?? 'Noch keine Aktivitäten. Mails, PDFs oder ganze Ordner hier hochladen.'}</p>;
-  return (
-    <div className="tabellenrahmen"><table>
+  if (!alle.length) return <p className="leer">{leer ?? 'Noch keine Aktivitäten. Mails, PDFs oder ganze Ordner hier hochladen.'}</p>;
+  return (<>
+    <AktivitaetenFilter alle={alle} gefiltert={aktivitaeten.length} ichId={ichId} />
+    {!aktivitaeten.length ? <p className="leer">Keine Aktivitäten für diesen Filter.</p> : <div className="tabellenrahmen"><table>
       <thead><tr><th>Datum</th><th>Typ</th><th>Beschreibung</th><th>Wer</th><th /></tr></thead>
       <tbody>{aktivitaeten.map((a) => (
         <tr key={a.id}>
-          <td>{tag(a.datum)}</td><td>{TYP[a.typ] ?? a.typ}</td>
+          <td>{tag(a.datum)}</td><td>{istMail(a) ? 'E-Mail' : TYP[a.typ] ?? a.typ}</td>
           <td>{a.datei_name
             ? <button className="link" onClick={() => aktivitaetDateiLaden(a.id, a.datei_name!).catch((e) => melden(fehlertext(e)))}>{a.titel}</button>
             : onOeffnen ? <button className="link" onClick={() => onOeffnen(a)}>{a.titel}</button> : a.titel}
@@ -184,6 +188,6 @@ export function AktivitaetenTabelle({ aktivitaeten, melden, onGeaendert, onOeffn
           <td>{a.zustaendig ?? a.erstellt_von_name ?? ''}</td>
           <td>{a.typ === 'dokument' && a.loeschen && <button className="lnk" aria-label="Dokument löschen" onClick={() => entfernen(a.id, a.titel)}>×</button>}</td>
         </tr>))}</tbody>
-    </table></div>
-  );
+    </table></div>}
+  </>);
 }

@@ -74,7 +74,7 @@ function Aktivitaeten({ ziel, id, aktivitaeten, vorlage, ich, mandant, darf, stu
         )}
       </div>
       {ablage && <Dateiablage ziel={ziel} id={id} studio={studio} onFertig={(m) => { melden(m); setAblage(false); onGeaendert(); }} />}
-      <AktivitaetenTabelle aktivitaeten={aktivitaeten} melden={melden} onGeaendert={onGeaendert}
+      <AktivitaetenTabelle aktivitaeten={aktivitaeten} melden={melden} onGeaendert={onGeaendert} ichId={ich.id}
         leer="Noch keine Aktivitäten. Termine, Telefonate oder Dateien hier anlegen."
         onOeffnen={(a) => api<Aktivitaet>('GET', `/aktivitaeten/${a.id}`).then(setOffen).catch((e) => melden(fehlertext(e)))} />
       {offen && (

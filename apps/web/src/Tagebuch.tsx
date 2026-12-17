@@ -1,5 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { abhakAnimation } from './Abhaken';
+import { AktivitaetenFilter, filtern, useAktivitaetenFilter } from './AktivitaetenFilter';
 import { Aktivitaet, AktivitaetTyp, aktivitaetDateiLaden, api, ApiFehler, Belegung, Benutzer, FirmaZeile, Ich, Mandant, Medium, Person } from './api';
 import { Dateiablage, groesse, MedienKacheln } from './Dateiablage';
 
@@ -341,6 +342,8 @@ export function FirmenTagebuch({ firmaId, personen, ich, mandant, melden, onAnza
   const [stand, setStand] = useState(0);
   const [ablage, setAblage] = useState(false);
   const [medien, setMedien] = useState<Medium[]>([]);
+  const [filter] = useAktivitaetenFilter();
+  const gezeigt = eintraege ? filtern(eintraege, filter) : null;
 
   useEffect(() => {
     api<Medium[]>('GET', `/firmen/${firmaId}/medien`).then(setMedien).catch(() => setMedien([]));
@@ -372,16 +375,18 @@ export function FirmenTagebuch({ firmaId, personen, ich, mandant, melden, onAnza
       {darfAnlegen && ablage && (
         <Dateiablage ziel="firma" id={firmaId} studio onFertig={(m) => { melden(m); setAblage(false); setStand((s) => s + 1); }} />
       )}
-      {!eintraege ? <p className="leer">Lädt …</p> : !eintraege.length ? <p className="leer">Noch keine Einträge.</p> : (
+      {eintraege && eintraege.length > 0 && <AktivitaetenFilter alle={eintraege} gefiltert={gezeigt!.length} ichId={ich.id} />}
+      {!eintraege || !gezeigt ? <p className="leer">Lädt …</p> : !eintraege.length ? <p className="leer">Noch keine Einträge.</p>
+        : !gezeigt.length ? <p className="leer">Keine Einträge für diesen Filter.</p> : (
         <ul className="verlauf">
-          {eintraege.map((a) => (
+          {gezeigt.map((a) => (
             <li key={a.id} className={a.erledigt ? 'erledigt' : ''}>
               {a.typ !== 'notiz' && (
                 <input type="checkbox" checked={a.erledigt} disabled={!a.rechte.bearbeiten} onChange={(e) => { if (!a.erledigt) abhakAnimation(e.currentTarget); void erledigen(a); }} aria-label={`${a.titel} erledigt`} />
               )}
               <button onClick={() => (a.datei_name ? aktivitaetDateiLaden(a.id, a.datei_name).catch((e) => melden(fehlertext(e))) : setOffen(a))}
                 title={a.datei_name ? `${a.datei_name} herunterladen` : undefined}>
-                <span className="mu">{langDatum(a.datum)}{zeit(a) && ` · ${zeit(a)}`} · {TYP_NAME[a.typ]}</span>
+                <span className="mu">{langDatum(a.datum)}{zeit(a) && ` · ${zeit(a)}`} · {a.typ === 'dokument' && /\.(eml|msg)$/i.test(a.datei_name ?? '') ? 'E-Mail' : TYP_NAME[a.typ]}</span>
                 <b>{a.titel}</b>
                 <small className="mu">{(a.datei_name ? [a.datei_pfad, groesse(a.datei_groesse)] : [a.person, a.zustaendig]).filter(Boolean).join(' · ')}</small>
               </button>
