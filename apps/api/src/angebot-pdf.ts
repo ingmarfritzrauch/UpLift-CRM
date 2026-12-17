@@ -1,4 +1,5 @@
 import PDFDocument from 'pdfkit';
+import type { Briefbogen } from './briefbogen.controller';
 
 type Position = { artikel: string; menge: string | number; preis: string | number; ueberschrift: boolean; summe?: string | number | null };
 export type AngebotDaten = {
@@ -6,7 +7,45 @@ export type AngebotDaten = {
   anrede: string | null; vorname: string | null; nachname: string | null; verkaeufer: string | null; verkaeufer_email: string | null;
   titel: string; version: number; basis: number | null; datum: Date;
   alternativen: { name: string; favorit: boolean; summe: string | number; positionen: Position[] }[];
+  /** Fußzeile des Mandanten (Einstellungen › Briefbogen); ohne Angaben bleibt die Fußzeile leer. */
+  fuss?: { daten: Briefbogen; siegel: Buffer[] };
 };
+
+const FUSS_HOEHE = 84;
+const SIEGEL = 28;
+
+/** Fußzeile wie im Briefbogen: oben rechts die Siegel (jedes im gleich großen Feld), darunter Register und Steuer, Bank 1, Bank 2. */
+function fusszeile(doc: PDFKit.PDFDocument, f: NonNullable<AngebotDaten['fuss']>) {
+  const d = f.daten;
+  const spalten = [
+    [d.hr, d.gf ? `${d.gf_titel || 'Geschäftsführung'}: ${d.gf}` : null, d.steuernr ? `St.-Nr. ${d.steuernr}` : null, d.ustid ? `USt-IdNr. ${d.ustid}` : null],
+    [d.bank || d.iban ? 'Bankverbindungen:' : null, d.bank, d.bic ? `BIC: ${d.bic}` : null, d.iban ? `IBAN: ${d.iban}` : null],
+    [d.bank2 || d.iban2 ? ' ' : null, d.bank2, d.bic2 ? `BIC: ${d.bic2}` : null, d.iban2 ? `IBAN: ${d.iban2}` : null],
+  ].map((z) => z.filter((x): x is string => !!x).join('\n'));
+  if (!spalten.some(Boolean) && !f.siegel.length && !d.zusatz) return;
+  const { x, y } = doc;
+  const unten = doc.page.margins.bottom;
+  doc.page.margins.bottom = 0;
+  const oben = doc.page.height - FUSS_HOEHE + 6;
+  const textOben = f.siegel.length ? oben + SIEGEL + 6 : oben;
+  const links = 56;
+  const textBreite = 150;
+  doc.font('Helvetica').fontSize(6.5).fillColor('#555');
+  spalten.forEach((t, i) => { if (t) doc.text(t, links + i * (textBreite + 6), textOben, { width: textBreite, lineGap: 0.5, lineBreak: true }); });
+  const rechts = doc.page.width - 56;
+  let sx = rechts - f.siegel.length * (SIEGEL + 5) + 5;
+  for (const bild of f.siegel) {
+    try { doc.image(bild, sx, oben, { fit: [SIEGEL, SIEGEL], align: 'center', valign: 'center' }); } catch { /* kaputtes Bild: auslassen */ }
+    sx += SIEGEL + 5;
+  }
+  if (d.zusatz) {
+    const nurText = !spalten.some(Boolean);
+    doc.text(d.zusatz, links, nurText ? textOben + 8 : textOben + 34, { width: rechts - links, align: nurText ? 'center' : 'left', lineGap: 1 });
+  }
+  doc.fillColor('#000');
+  doc.page.margins.bottom = unten;
+  doc.x = x; doc.y = y;
+}
 
 const EUR = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
 const ZAHL = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 3 });
@@ -17,11 +56,16 @@ const ZAHL = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 3 });
  */
 export function angebotAlsPdf(d: AngebotDaten): Promise<Buffer> {
   return new Promise((ok, fehler) => {
-    const doc = new PDFDocument({ size: 'A4', margin: 56, info: { Title: `Angebot ${d.titel} – Version ${d.version}`, Author: d.mandant } });
+    const doc = new PDFDocument({ size: 'A4', margins: { top: 56, left: 56, right: 56, bottom: d.fuss ? FUSS_HOEHE + 14 : 56 }, info: { Title: `Angebot ${d.titel} – Version ${d.version}`, Author: d.mandant } });
     const teile: Buffer[] = [];
     doc.on('data', (b: Buffer) => teile.push(b));
     doc.on('end', () => ok(Buffer.concat(teile)));
     doc.on('error', fehler);
+    if (d.fuss) {
+      const f = d.fuss;
+      fusszeile(doc, f);
+      doc.on('pageAdded', () => fusszeile(doc, f));
+    }
 
     const links = 56;
     const breite = doc.page.width - 112;
@@ -47,7 +91,7 @@ export function angebotAlsPdf(d: AngebotDaten): Promise<Buffer> {
 
     const spalten = [{ b: breite - 230, a: 'left' }, { b: 60, a: 'right' }, { b: 80, a: 'right' }, { b: 90, a: 'right' }] as const;
     const zeile = (werte: string[], fett = false) => {
-      if (doc.y > doc.page.height - 100) doc.addPage();
+      if (doc.y > doc.page.height - doc.page.margins.bottom - 30) doc.addPage();
       const y = doc.y;
       let x = links;
       doc.font(fett ? 'Helvetica-Bold' : 'Helvetica').fontSize(9.5);
@@ -81,7 +125,7 @@ export function angebotAlsPdf(d: AngebotDaten): Promise<Buffer> {
     }
 
     doc.moveDown(1.2).font('Helvetica').fontSize(10.5);
-    if (doc.y > doc.page.height - 120) doc.addPage();
+    if (doc.y > doc.page.height - doc.page.margins.bottom - 70) doc.addPage();
     doc.text('Alle Preise verstehen sich netto zuzüglich der gesetzlichen Mehrwertsteuer.', links, doc.y, { width: breite });
     doc.moveDown(0.8).text('Mit freundlichen Grüßen', { width: breite });
     if (d.verkaeufer) doc.text(d.verkaeufer, { width: breite });

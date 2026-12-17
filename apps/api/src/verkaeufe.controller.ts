@@ -11,6 +11,7 @@ import { nichtsGetroffen } from './firmen.controller';
 import { betrag, datum } from './projekte.controller';
 import { MEDIEN } from './studio.controller';
 import { angebotAlsPdf } from './angebot-pdf';
+import { briefbogenLaden } from './briefbogen.controller';
 import { createHash } from 'node:crypto';
 
 /** Stufen wie im Prototyp; „verkauft“ und „verloren“ schließen den Verkauf ab. */
@@ -303,7 +304,9 @@ export class VerkaeufeController {
          from app.verkauf v join app.mandant m on m.id = v.mandant_id left join app.firma f on f.id = v.firma_id
          left join app.kontaktperson kp on kp.id = v.person_id left join app.benutzer bs on bs.id = coalesce(v.besitzer_id, app.aktueller_benutzer())
          where v.id = $1`, [id])).rows[0];
-      const pdf = await angebotAlsPdf({ ...kopf, titel: v.titel, version: nummer, basis: v.version_basis, datum: new Date(), alternativen: alts });
+      const ges = (await c.query('select kk.gesellschaft from app.verkauf v join app.kundenkonto kk on kk.id = v.kundenkonto_id where v.id = $1', [id])).rows[0];
+      const fuss = await briefbogenLaden(c, mandant, ges?.gesellschaft);
+      const pdf = await angebotAlsPdf({ ...kopf, fuss, titel: v.titel, version: nummer, basis: v.version_basis, datum: new Date(), alternativen: alts });
       const name = `Angebot ${v.titel} - Version ${nummer}.pdf`.replace(/[\\/:*?"<>|]+/g, ' ');
       const akt = await c.query(
         `insert into app.aktivitaet (mandant_id, typ, titel, datum, erledigt, firma_id, person_id, projekt_id, verkauf_id, datei_name, datei_typ,
