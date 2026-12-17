@@ -12,6 +12,7 @@ import { Tagebuch } from './Tagebuch';
 import { Verkaufskarte, Verkaufsliste } from './Verkaeufe';
 import { Anfragen } from './Anfragen';
 import { ReiterKontext } from './Reiter';
+import { Hilfe } from './Hilfe';
 
 type Ansicht = { art: 'liste' } | { art: 'tagebuch' } | { art: 'firma'; id: string; personId?: string }
   | { art: 'dashboard' } | { art: 'projekte' } | { art: 'projekt'; id: string }
@@ -126,6 +127,8 @@ export function App() {
         </div>
         {mandant && <Suche key={ich!.id} mandant={mandant} onOeffnen={oeffnen} />}
         {darfAnlegen && <button className="btn pri" onClick={() => setNeu(true)}>+ Firma</button>}
+        {ich && <Hilfe ichId={ich.id} mandantName={mandant?.name ?? ''}
+          bereichName={(NAVIGATOR.find(([k]) => k === bereich)?.[1] ?? bereich) + (ansicht.art === 'firma' || ansicht.art === 'projekt' || ansicht.art === 'verkauf' || ansicht.art === 'anfrage' ? ' (ein Datensatz ist geöffnet)' : '')} />}
         <label className="testbenutzer" title="Nur im Entwicklungsmodus: als welcher Benutzer arbeiten">
           <span>Testbenutzer</span>
           <select value={testbenutzer()} onChange={(e) => benutzerWechseln(e.target.value)}>

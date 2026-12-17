@@ -1,0 +1,60 @@
+/* KI-Hilfe: Knopf in der Kopfzeile, Seitenleiste, Ring und Sprechblase der Führung, Band „Neu in Uplift“ */
+.hilfe-knopf { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--ln); background: var(--bg); cursor: pointer; font-weight: 700; font-size: 17px; color: var(--mu); }
+.hilfe-knopf:hover, .hilfe-knopf.an { color: var(--ac); border-color: var(--ac); background: color-mix(in srgb, var(--ac) 10%, var(--bg)); }
+.hilfe-panel { position: fixed; right: 12px; top: 80px; bottom: 12px; width: min(380px, calc(100vw - 24px)); z-index: 60; background: var(--card);
+  border: 1px solid var(--ln); border-radius: 16px; box-shadow: 0 18px 50px rgb(0 0 0 / .22); display: flex; flex-direction: column; overflow: hidden; }
+.hilfe-panel > header { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 0 4px; padding: 10px 10px 8px 16px; }
+.hilfe-panel > header > b { font-size: 18px; }
+.hilfe-panel > header > .mu { grid-row: 2; font-size: 12.5px; }
+.hilfe-panel > header > button { grid-row: 1 / 3; }
+.hilfe-ib { width: 36px; height: 36px; border: 0; background: none; border-radius: 8px; cursor: pointer; font-size: 17px; color: var(--mu); }
+.hilfe-ib:hover { background: var(--pn); }
+.hilfe-ib.an { background: var(--rot); color: #fff; animation: hilfe-puls 1.2s infinite; }
+.hilfe-sprache { border: 1px solid var(--ln); background: none; border-radius: 99px; padding: 3px 9px; font-size: 12px; cursor: pointer; color: var(--mu); }
+.hilfe-sprache b { color: var(--ink); }
+.hilfe-reiter { display: flex; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--ln); }
+.hilfe-reiter button { border: 0; background: none; padding: 8px 10px; cursor: pointer; color: var(--mu); font-weight: 500; border-bottom: 2px solid transparent; }
+.hilfe-reiter button[aria-selected=true] { color: var(--ink); border-color: var(--ac); }
+.hilfe-reiter i { font-style: normal; background: var(--rot); color: #fff; border-radius: 99px; padding: 0 6px; font-size: 11px; margin-left: 4px; }
+.hilfe-verlauf { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.hilfe-hinweis { margin: 0; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, #f5c542 18%, var(--card)); font-size: 13px; }
+.hilfe-leer p { margin: 0 0 10px; color: var(--mu); font-size: 14px; }
+.hilfe-chip { display: block; margin: 0 0 6px; border: 1px solid var(--ln); background: var(--bg); border-radius: 99px; padding: 5px 12px; cursor: pointer; text-align: start; font-size: 13.5px; }
+.hilfe-chip:hover { border-color: var(--ac); }
+.hilfe-m { max-width: 88%; padding: 8px 12px; border-radius: 14px; font-size: 14px; line-height: 1.45; white-space: pre-wrap; }
+.hilfe-m.u { align-self: flex-end; background: var(--ac); color: light-dark(#fff, #0f0f10); border-bottom-right-radius: 4px; }
+.hilfe-m.k { align-self: flex-start; background: var(--pn); border-bottom-left-radius: 4px; }
+.hilfe-m.busy { color: var(--mu); font-style: italic; }
+.hilfe-form { display: flex; gap: 6px; align-items: flex-end; padding: 10px; border-top: 1px solid var(--ln); }
+.hilfe-form textarea { flex: 1; resize: none; border: 1px solid var(--ln); border-radius: 10px; padding: 8px 10px; background: var(--bg); font: inherit; }
+.hilfe-fuss { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 0 12px 10px; font-size: 13px; }
+.hilfe-kurs h3, .hilfe-neu h3 { font-size: 16px; margin: 4px 0 6px; display: flex; justify-content: space-between; align-items: baseline; }
+.hilfe-kurs h3 small { font-size: 12px; font-weight: 400; color: var(--mu); }
+.hilfe-balken { height: 5px; border-radius: 9px; background: var(--pn); overflow: hidden; margin-bottom: 6px; }
+.hilfe-balken i { display: block; height: 100%; background: #1d7a43; }
+.hilfe-lektion { display: flex; gap: 10px; align-items: center; width: 100%; text-align: start; border: 0; background: none; padding: 7px 6px; border-radius: 8px; cursor: pointer; color: var(--ink); }
+.hilfe-lektion:hover { background: var(--pn); }
+.hilfe-lektion span { width: 24px; height: 24px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 12px; border: 1px solid var(--ln); }
+.hilfe-lektion.ok span { background: #1d7a43; border-color: #1d7a43; color: #fff; }
+.hilfe-neu { border: 1px solid var(--ln); border-radius: 12px; padding: 10px 12px; }
+.hilfe-neu.an { border-color: var(--ac); }
+.hilfe-neu small { color: var(--mu); }
+.hilfe-neu p { margin: 0 0 8px; font-size: 13.5px; }
+.hilfe-ring { position: fixed; z-index: 70; pointer-events: none; border: 3px solid #ff9f1a; border-radius: 12px;
+  box-shadow: 0 0 0 9999px rgb(10 12 24 / .28), 0 0 0 6px rgb(255 159 26 / .35); transition: left .25s, top .25s, width .25s, height .25s;
+  animation: hilfe-ring 1.4s ease-in-out infinite; }
+.hilfe-ring[hidden] { display: none; }
+.hilfe-blase { position: fixed; z-index: 71; width: min(320px, calc(100vw - 16px)); background: var(--card); color: var(--ink); border: 2px solid #ff9f1a;
+  border-radius: 14px; box-shadow: 0 14px 36px rgb(0 0 0 / .25); padding: 10px 12px; }
+.hilfe-blase-kopf { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--mu); }
+.hilfe-blase-kopf b { color: #c46a00; }
+.hilfe-blase-kopf button { margin-left: auto; border: 0; background: none; font-size: 20px; cursor: pointer; color: var(--mu); }
+.hilfe-blase p { margin: 6px 0 10px; font-size: 15px; line-height: 1.45; }
+.hilfe-blase-fuss { display: flex; gap: 6px; flex-wrap: wrap; }
+.hilfe-band { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 55; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  background: var(--card); border: 1px solid var(--ac); border-radius: 14px; box-shadow: 0 12px 30px rgb(0 0 0 / .18); padding: 8px 10px 8px 14px; max-width: calc(100vw - 24px); }
+.hilfe-band b { color: var(--ac); }
+@keyframes hilfe-ring { 50% { box-shadow: 0 0 0 9999px rgb(10 12 24 / .28), 0 0 0 14px rgb(255 159 26 / 0); } }
+@keyframes hilfe-puls { 50% { opacity: .6; } }
+@media (max-width: 760px) { .hilfe-panel { top: auto; height: 70vh; left: 8px; right: 8px; width: auto; } }
+@media (prefers-reduced-motion: reduce) { .hilfe-ring, .hilfe-ib.an { animation: none; transition: none; } }
