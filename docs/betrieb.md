@@ -20,6 +20,7 @@ Im Testzugang kann jeder, der das Passwort kennt, als beliebiger Testbenutzer ar
 | `DATABASE_URL` | nein | Nur falls die Anwendungsrolle über eine andere Adresse erreichbar ist. Sonst wird sie aus `DATABASE_URL_ADMIN` abgeleitet. |
 | `NODE_ENV` | ja | `production` (im Image voreingestellt). |
 | `AUTH_MODUS` | Testzugang | `dev` = Testbenutzer wählbar. Im Betrieb nur zusammen mit `TESTZUGANG_PASSWORT` erlaubt, sonst startet der Server nicht. |
+| `OEFFENTLICHE_ADRESSE` | optional | Adresse des Servers für Links nach außen, z. B. `https://crm.rs-europa.com` (Buchungsseite in der E-Mail-Signatur). Ohne Angabe aus der Anfrage. `/buchen/…` ist auch mit Testzugang-Passwort ohne Passwort erreichbar. |
 | `TESTZUGANG_PASSWORT` | Testzugang | Mindestens 16 Zeichen. Der Browser fragt es beim ersten Aufruf ab (Benutzername beliebig). |
 | `BEISPIELDATEN` | nein | `1` lädt die erfundenen Beispieldaten einmalig. Nur im Testzugang. |
 | `PORT` | nein | Standard 3000. |

@@ -12,11 +12,12 @@ import { Tagebuch } from './Tagebuch';
 import { Verkaufskarte, Verkaufsliste } from './Verkaeufe';
 import { Anfragen } from './Anfragen';
 import { ReiterKontext } from './Reiter';
+import { MeineEinstellungen } from './MeineEinstellungen';
 
 type Ansicht = { art: 'liste' } | { art: 'tagebuch' } | { art: 'firma'; id: string; personId?: string }
   | { art: 'dashboard' } | { art: 'projekte' } | { art: 'projekt'; id: string }
   | { art: 'belege'; reiter?: 'offen' | 'fehlt' } | { art: 'budget' } | { art: 'studio' } | { art: 'einstellungen' }
-  | { art: 'verkaeufe' } | { art: 'verkauf'; id: string } | { art: 'anfragen' } | { art: 'anfrage'; id: string };
+  | { art: 'verkaeufe' } | { art: 'verkauf'; id: string } | { art: 'anfragen' } | { art: 'anfrage'; id: string } | { art: 'meine' };
 
 const NAVIGATOR: [string, string, boolean][] = [
   ['dashboard', 'Dashboard', true],
@@ -89,7 +90,7 @@ export function App() {
     : ansicht.art === 'verkaeufe' || ansicht.art === 'verkauf' ? 'verkauf' : ansicht.art === 'anfragen' || ansicht.art === 'anfrage' ? 'anfragen' : 'firma';
   /** Menüpunkte, die der Benutzer im aktiven Mandanten sieht (Rolle und persönliche Ausnahmen, verwaltet unter Einstellungen). */
   const navigator = NAVIGATOR.filter(([k]) => !mandant?.menue || mandant.menue.includes(k));
-  const ausgeblendet = !!mandant?.menue && ansicht.art !== 'firma' && !mandant.menue.includes(bereich);
+  const ausgeblendet = !!mandant?.menue && ansicht.art !== 'firma' && ansicht.art !== 'meine' && !mandant.menue.includes(bereich);
   useEffect(() => {
     if (!ausgeblendet) return;
     const erster = navigator.find(([, , aktiv]) => aktiv);
@@ -126,6 +127,8 @@ export function App() {
         </div>
         {mandant && <Suche key={ich!.id} mandant={mandant} onOeffnen={oeffnen} />}
         {darfAnlegen && <button className="btn pri" onClick={() => setNeu(true)}>+ Firma</button>}
+        {mandant && <button className={ansicht.art === 'meine' ? 'btn pri' : 'btn'} title="Eigene Terminbuchung und E-Mail-Signatur"
+          onClick={() => setAnsicht({ art: 'meine' })}>Meine Einstellungen</button>}
         <label className="testbenutzer" title="Nur im Entwicklungsmodus: als welcher Benutzer arbeiten">
           <span>Testbenutzer</span>
           <select value={testbenutzer()} onChange={(e) => benutzerWechseln(e.target.value)}>
@@ -173,6 +176,7 @@ export function App() {
           )}
           {mandant && ansicht.art === 'studio' && <Studio key={`${ich!.id}-${mandant.id}`} ich={ich!} mandant={mandant} melden={melden}
             onEinstellungen={() => setAnsicht({ art: 'einstellungen' })} />}
+          {mandant && ansicht.art === 'meine' && <MeineEinstellungen key={`${ich!.id}-${mandant.id}`} mandant={mandant} melden={melden} />}
           {mandant && ansicht.art === 'einstellungen' && <Einstellungen key={`${ich!.id}-${mandant.id}`} mandant={mandant} melden={melden} onMenueGeaendert={() => void laden()} />}
           {mandant && ansicht.art === 'verkaeufe' && (
             <Verkaufsliste key={`${ich!.id}-${mandant.id}`} mandant={mandant} melden={melden} onOeffnen={(id) => setAnsicht({ art: 'verkauf', id })} />
