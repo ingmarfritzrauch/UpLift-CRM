@@ -5,6 +5,7 @@ import {
 } from './api';
 import { AktivitaetenTabelle, Dateiablage, MedienKacheln } from './Dateiablage';
 import { Eintrag, Vorlage } from './Tagebuch';
+import { StiftKnopf } from './Stift';
 
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion fehlgeschlagen');
 const leerZuNull = (o: Record<string, FormDataEntryValue>) =>
@@ -246,7 +247,7 @@ export function Verkaufskarte({ id, ich, mandant, onZurueck, onGeloescht, onAnfr
               <button type="button" className="btn" onClick={() => { setBearbeiten(false); setFirmaId(v.firma_id ?? ''); }}>Abbrechen</button>
               <button className="btn pri">Speichern</button>
             </>) : (<>
-              {r.bearbeiten && <button type="button" className="btn" onClick={() => setBearbeiten(true)}>Bearbeiten</button>}
+              {r.bearbeiten && <StiftKnopf onClick={() => setBearbeiten(true)} />}
               {r.loeschen && <button type="button" className="btn gefahr" onClick={loeschen}>Löschen</button>}
             </>)}
           </div>
@@ -612,7 +613,7 @@ export function Anfragekarte({ id, ich, mandant, onZurueck, onGeloescht, onVerka
             </div>
           </div>
           <div className="aktionen">
-            {r.bearbeiten && <button className="btn" onClick={() => setBearbeiten(true)}>Bearbeiten</button>}
+            {r.bearbeiten && <StiftKnopf onClick={() => setBearbeiten(true)} />}
             {r.loeschen && <button className="btn gefahr" onClick={loeschen}>Löschen</button>}
           </div>
         </div>

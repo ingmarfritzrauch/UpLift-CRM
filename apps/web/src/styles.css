@@ -1,12 +1,12 @@
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#fff, #0d0e18);
-  --pn: light-dark(#f4f5f9, #151728);
-  --ln: light-dark(#dde0ea, #2a2e45);
-  --ink: light-dark(#14110f, #eceef7);
-  --mu: light-dark(#5b6072, #9da3bd);
+  --bg: light-dark(#fff, #0f0f10);
+  --pn: light-dark(#f4f5f9, #18181a);
+  --ln: light-dark(#dde0ea, #2e2e32);
+  --ink: light-dark(#14110f, #ececee);
+  --mu: light-dark(#5b6072, #a3a3ab);
   --ac: light-dark(#1d2bd8, #8d97ff);
-  --card: light-dark(#fff, #181a2c);
+  --card: light-dark(#fff, #1e1e21);
   --rot: #c0262d;
 }
 * { box-sizing: border-box; min-width: 0; }
@@ -58,7 +58,7 @@ main { padding: 20px clamp(12px, 3vw, 32px) 48px; }
 /* Bausteine */
 .btn { border: 1px solid var(--ln); background: var(--bg); border-radius: 10px; padding: 7px 14px; min-height: 38px; cursor: pointer; font-weight: 500; white-space: nowrap; }
 .btn:hover { border-color: var(--ac); }
-.btn.pri { background: var(--ac); border-color: var(--ac); color: light-dark(#fff, #0d0e18); }
+.btn.pri { background: var(--ac); border-color: var(--ac); color: light-dark(#fff, #0f0f10); }
 .btn.gefahr { color: var(--rot); }
 .btn.klein { min-height: 32px; padding: 4px 10px; font-size: 13px; }
 .lnk { background: none; border: 0; padding: 0; color: var(--ac); cursor: pointer; font-weight: 500; }
@@ -367,3 +367,7 @@ td.nowrap { white-space: nowrap; }
 .aktfilter .segment button + button { border-left: 1px solid var(--ln); }
 .aktfilter .segment button.an { background: var(--ac); color: #fff; }
 .aktfilter select, .aktfilter input[type=date] { font-size: 13px; padding: 4px 8px; border: 1px solid var(--ln); border-radius: 8px; background: var(--card); color: inherit; min-height: 30px; }
+
+.stift { display: inline-grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--ln); border-radius: 8px; background: var(--bg); color: inherit; cursor: pointer; padding: 0; }
+.stift:hover { background: color-mix(in srgb, var(--mc) 8%, var(--bg)); }
+.stift svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }

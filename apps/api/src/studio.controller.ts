@@ -13,16 +13,13 @@ import { felder, setzen, uuid } from './eingabe';
 import { nichtsGetroffen } from './firmen.controller';
 import { datum } from './projekte.controller';
 import { sha256 } from './schnittstelle.controller';
+import {
+  ablageAufraeumen, ablegen, anzeigbar, DB_GRENZE, einlesen, empfangen, MEDIUM_GROSS_MAX, mediumSenden, mediumTyp, verwerfen,
+} from './dateiablage';
 
-/** Erlaubte Dateien in Studio mit ihrer Kennung am Dateianfang. */
-export const MEDIUM_TYPEN: Record<string, (b: Buffer) => boolean> = {
-  'image/jpeg': (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
-  'image/png': (b) => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
-  'image/webp': (b) => b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP',
-  'application/pdf': (b) => b.subarray(0, 5).toString('latin1') === '%PDF-',
-  'video/mp4': (b) => b.subarray(4, 8).toString('latin1') === 'ftyp',
-};
-export const MEDIUM_MAX = 32 * 1024 * 1024;
+/** Dateitypen siehe dateiablage.ts. Uploads außerhalb von Studio (Portal, Aktivitäten) bleiben bei 25 MB. */
+export { MEDIUM_TYPEN } from './dateiablage';
+export const MEDIUM_MAX = DB_GRENZE;
 
 /** Liste aus Text ("a, b; c") oder Array; Einträge getrimmt, höchstens 100. */
 export function liste(v: unknown, feld: string): string[] {
@@ -64,7 +61,8 @@ function lizenzFelder(body: unknown) {
 
 /** Medien ohne Dateiinhalt, mit Rechtestatus. */
 export const MEDIEN = `
-  select m.id, m.mandant_id, mm.kurz as mandant_kurz, m.mandanten, m.titel, m.datei_name, m.mime_typ, m.groesse, m.artikelnummern,
+  select m.id, m.mandant_id, mm.kurz as mandant_kurz, m.mandanten, m.titel, m.datei_name, m.mime_typ, m.groesse::float8 as groesse, m.ablage,
+         m.artikelnummern,
          m.schlagwoerter, m.marke, m.kampagne, m.urheber, m.beschreibung, m.erstellt_am, ev.name as erstellt_von_name, m.geaendert_am,
          app.medium_rechte(m.id) as rechte, to_char(app.medium_rechte_bis(m.id), 'YYYY-MM-DD') as rechte_bis,
          app.medium_bildnachweis(m.id) as bildnachweis,
@@ -137,31 +135,40 @@ export class StudioController {
     });
   }
 
-  /** Datei hochladen: Inhalt als Anfragekörper (JPEG, PNG, WebP, PDF oder MP4, höchstens 32 MB). Artikelnummern aus X-Artikel. */
+  /**
+   * Datei hochladen: Inhalt als Anfragekörper (Datenstrom, beliebiger Content-Type), Dateiname in X-Dateiname.
+   * Erlaubt sind die Typen aus dateiablage.ts, bis MEDIUM_GROSS_MAX (Standard 20 GB). Bis 25 MB in der Datenbank, größer in der Ablage.
+   * Artikelnummern aus X-Artikel oder aus dem Anfang des Dateinamens.
+   */
   @Bereich('studio')
   @Post('medien')
   async hochladen(@BenutzerId() b: string, @Query('mandant') mandant: string | undefined, @Req() req: Request) {
     const m = uuid(mandant, 'mandant');
-    const typ = String(req.header('content-type') ?? '').split(';')[0].trim().toLowerCase();
-    const inhalt = req.body;
-    if (!MEDIUM_TYPEN[typ]) throw new BadRequestException('Bitte ein Bild (JPEG, PNG, WebP), eine PDF-Datei oder ein Video (MP4) hochladen.');
-    if (!Buffer.isBuffer(inhalt) || !inhalt.length) throw new BadRequestException('Die Datei ist leer.');
-    if (inhalt.length > MEDIUM_MAX) throw new BadRequestException('Die Datei ist größer als 32 MB.');
-    if (!MEDIUM_TYPEN[typ](inhalt)) throw new BadRequestException('Der Dateiinhalt passt nicht zum Dateityp.');
-    const sha = createHash('sha256').update(inhalt).digest('hex');
     const name = dateiname(req.header('x-dateiname'));
+    // Rechte vor dem Empfang prüfen, damit niemand ohne Schreibrecht GB-Dateien schicken kann.
+    const darf = await this.db.alsBenutzer(b, async (c) => (await c.query('select app.darf_schreiben($1) as ok', [m])).rows[0].ok);
+    if (!darf) throw new NotFoundException('Mandant nicht gefunden oder keine Berechtigung.');
+    const e = await empfangen(req, MEDIUM_GROSS_MAX);
+    let typ: string;
+    try { typ = mediumTyp(name, req.header('x-typ') ?? req.header('content-type'), e.anfang); } catch (f) { await verwerfen(e); throw f; }
     // Artikelnummer aus dem Dateinamen wie im Prototyp: führende Ziffernfolge, z. B. „10012_bauernspeck.jpg“.
     const artikel = req.header('x-artikel') != null
       ? liste(decodeURIComponent(req.header('x-artikel') ?? ''), 'artikelnummern')
       : (name.match(/^(\d{3,})[ _-]/)?.slice(1) ?? []);
     const titel = name.replace(/\.[^.]+$/, '').replace(/^\d{3,}[ _-]+/, '').replace(/[_-]+/g, ' ').trim() || name;
+    const gross = e.groesse > DB_GRENZE;
+    try {
+      const da = await this.db.alsBenutzer(b, async (c) =>
+        (await c.query('select id from app.medium where mandant_id = $1 and sha256 = $2', [m, e.sha256])).rows[0]);
+      if (da) throw new ConflictException({ message: 'Diese Datei liegt schon in Studio.', id: da.id });
+    } catch (f) { await verwerfen(e); throw f; }
+    const inhalt = gross ? null : await einlesen(e);
+    if (gross) await ablegen(e);
     return this.db.alsBenutzer(b, async (c) => {
-      const da = await c.query('select id from app.medium where mandant_id = $1 and sha256 = $2', [m, sha]);
-      if (da.rows[0]) throw new ConflictException({ message: 'Diese Datei liegt schon in Studio.', id: da.rows[0].id });
       const { rows } = await c.query(
-        `insert into app.medium (mandant_id, titel, datei_name, mime_typ, groesse, sha256, inhalt, artikelnummern)
-         values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
-        [m, titel.slice(0, 200), name, typ, inhalt.length, sha, inhalt, artikel],
+        `insert into app.medium (mandant_id, titel, datei_name, mime_typ, groesse, sha256, inhalt, ablage, artikelnummern)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
+        [m, titel.slice(0, 200), name, typ, e.groesse, e.sha256, inhalt, gross, artikel],
       );
       return medium(c, rows[0].id);
     });
@@ -173,19 +180,21 @@ export class StudioController {
     return this.db.alsBenutzer(b, (c) => medium(c, id));
   }
 
+  /** Datei ansehen oder herunterladen (?download=1). Große Dateien mit Range-Anfragen (Videos, fortsetzbare Downloads). */
   @Get('medien/:id/datei')
-  async datei(@BenutzerId() b: string, @Param('id') idRoh: string, @Res() res: Response) {
+  async datei(@BenutzerId() b: string, @Param('id') idRoh: string, @Query('download') download: string | undefined, @Res() res: Response) {
     const id = uuid(idRoh);
     const d = await this.db.alsBenutzer(b, async (c) => {
-      const { rows } = await c.query('select datei_name, mime_typ, inhalt from app.medium where id = $1', [id]);
+      const { rows } = await c.query('select datei_name, mime_typ, sha256, inhalt from app.medium where id = $1', [id]);
       if (!rows[0]) throw new NotFoundException('Medium nicht gefunden.');
       return rows[0];
     });
-    res.setHeader('Content-Type', d.mime_typ);
-    res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(d.datei_name)}`);
-    res.setHeader('Cache-Control', 'private, max-age=300');
-    if (d.mime_typ !== 'application/pdf') res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; media-src 'self'; sandbox");
-    res.send(d.inhalt);
+    const art = download === '1' || !anzeigbar(d.mime_typ) ? 'attachment' : 'inline';
+    mediumSenden(res, d, {
+      'Content-Disposition': `${art}; filename*=UTF-8''${encodeURIComponent(d.datei_name)}`,
+      'Cache-Control': 'private, max-age=300',
+      ...(d.mime_typ !== 'application/pdf' ? { 'Content-Security-Policy': "default-src 'none'; img-src 'self'; media-src 'self'; sandbox" } : {}),
+    });
   }
 
   @Patch('medien/:id')
@@ -206,10 +215,13 @@ export class StudioController {
   @HttpCode(204)
   async loeschen(@BenutzerId() b: string, @Param('id') idRoh: string) {
     const id = uuid(idRoh);
-    await this.db.alsBenutzer(b, async (c) => {
-      const r = await c.query('delete from app.medium where id = $1', [id]);
+    const weg = await this.db.alsBenutzer(b, async (c) => {
+      const r = await c.query('delete from app.medium where id = $1 returning sha256, ablage', [id]);
       if (!r.rowCount) await nichtsGetroffen(c, 'medium', id);
+      return r.rows[0] as { sha256: string; ablage: boolean };
     });
+    // Datei in der Ablage entfernen, wenn kein anderes Medium (auch anderer Mandanten) denselben Inhalt hat.
+    if (weg.ablage) await ablageAufraeumen(this.db, weg.sha256);
   }
 
   /** Lizenz einem Medium zuordnen (beide im selben Mandanten). */

@@ -5,6 +5,7 @@ import { FirmenTagebuch } from './Tagebuch';
 import { Reiterleiste, sortiert } from './Reiter';
 import { useBisBildschirmrand } from './AktivitaetenFilter';
 import { MailLink, WebLink } from './Links';
+import { StiftKnopf } from './Stift';
 
 type Reiter = 'tagebuch' | 'personen' | 'verkaeufe' | 'anfragen' | 'konten' | 'freigaben' | 'notiz';
 const FIRMA_REITER: Reiter[] = ['tagebuch', 'personen', 'verkaeufe', 'anfragen', 'konten', 'freigaben', 'notiz'];
@@ -109,7 +110,7 @@ export function Firmenkarte({ id, ich, mandant, onZurueck, onGeloescht, melden, 
               </>
             ) : (
               <>
-                {r.bearbeiten && <button type="button" className="btn" onClick={() => setBearbeiten(true)}>Bearbeiten</button>}
+                {r.bearbeiten && <StiftKnopf onClick={() => setBearbeiten(true)} />}
                 {r.loeschen && <button type="button" className="btn gefahr" onClick={loeschen}>Löschen</button>}
               </>
             )}

@@ -1,6 +1,7 @@
 import { Controller, Get, Module } from '@nestjs/common';
 import { AuthGuard } from './auth';
 import { BelegeController } from './belege.controller';
+import { BriefbogenController } from './briefbogen.controller';
 import { BereichGuard, MenueController } from './bereich';
 import { BudgetController } from './budget.controller';
 import { DbService } from './db.service';
@@ -13,7 +14,7 @@ import { MarketingController } from './marketing.controller';
 import { AktivitaetDateienController } from './aktivitaet-dateien.controller';
 import { VerkaeufeController } from './verkaeufe.controller';
 import { ProjekteController } from './projekte.controller';
-import { SchnittstelleController, ApiSchluesselGuard } from './schnittstelle.controller';
+import { ApiSchluesselGuard, SchnittstelleController, SchnittstelleDokuController } from './schnittstelle.controller';
 import { StammController } from './stamm.controller';
 import { StudioController } from './studio.controller';
 import { TagebuchController } from './tagebuch.controller';
@@ -27,8 +28,8 @@ class GesundheitController {
 }
 
 @Module({
-  controllers: [GesundheitController, StammController, FirmenController, TagebuchController, ProjekteController, AktivitaetDateienController, VerkaeufeController, MarketingController, BelegeController,
-    BudgetController, StudioController, MenueController, ExportController, SchnittstelleController, ExternController, PortalOeffentlichController, PortalController, PortalSeiteController],
+  controllers: [BriefbogenController, GesundheitController, StammController, FirmenController, TagebuchController, ProjekteController, AktivitaetDateienController, VerkaeufeController, MarketingController, BelegeController,
+    BudgetController, StudioController, MenueController, ExportController, SchnittstelleDokuController, SchnittstelleController, ExternController, PortalOeffentlichController, PortalController, PortalSeiteController],
   providers: [DbService, AuthGuard, BereichGuard, ApiSchluesselGuard, PortalGuard],
 })
 export class AppModule {}

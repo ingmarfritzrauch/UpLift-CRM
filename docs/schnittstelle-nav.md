@@ -17,9 +17,11 @@ Ohne, mit falschem oder widerrufenem Schlüssel: `401`. Der Testzugang (Basic-Au
 
 ## Was geliefert wird
 
-Fotos (JPEG, PNG, WebP) mit mindestens einer Artikelnummer, die dem Mandanten gehören oder ihm freigegeben sind, und deren Lizenz gilt (`rechte` ist `ok` oder `warn`). Fotos ohne Lizenz, mit abgelaufener oder noch nicht gültiger Lizenz bleiben weg; mit `alle=1` kommen sie mit `verwendbar: false`, damit NAV sie entfernen kann.
+Medien aller Studio-Dateitypen (JPG, PNG, WebP, GIF, TIF, HEIC, PSD/PSB, AI, EPS, PS, INDD, PDF, DOCX, MP4, M4V, MOV, MKV, AVI, WebM, MP3, unbekannte Altdateien als `application/octet-stream`) bis **25 MB** mit mindestens einer Artikelnummer, die dem Mandanten gehören oder ihm freigegeben sind, und deren Lizenz gilt (`rechte` ist `ok` oder `warn`). Fotos ohne Lizenz, mit abgelaufener oder noch nicht gültiger Lizenz bleiben weg; mit `alle=1` kommen sie mit `verwendbar: false`, damit NAV sie entfernen kann.
 
 ## Aufrufe
+
+Die maschinenlesbare Beschreibung (OpenAPI 3.0) liegt unter `GET /api/v1/openapi.json` (ohne Schlüssel) und als [openapi.json](openapi.json) im Repository. Version 1.1 (17.12.2026): mehr Dateitypen im Feld `mime_typ`, sonst unverändert. Größere Dateien bleiben in Studio und erscheinen nicht in der Schnittstelle.
 
 | Aufruf | Ergebnis |
 |---|---|

@@ -263,15 +263,36 @@ export type ApiSchluessel = {
   zuletzt_am: string | null; aufrufe: number; widerrufen_am: string | null; widerrufen_von_name: string | null; schluessel?: string;
 };
 
-export async function mediumHochladen(mandantId: string, datei: File): Promise<Medium> {
-  const res = await fetch(`/api/medien?mandant=${mandantId}`, {
-    method: 'POST',
-    headers: { 'content-type': datei.type || 'application/octet-stream', 'x-benutzer': benutzer, 'x-dateiname': encodeURIComponent(datei.name) },
-    body: datei,
+/** Erlaubte Dateien in Studio (wie dateiablage.ts in der API). */
+export const STUDIO_ENDUNGEN = '.jpg,.jpeg,.jpe,.png,.webp,.gif,.tif,.tiff,.psd,.psb,.heic,.heif,.pdf,.ai,.eps,.ps,.indd,.docx,.mov,.qt,.m4v,.mp4,.webm,.mkv,.avi,.mp3,.file';
+/** Bis 25 MB liefert die Schnittstelle an NAV; größere Dateien bleiben in Studio. */
+export const API_GRENZE = 25 * 1024 * 1024;
+/** Kann der Browser die Datei als Vorschau zeigen? */
+export const anzeigbar = (m: { mime_typ: string; groesse: number }) =>
+  ['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(m.mime_typ) && m.groesse <= API_GRENZE;
+
+/**
+ * Datei in Studio hochladen. Der Inhalt geht als Datenstrom (auch Filme mit mehreren GB); der Typ ergibt sich auf dem Server
+ * aus Endung und Inhalt. onFortschritt bekommt den Anteil 0..1.
+ */
+export function mediumHochladen(mandantId: string, datei: File, onFortschritt?: (anteil: number) => void): Promise<Medium> {
+  return new Promise((fertig, fehler) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', `/api/medien?mandant=${mandantId}`);
+    x.setRequestHeader('content-type', 'application/octet-stream');
+    x.setRequestHeader('x-typ', datei.type || 'application/octet-stream');
+    x.setRequestHeader('x-benutzer', benutzer);
+    x.setRequestHeader('x-dateiname', encodeURIComponent(datei.name));
+    x.upload.onprogress = (e) => { if (e.lengthComputable) onFortschritt?.(e.loaded / e.total); };
+    x.onload = () => {
+      let daten: { message?: string } | null = null;
+      try { daten = JSON.parse(x.responseText); } catch { /* leer */ }
+      if (x.status >= 200 && x.status < 300) fertig(daten as Medium);
+      else fehler(new ApiFehler(x.status, daten?.message ?? `Fehler ${x.status}`));
+    };
+    x.onerror = () => fehler(new ApiFehler(0, 'Verbindung unterbrochen.'));
+    x.send(datei);
   });
-  const daten = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiFehler(res.status, daten?.message ?? `Fehler ${res.status}`);
-  return daten as Medium;
 }
 
 // ---------------------------------------------------------------- Dokumente und Medien im Projekt

@@ -30,6 +30,10 @@ services:
       AUTH_MODUS: ${AUTH_MODUS:-}
       TESTZUGANG_PASSWORT: ${TESTZUGANG_PASSWORT:-}
       BEISPIELDATEN: ${BEISPIELDATEN:-0}
+      MEDIUM_MAX_GB: ${MEDIUM_MAX_GB:-20}
+    volumes:
+      # Große Studio-Dateien (über 25 MB, z. B. Filme). Gehört in die Sicherung des Servers (Snapshot), nicht in den pg_dump.
+      - dateien:/app/dateien
 
   caddy:
     image: caddy:2-alpine
@@ -66,5 +70,6 @@ services:
 
 volumes:
   daten:
+  dateien:
   caddy-daten:
   caddy-konfig:

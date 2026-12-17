@@ -5,6 +5,7 @@ import {
 import { createHash } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { DbService } from './db.service';
+import { OPENAPI } from './openapi';
 import { uuid } from './eingabe';
 
 /**
@@ -67,6 +68,15 @@ function artikelnr(v: string | undefined): string | null {
   return t;
 }
 
+/** OpenAPI-Beschreibung, ohne Schlüssel abrufbar. */
+@Controller('api/v1')
+export class SchnittstelleDokuController {
+  @Get('openapi.json')
+  openapi() {
+    return OPENAPI;
+  }
+}
+
 @Controller('api/v1')
 @UseGuards(ApiSchluesselGuard)
 export class SchnittstelleController {
@@ -80,7 +90,7 @@ export class SchnittstelleController {
   }
 
   /**
-   * Fotos des Mandanten mit Artikelnummer.
+   * Medien des Mandanten mit Artikelnummer (Fotos und alle anderen Studio-Dateitypen), nur Dateien bis 25 MB.
    *   artikel=10012          nur Fotos zu dieser Artikelnummer
    *   geaendert_seit=…       nur seitdem neue oder geänderte Fotos (für den regelmäßigen Abgleich)
    *   alle=1                 auch gesperrte Fotos (ohne oder mit abgelaufener Lizenz), damit NAV sie entfernen kann
@@ -101,6 +111,7 @@ export class SchnittstelleController {
       anzahl: rows.length,
       fotos: rows.map((r) => ({
         ...r,
+        groesse: Number(r.groesse),
         rechte_bis: r.rechte_bis ? toDatum(r.rechte_bis) : null,
         datei_url: `/api/v1/fotos/${r.id}/datei`,
       })),
@@ -108,7 +119,7 @@ export class SchnittstelleController {
     };
   }
 
-  /** Bilddatei eines Fotos. Gesperrte Fotos (Rechte fehlen oder abgelaufen): 410. */
+  /** Datei eines Mediums. Gesperrte (Rechte fehlen oder abgelaufen): 410. */
   @Get('fotos/:id/datei')
   async datei(@ApiMandant() m: string, @Param('id') idRoh: string, @Res() res: Response) {
     const id = uuid(idRoh);
@@ -120,13 +131,13 @@ export class SchnittstelleController {
   }
 
   /**
-   * Das Foto zu einer Artikelnummer direkt als Datei (das zuletzt geänderte verwendbare).
+   * Das Foto zu einer Artikelnummer direkt als Datei (das zuletzt geänderte verwendbare; Bilder vor anderen Dateitypen).
    * Praktisch für den Import in die Artikelkarte von NAV.
    */
   @Get('artikel/:nr/foto')
   async artikelFoto(@ApiMandant() m: string, @Param('nr') nrRoh: string, @Res() res: Response) {
     const nr = artikelnr(nrRoh)!;
-    const { rows } = await this.db.system('select id from app.api_fotos($1, null, $2, false) order by geaendert_am desc limit 1', [m, nr]);
+    const { rows } = await this.db.system('select id from app.api_fotos($1, null, $2, false) order by mime_typ like \'image/%\' desc, geaendert_am desc limit 1', [m, nr]);
     if (!rows[0]) throw new NotFoundException('Kein verwendbares Foto zu dieser Artikelnummer.');
     const d = (await this.db.system('select * from app.api_foto_datei($1, $2)', [m, rows[0].id])).rows[0];
     res.setHeader('X-Foto-Id', rows[0].id);
