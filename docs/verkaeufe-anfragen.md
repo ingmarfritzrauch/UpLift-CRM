@@ -6,6 +6,8 @@ Menüpunkte „Verkauf“ und „Anfragen“; sichtbar je Rolle und Benutzer wie
 ## Verkauf
 
 - Titel, Firma, Kontaktperson, Kundenkonto (ERP), Projekt oder Kampagne, Verkäufer, Abschluss bis, Notiz.
+- Nummer (Migration 023): Uplift vergibt sie automatisch (ab 10) und zeigt sie sechsstellig mit S vor dem Titel, z. B. „S000010 - Theke“.
+  Die frühere SuperOffice-Nummer steht im Feld „Alte Nummer (SuperOffice)“ (`alte_nummer`, max. 50 Zeichen).
 - Stufen wie im Prototyp: Anfangsphase, Ausarbeitungsphase, Angebotsphase, Bemusterungsphase, Verhandlungsphase, mündliche Zusage,
   schriftliche Zusage, **verkauft**, **verloren**. Beim Wechsel der Stufe wird der Fortschritt (%) vorgeschlagen (10 … 90, verkauft 100,
   verloren 0). „verloren“ verlangt eine Grund-Kategorie (Preis, Qualität, Exklusivität, Anforderung) und optional eine Bemerkung.
