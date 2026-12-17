@@ -26,7 +26,7 @@ export const PHASE_PROZENT: Record<string, number> = {
 export const VERLUST_KATEGORIEN = ['Preis', 'Qualität', 'Exklusivität', 'Anforderung'];
 
 const VERKAUF_FELDER = [
-  'titel', 'firma_id', 'person_id', 'kundenkonto_id', 'projekt_id', 'phase', 'wahrscheinlichkeit', 'abschluss_bis', 'betrag', 'besitzer_id',
+  'titel', 'firma_id', 'person_id', 'kundenkonto_id', 'projekt_id', 'phase', 'wahrscheinlichkeit', 'ertrag_prozent', 'abschluss_bis', 'betrag', 'besitzer_id',
   'verlust_kategorie', 'verlust_grund', 'notiz', 'alte_nummer',
 ] as const;
 
@@ -49,6 +49,11 @@ function verkaufFelder(body: unknown, pflicht: string[]) {
     if (!Number.isInteger(n) || n < 0 || n > 100) throw new BadRequestException('wahrscheinlichkeit muss zwischen 0 und 100 liegen.');
     w.wahrscheinlichkeit = n;
   }
+  if ('ertrag_prozent' in w) {
+    const n = Number(w.ertrag_prozent ?? 25);
+    if (!Number.isFinite(n) || n < 0 || n > 100) throw new BadRequestException('ertrag_prozent muss zwischen 0 und 100 liegen.');
+    w.ertrag_prozent = n;
+  }
   for (const f of ['firma_id', 'person_id', 'kundenkonto_id', 'projekt_id', 'besitzer_id'] as const) if (w[f] != null) uuid(w[f], f);
   if (w.phase === 'verloren' && 'verlust_kategorie' in w && w.verlust_kategorie == null) {
     throw new BadRequestException('Für „verloren“ bitte eine Grund-Kategorie angeben.');
@@ -67,6 +72,7 @@ export const VERKAEUFE = `
          kk.gesellschaft, kk.preisliste, v.projekt_id, pr.name as projekt, v.phase,
          case v.phase when 'verkauft' then 'gewonnen' when 'verloren' then 'verloren' else 'offen' end as status,
          v.wahrscheinlichkeit, to_char(v.abschluss_bis, 'YYYY-MM-DD') as abschluss_bis, v.betrag, ${UMSATZ} as umsatz,
+         v.ertrag_prozent, round(${UMSATZ} * v.ertrag_prozent / 100, 2) as ertrag,
          v.besitzer_id, bs.name as besitzer, v.verlust_kategorie, v.verlust_grund, v.notiz, v.abgeschlossen_am, v.version_basis,
          v.erstellt_am, ev.name as erstellt_von_name, v.geaendert_am, gv.name as geaendert_von_name,
          json_build_object('bearbeiten', app.darf_schreiben(v.mandant_id), 'loeschen', app.darf_loeschen(v.mandant_id)) as rechte

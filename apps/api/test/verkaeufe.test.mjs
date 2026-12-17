@@ -69,6 +69,12 @@ describe('Verkäufe und Anfragen', { skip: !url && 'DATABASE_URL nicht gesetzt' 
     assert.equal(r.body.wahrscheinlichkeit, 30);
     assert.equal(r.body.status, 'offen');
     assert.equal(Number(r.body.umsatz), 500);
+    assert.equal(Number(r.body.ertrag_prozent), 25);
+    assert.equal(Number(r.body.ertrag), 125);
+    const e = await api(ANNA, 'PATCH', `/api/verkaeufe/${r.body.id}`, { ertrag_prozent: 40 });
+    assert.equal(e.status, 200, JSON.stringify(e.body));
+    assert.equal(Number(e.body.ertrag), 200);
+    assert.equal((await api(ANNA, 'PATCH', `/api/verkaeufe/${r.body.id}`, { ertrag_prozent: 120 })).status, 400);
 
     const p = await api(ANNA, 'PUT', `/api/verkaeufe/${r.body.id}/angebot`, { alternativen: [{ name: 'Angebot', positionen: [
       { artikel: 'Wurstwaren', ueberschrift: true }, { artikel: 'Speck', menge: 10, preis: 12.5 }, { artikel: 'Schinken', menge: 2, preis: 5 }] }] });
