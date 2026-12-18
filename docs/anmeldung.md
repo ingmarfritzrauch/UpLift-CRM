@@ -24,6 +24,11 @@ Mit `AUTH_MODUS=dev` (Testzugang mit erfundenen Daten) bietet die Anmeldeseite z
   Beides darf nur, wer in **allen** Mandanten dieses Benutzers Administrator ist; sonst könnte ein Administrator von Mandant A
   den Zugang eines Benutzers übernehmen, der auch in Mandant B arbeitet.
 
+**E-Mail-Domains** je Mandant (oben im selben Reiter, z. B. `merano-speck.com`): Wer eine Adresse mit dieser Domain hat, startet
+nach der Anmeldung in diesem Mandanten, sofern er dort Mitglied ist; passen mehrere, gewinnt der mit der höchsten Rolle. Ohne Treffer
+startet man im Mandanten mit der höchsten Rolle. Danach merkt sich Uplift bis zur Abmeldung den zuletzt benutzten Mandanten.
+Rechte gibt die Domain keine.
+
 Jeder Benutzer ändert sein Passwort selbst über den runden Knopf mit seinem Kürzel oben rechts (dort auch „Abmelden“). Ändern beendet
 alle anderen Sitzungen.
 

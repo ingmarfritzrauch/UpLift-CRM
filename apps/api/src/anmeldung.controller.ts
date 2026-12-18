@@ -263,8 +263,23 @@ export class KontenController {
     const m = uuid(mRoh, 'mandant');
     return this.db.alsBenutzer(b, async (c) => ({
       konten: (await c.query('select * from app.konten($1)', [m])).rows,
+      domains: (await c.query('select domain from app.mandant_domain where mandant_id = $1 order by domain', [m])).rows.map((r) => r.domain as string),
       microsoft: msAnmeldungBereit(),
     })).catch(dbFehler);
+  }
+
+  /** E-Mail-Domains des Mandanten: Wer so eine Adresse hat, startet nach der Anmeldung hier. */
+  @Bereich('einstellungen')
+  @Put('domains')
+  async domains(@BenutzerId() b: string, @Param('mandant') mRoh: string, @Body() body: unknown) {
+    const m = uuid(mRoh, 'mandant');
+    const roh = (body as { domains?: unknown } | null)?.domains;
+    if (!Array.isArray(roh) || roh.length > 20 || roh.some((d) => typeof d !== 'string')) throw new BadRequestException('domains muss eine Liste sein.');
+    const liste = [...new Set((roh as string[]).map((d) => d.trim().toLowerCase().replace(/^@/, '')).filter(Boolean))];
+    const falsch = liste.find((d) => !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(d));
+    if (falsch) throw new BadRequestException(`Keine gültige Domain: ${falsch}`);
+    await this.db.alsBenutzer(b, (c) => c.query('select app.mandant_domains_setzen($1, $2)', [m, liste])).catch(dbFehler);
+    return { domains: liste.sort() };
   }
 
   @Bereich('einstellungen')

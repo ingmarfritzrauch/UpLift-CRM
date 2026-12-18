@@ -251,6 +251,26 @@ describe('Anmeldung mit eigenem Konto', { skip: !url && 'DATABASE_URL nicht gese
     assert.deepEqual([k.passwort, k.microsoft], [false, false]);
   });
 
+  it('E-Mail-Domain bestimmt den Start-Mandanten', async () => {
+    const AR = '00000000-0000-4000-a000-000000000002';
+    assert.equal((await api('PUT', `/api/mandanten/${MS}/konten/domains`, { als: 'lm@uplift.example', body: { domains: ['uplift.example'] } })).status, 403);
+    assert.equal((await api('PUT', `/api/mandanten/${MS}/konten/domains`, { als: ADMIN, body: { domains: ['kein domain'] } })).status, 400);
+    try {
+      assert.equal((await api('GET', '/api/ich', { als: 'mst@uplift.example' })).body.start_mandant, null);
+      const r = await api('PUT', `/api/mandanten/${AR}/konten/domains`, { als: ADMIN, body: { domains: ['@Uplift.example', 'rauch.example'] } });
+      assert.deepEqual(r.body.domains, ['rauch.example', 'uplift.example']);
+      assert.equal((await api('GET', '/api/ich', { als: 'mst@uplift.example' })).body.start_mandant, AR);
+      assert.equal((await api('GET', '/api/ich', { als: 'ap@uplift.example' })).body.start_mandant, null, 'nicht Mitglied in AR');
+      await api('PUT', `/api/mandanten/${MS}/konten/domains`, { als: ADMIN, body: { domains: ['uplift.example'] } });
+      // Lena ist in MS Mandantenleiterin und in AR Leserin: die höhere Rolle gewinnt.
+      assert.equal((await api('GET', '/api/ich', { als: 'lm@uplift.example' })).body.start_mandant, MS);
+      assert.deepEqual((await api('GET', `/api/mandanten/${AR}/konten`, { als: ADMIN })).body.domains, ['rauch.example', 'uplift.example']);
+    } finally {
+      await api('PUT', `/api/mandanten/${MS}/konten/domains`, { als: ADMIN, body: { domains: [] } });
+      await api('PUT', `/api/mandanten/${AR}/konten/domains`, { als: ADMIN, body: { domains: [] } });
+    }
+  });
+
   it('nach 5 Fehlversuchen ist das Konto 15 Minuten gesperrt', async () => {
     const e = await api('POST', `/api/mandanten/${MS}/konten/${neuId}/einladung`, { als: ADMIN });
     await api('POST', `/api/anmeldung/einladung/${e.body.link.split('#einladung=')[1]}`, { body: { passwort: PW } });
