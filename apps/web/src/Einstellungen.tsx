@@ -12,10 +12,12 @@ import { Office365 } from './Office365';
 import { MailLink } from './Links';
 import { MarkenVerwaltung } from './Marken';
 import { BetreuungRegeln } from './Betreuung';
+import { Konten } from './Konten';
+import './anmeldung.css';
 
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion fehlgeschlagen');
 const zeit = (s: string | null) => (s ? new Date(s).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–');
-type Reiter = 'shop' | 'einbindung' | 'nutzung' | 'externe' | 'schnittstelle' | 'verkostungen' | 'marken' | 'briefbogen' | 'sharepoint' | 'betreuung' | 'menue'
+type Reiter = 'shop' | 'einbindung' | 'nutzung' | 'externe' | 'schnittstelle' | 'verkostungen' | 'marken' | 'briefbogen' | 'sharepoint' | 'betreuung' | 'menue' | 'konten'
   | 'office365';
 
 /**
@@ -49,6 +51,7 @@ export function Einstellungen({ mandant, melden, onMenueGeaendert, start }: {
     ['verkostungen', 'Verkostungen auf der Website'], ['marken', 'Marken'], ['briefbogen', 'Briefbogen & Fußzeile'], ['sharepoint', 'Belege in SharePoint'],
     ...(mandant.rolle === 'administrator' ? [['betreuung', 'SaInt'] as [Reiter, string]] : []),
     ...(mandant.rolle === 'mandantenleiter' || mandant.rolle === 'administrator' ? [['menue', 'Menüpunkte, Rechte & Benutzer'] as [Reiter, string]] : []),
+    ...(mandant.rolle === 'administrator' ? [['konten', 'Konten & Anmeldung'] as [Reiter, string]] : []),
     ['office365', 'Office 365 Sync'],
   ];
   return (
@@ -57,7 +60,7 @@ export function Einstellungen({ mandant, melden, onMenueGeaendert, start }: {
         <div>
           <h1>Einstellungen</h1>
           <p className="mu">Für {mandant.name}: Medien-Shop gestalten und auf der eigenen Website einbinden, Zugänge für Kunden, Lieferanten,
-            Fotografen und Agenturen, Schnittstelle zu NAV, SaInt (Betreuungsstatus), Menüpunkte je Rolle und Benutzer.</p>
+            Fotografen und Agenturen, Schnittstelle zu NAV, SaInt (Betreuungsstatus), Menüpunkte je Rolle und Benutzer, Konten und Anmeldung.</p>
         </div>
       </div>
       <Reiterleiste ansicht="einstellungen" aktiv={reiter} onWahl={(k) => setReiter(k as Reiter)}
@@ -74,6 +77,7 @@ export function Einstellungen({ mandant, melden, onMenueGeaendert, start }: {
           {reiter === 'briefbogen' && <Briefbogen mandant={mandant} melden={melden} />}
           {reiter === 'sharepoint' && <SharePoint mandant={mandant} melden={melden} />}
           {reiter === 'betreuung' && <BetreuungRegeln mandantId={mandant.id} melden={melden} />}
+          {reiter === 'konten' && <Konten mandant={mandant} melden={melden} />}
           {reiter === 'menue' && <Menue mandant={mandant} melden={melden} onGeaendert={onMenueGeaendert} />}
           {reiter === 'office365' && <Office365 mandant={mandant} melden={melden} />}
         </>}

@@ -1,5 +1,5 @@
-// Zugriff auf die Uplift-API. Im Entwicklungsmodus wird der angemeldete Testbenutzer
-// über den Kopf X-Benutzer übertragen; später ersetzt die Anmeldung über Microsoft 365 das.
+// Zugriff auf die Uplift-API. Angemeldet ist man über das Sitzungs-Cookie (E-Mail + Passwort oder Microsoft 365).
+// Nur im Testbenutzer-Modus (AUTH_MODUS=dev) wählt der Kopf X-Benutzer zusätzlich einen Testbenutzer.
 
 export type Rolle = 'leser' | 'vertrieb' | 'mandantenleiter' | 'administrator';
 /** menue: Bereiche, die der Benutzer in diesem Mandanten im Menü sieht (aus Rolle und persönlichen Ausnahmen). */
@@ -77,12 +77,31 @@ export class ApiFehler extends Error {
   }
 }
 
-let benutzer = localStorage.getItem('uplift.testbenutzer') ?? TESTBENUTZER[0][0];
+/** Leer = kein Testbenutzer, es zählt das Sitzungs-Cookie. */
+let benutzer = localStorage.getItem('uplift.testbenutzer') ?? '';
 export const testbenutzer = () => benutzer;
+/** email leer: Testbenutzer abwählen (mit eigenem Konto arbeiten). */
 export function setzeTestbenutzer(email: string) {
   benutzer = email;
-  localStorage.setItem('uplift.testbenutzer', email);
+  if (email) localStorage.setItem('uplift.testbenutzer', email); else localStorage.removeItem('uplift.testbenutzer');
 }
+
+/** Wird die Sitzung ungültig (401), meldet sich die Oberfläche ab und zeigt die Anmeldung. */
+const ABGEMELDET = 'uplift:abgemeldet';
+export const beiAbmeldung = (fn: () => void) => {
+  window.addEventListener(ABGEMELDET, fn);
+  return () => window.removeEventListener(ABGEMELDET, fn);
+};
+
+export type AnmeldeStatus = { testbenutzer: boolean; microsoft: boolean; passwort_min: number };
+export type MeinZugang = {
+  passwort: boolean; microsoft: boolean; zuletzt_angemeldet: string | null; testbenutzer: boolean; microsoft_moeglich: boolean; passwort_min: number;
+};
+export type Konto = {
+  id: string; name: string; email: string; kuerzel: string | null; aktiv: boolean; rolle: Rolle; mandanten: string[];
+  passwort: boolean; microsoft: boolean; einladung_bis: string | null; gesperrt_bis: string | null;
+  zuletzt_angemeldet: string | null; zuletzt_art: 'passwort' | 'microsoft' | null; verwalten: boolean;
+};
 
 export async function api<T>(methode: string, pfad: string, body?: unknown): Promise<T> {
   const res = await fetch('/api' + pfad, {
@@ -90,6 +109,7 @@ export async function api<T>(methode: string, pfad: string, body?: unknown): Pro
     headers: { 'content-type': 'application/json', 'x-benutzer': benutzer },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  if (res.status === 401 && !pfad.startsWith('/anmeldung')) window.dispatchEvent(new Event(ABGEMELDET));
   const text = await res.text();
   const daten = text ? JSON.parse(text) : null;
   if (!res.ok) {
