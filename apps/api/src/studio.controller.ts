@@ -70,7 +70,7 @@ export const MEDIEN = `
          app.darf_schreiben(m.mandant_id) as bearbeiten,
          m.pruefung, m.pruef_notiz, m.shop, m.extern_konto_id, ek.name as extern_name, ek.firma as extern_firma, ek.rolle as extern_rolle,
          m.projekt_id, pr.name as projekt, m.firma_id, fi.name as firma, m.person_id,
-         nullif(concat_ws(' ', kp.vorname, kp.nachname), '') as person, m.verkauf_id
+         nullif(concat_ws(' ', kp.vorname, kp.nachname), '') as person, m.verkauf_id, m.pixxio_daten
   from app.medium m
   join app.mandant mm on mm.id = m.mandant_id
   left join app.projekt pr on pr.id = m.projekt_id
@@ -82,7 +82,7 @@ export const MEDIEN = `
 const LIZENZEN = `
   select l.id, l.mandant_id, l.bezeichnung, l.rechteinhaber, l.bildnachweis, l.vertrag, to_char(l.gueltig_von, 'YYYY-MM-DD') as gueltig_von,
          to_char(l.gueltig_bis, 'YYYY-MM-DD') as gueltig_bis, l.kanaele, l.notiz, app.lizenz_status(l.gueltig_von, l.gueltig_bis) as status,
-         (select count(*)::int from app.medium_lizenz ml where ml.lizenz_id = l.id) as medien
+         (select count(*)::int from app.medium_lizenz ml where ml.lizenz_id = l.id) as medien, l.datei_name
   from app.lizenz l`;
 
 const SCHLUESSEL = `
@@ -124,7 +124,8 @@ export class StudioController {
       const { rows } = await c.query(
         `${MEDIEN} where (m.mandant_id = $1 or $1 = any (m.mandanten))
            and (select bool_and(lower(concat_ws(' ', m.titel, m.datei_name, m.marke, m.kampagne, m.urheber,
-                                                array_to_string(m.artikelnummern, ' '), array_to_string(m.schlagwoerter, ' '))) like '%' || w || '%')
+                                                array_to_string(m.artikelnummern, ' '), array_to_string(m.schlagwoerter, ' '),
+                                                m.pixxio_daten::text)) like '%' || w || '%')
                 from unnest($2::text[]) w) is not false
            and ($3::text is null or ($3 = 'ohne' and m.projekt_id is null) or m.projekt_id::text = $3)
          order by m.erstellt_am desc limit 500`,
@@ -278,6 +279,23 @@ export class StudioController {
         `insert into app.lizenz (${spalten.join(', ')}) values (${spalten.map((_, i) => `$${i + 1}`).join(', ')}) returning id`,
         [m, ...Object.values(w)]);
       return (await c.query(`${LIZENZEN} where l.id = $1`, [rows[0].id])).rows[0];
+    });
+  }
+
+  /** Dokument zur Lizenz (z. B. Lizenzvertrag aus pixx.io) ansehen oder herunterladen. */
+  @Get('lizenzen/:id/datei')
+  async lizenzDatei(@BenutzerId() b: string, @Param('id') idRoh: string, @Res() res: Response) {
+    const id = uuid(idRoh);
+    const d = await this.db.alsBenutzer(b, async (c) => {
+      const { rows } = await c.query('select datei_name, datei_mime, datei_sha256 from app.lizenz where id = $1', [id]);
+      if (!rows[0]?.datei_sha256) throw new NotFoundException('Zu dieser Lizenz gibt es kein Dokument.');
+      return rows[0];
+    });
+    const art = anzeigbar(d.datei_mime) ? 'inline' : 'attachment';
+    mediumSenden(res, { datei_name: d.datei_name, mime_typ: d.datei_mime, sha256: d.datei_sha256, inhalt: null }, {
+      'Content-Disposition': `${art}; filename*=UTF-8''${encodeURIComponent(d.datei_name)}`,
+      'Cache-Control': 'private, max-age=300',
+      ...(d.datei_mime !== 'application/pdf' ? { 'Content-Security-Policy': "default-src 'none'; img-src 'self'; sandbox" } : {}),
     });
   }
 

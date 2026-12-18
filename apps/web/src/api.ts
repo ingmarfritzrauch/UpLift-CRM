@@ -325,6 +325,8 @@ export type Medium = {
   extern_name: string | null; extern_firma: string | null; extern_rolle: ExternRolle | null;
   projekt_id: string | null; projekt: string | null;
   firma_id: string | null; firma: string | null; person_id: string | null; person: string | null;
+  /** Alles aus pixx.io ohne eigene Spalte (Metadatenfelder, Kollektionen, Ordner, Ort, Bewertung, Model-Releases). */
+  pixxio_daten?: PixxioDaten | null;
 };
 export type ExternRolle = 'lieferant' | 'fotograf' | 'agentur' | 'kunde';
 export const EXTERN_ROLLEN: Record<ExternRolle, string> = { lieferant: 'Lieferant', fotograf: 'Fotograf/in', agentur: 'Agentur', kunde: 'Kunde (Shop)' };
@@ -346,6 +348,12 @@ export type Medienliste = { medien: Medium[]; rechte: { hochladen: boolean; schn
 export type Lizenz = {
   id: string; mandant_id: string; bezeichnung: string; rechteinhaber: string | null; bildnachweis: string | null; vertrag: string | null;
   gueltig_von: string | null; gueltig_bis: string | null; kanaele: string[]; notiz: string | null; status: Rechte; medien: number;
+  datei_name?: string | null;
+};
+export type PixxioDaten = {
+  id: number; felder?: Record<string, string>; kollektionen?: string[]; ordner?: string; ort?: { address?: string; latitude?: number; longitude?: number };
+  bewertung?: number; model_releases?: { name: string; bis: string | null }[]; eigentums_freigaben?: { name: string; bis: string | null }[];
+  erstellt?: string; hochgeladen?: string;
 };
 export type ApiSchluessel = {
   id: string; mandant_id: string; bezeichnung: string; anfang: string; erstellt_am: string; erstellt_von_name: string | null;

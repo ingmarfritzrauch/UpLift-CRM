@@ -20,6 +20,7 @@ let einmal429 = true;
 
 const jpeg = (x) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from(`JFIF Speck ${x} ${Math.random()}`)]);
 const png = (x) => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from(`PNG ${x} ${Math.random()}`)]);
+const VERTRAG = Buffer.from('%PDF-1.4\n% Lizenzvertrag Huber\n%%EOF\n');
 const md5 = (b) => createHash('md5').update(b).digest('hex');
 
 const inhalte = new Map([[101, jpeg(1)], [102, png(2)], [103, Buffer.from('nur Text')], [104, jpeg(4)]]);
@@ -27,11 +28,15 @@ const dateien = [
   {
     id: 101, fileName: 'Bauernspeck_Brett', fileExtension: 'jpg', subject: 'Bauernspeck am Brett', description: 'Speck auf Holzbrett',
     creator: 'Foto Huber', keywords: ['Speck', 'Brotzeit'], directory: { id: 5, name: 'Speck', path: '/Produkte/Speck' },
-    metadataFields: { 77: { name: 'Artikelnummer', type: 'custom', value: '10012; 10013' }, 78: { name: 'Marke', type: 'custom', value: 'Merano' } },
-    licenseReleases: [{ expires: '2030-01-31T00:00:00', licenseRelease: { id: 7, name: 'Fotoshooting 2025', license: { provider: 'Foto Huber' } } }],
+    metadataFields: { 77: { name: 'Artikelnummer', type: 'custom', value: '10012; 10013' }, 78: { name: 'Marke', type: 'custom', value: 'Merano' },
+      79: { name: 'Einfach-Auswahlfeld', type: 'custom', value: 'Produktpass und Produktkatalog' }, 80: { name: 'Verwendung', value: ['Flyer', 'Katalog'] },
+      81: { name: 'GPS', value: null } },
+    staticCollections: [{ id: 3, name: 'Merano Katalog' }], rating: 4, modelReleases: [{ expires: null, modelRelease: { id: 11, name: 'Anna Model' } }],
+    licenseReleases: [{ expires: '2030-01-31T00:00:00', licenseRelease: { id: 7, name: 'Fotoshooting 2025', license: { provider: 'Foto Huber' },
+      fileName: 'Vertrag Huber.pdf', fileURL: '/gobackend/mediaserver?src=license_releases%2F7%2FVertrag.pdf' } }],
   },
   { id: 102, fileName: '20001_schinken.png', fileExtension: 'png', keywords: [], directory: { id: 5, name: 'Speck', path: '/Produkte/Speck' },
-    metadataFields: { 77: { name: 'Artikelnummer', type: 'custom', value: '' } } },
+    metadataFields: { 77: { name: 'Artikelnummer', type: 'custom', value: '' }, 90: { name: 'CopyrightNotice', type: 'iptc', value: '© Hof Pichler' } } },
   { id: 103, fileName: 'liesmich.txt', fileExtension: 'txt', directory: { id: 6, name: 'Texte', path: '/Produkte/Speck/Texte' } },
   { id: 104, fileName: 'anderes.jpg', fileExtension: 'jpg', directory: { id: 9, name: 'Wein', path: '/Wein' } },
 ];
@@ -60,6 +65,10 @@ function pixxioServer() {
       return res.end(inhalte.get(Number(u.pathname.slice(8))));
     }
     if (req.headers.authorization !== `Bearer ${SCHLUESSEL}`) return json(401, { success: false, errormessage: 'invalid key' });
+    if (u.pathname === '/gobackend/mediaserver') {
+      res.writeHead(200, { 'content-type': 'application/pdf' });
+      return res.end(VERTRAG);
+    }
     if (u.pathname === '/api/v1/directories') {
       assert.ok(Number(u.searchParams.get('pageSize')) <= 20, 'pixx.io lehnt größere Seiten ab');
       return json(200, { success: true, quantity: 3, directories: [
@@ -72,7 +81,7 @@ function pixxioServer() {
       assert.equal(u.searchParams.get('showFiles'), 'true');
       const felder = JSON.parse(u.searchParams.get('responseFields'));
       assert.ok(felder.includes('licenseReleases') && felder.includes('metadataFields') && felder.includes('md5sum'));
-      assert.deepEqual(JSON.parse(u.searchParams.get('licenseReleasesResponseFields')), ['id', 'name', 'license']);
+      assert.deepEqual(JSON.parse(u.searchParams.get('licenseReleasesResponseFields')), ['id', 'name', 'license', 'fileName', 'fileURL']);
       const filter = u.searchParams.get('filter') ? JSON.parse(u.searchParams.get('filter')) : null;
       let liste = aktuell();
       if (filter) {
@@ -199,15 +208,30 @@ describe('Medien aus pixx.io übernehmen', { skip: !url && 'DATABASE_URL nicht g
     assert.equal(speck.urheber, 'Foto Huber');
     assert.equal(speck.mime_typ, 'image/jpeg');
     assert.equal(speck.rechte_bis, '2030-01-31');
+    // Alles ohne eigene Spalte steht in pixxio_daten (leere Felder nicht)
+    assert.deepEqual(speck.pixxio_daten.felder, { Artikelnummer: '10012; 10013', Marke: 'Merano', 'Einfach-Auswahlfeld': 'Produktpass und Produktkatalog',
+      Verwendung: 'Flyer, Katalog' });
+    assert.deepEqual(speck.pixxio_daten.kollektionen, ['Merano Katalog']);
+    assert.equal(speck.pixxio_daten.ordner, '/Produkte/Speck');
+    assert.equal(speck.pixxio_daten.bewertung, 4);
+    assert.deepEqual(speck.pixxio_daten.model_releases, [{ name: 'Anna Model', bis: null }]);
+    // Suche findet auch Werte aus pixx.io-Feldern
+    const such = await api(ADMIN, 'GET', `/api/medien?mandant=${MS}&q=produktkatalog`);
+    assert.ok(such.body.medien.some((x) => x.id === speck.id));
     const datei = await api(ADMIN, 'GET', `/api/medien/${speck.id}/datei`);
     assert.ok(datei.roh.equals(inhalte.get(101)), 'Original unverändert');
     const schinken = medien.find((m) => m.datei_name === '20001_schinken.png');
     assert.deepEqual(schinken.lizenzen, [standard]);
     assert.deepEqual(schinken.artikelnummern, []);
+    assert.equal(schinken.urheber, '© Hof Pichler', 'Copyright als Urheber, wenn kein Urheber gepflegt');
     assert.ok((await api(ADMIN, 'GET', `/api/medien/${schinken.id}/datei`)).roh.equals(inhalte.get(102)));
     const lz = (await api(ADMIN, 'GET', `/api/lizenzen?mandant=${MS}`)).body.find((x) => x.bezeichnung === 'Fotoshooting 2025 (bis 31.01.2030)');
     assert.equal(lz.rechteinhaber, 'Foto Huber');
     assert.equal(lz.gueltig_bis, '2030-01-31');
+    assert.equal(lz.datei_name, 'Vertrag Huber.pdf');
+    const vertrag = await api(ADMIN, 'GET', `/api/lizenzen/${lz.id}/datei`);
+    assert.equal(vertrag.status, 200);
+    assert.ok(vertrag.roh.equals(VERTRAG), 'Lizenzdokument aus pixx.io');
 
     // Zweiter Lauf: nichts Neues, keine Downloads für unveränderte Dateien
     aufrufe.length = 0;
