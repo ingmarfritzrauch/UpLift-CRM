@@ -9,10 +9,12 @@ import { AuthGuard, BenutzerId } from './auth';
 import { DbService } from './db.service';
 import { uuid } from './eingabe';
 
-/** Bereiche des Menüs in Menü-Reihenfolge; muss zu app.bereiche() in db/migrations/010_menue.sql passen. */
+/** Bereiche des Menüs in Menü-Reihenfolge; muss zu app.bereiche() in db/migrations/032_menue_marketing_einstellungen.sql passen. */
 export const BEREICHE = ['dashboard', 'firma', 'kontakt', 'tagebuch', 'verkauf', 'projekt', 'belege', 'budget', 'studio',
-  'anfragen', 'auswahl', 'einstellungen'] as const;
+  'verkostungen', 'anfragen', 'auswahl', 'einstellungen'] as const;
 export type BereichName = (typeof BEREICHE)[number];
+/** Bereiche, die eine Rolle erst sieht, wenn sie dafür freigeschaltet ist (app.bereiche_standard_aus()). */
+export const STANDARD_AUS: readonly BereichName[] = ['einstellungen'];
 const ROLLEN = ['leser', 'vertrieb', 'mandantenleiter', 'administrator'] as const;
 
 const SCHLUESSEL = 'uplift:bereich';
@@ -82,7 +84,8 @@ export class MenueController {
     return this.db.alsBenutzer(b, async (c) => {
       const darf = (await c.query('select app.darf_loeschen($1) as d', [m])).rows[0].d as boolean;
       if (!darf) throw new ForbiddenException('Menüpunkte verwalten dürfen nur Mandantenleiter und Administratoren.');
-      const aus = await c.query('select rolle, bereich from app.menue_rolle_aus where mandant_id = $1', [m]);
+      const aus = await c.query('select rolle::text as rolle, bereich from app.menue_rolle_aus where mandant_id = $1', [m]);
+      const an = await c.query('select rolle::text as rolle, bereich from app.menue_rolle_an where mandant_id = $1', [m]);
       const ben = await c.query(
         `select u.id, u.name, u.kuerzel, bm.rolle,
                 coalesce(array_agg(mb.bereich) filter (where mb.sichtbar), '{}') as an,
@@ -92,7 +95,10 @@ export class MenueController {
          where bm.mandant_id = $1 group by u.id, u.name, u.kuerzel, bm.rolle order by u.name`,
         [m],
       );
-      const rollen = Object.fromEntries(ROLLEN.map((r) => [r, aus.rows.filter((x) => x.rolle === r).map((x) => x.bereich)]));
+      // Je Rolle die ausgeblendeten Bereiche; Bereiche aus STANDARD_AUS sind ausgeblendet, solange die Rolle sie nicht freischaltet.
+      const rollen = Object.fromEntries(ROLLEN.map((r) => [r, BEREICHE.filter((x) => STANDARD_AUS.includes(x)
+        ? !an.rows.some((y) => y.rolle === r && y.bereich === x)
+        : aus.rows.some((y) => y.rolle === r && y.bereich === x))]));
       // Funktionsrechte (bisher: exportieren): wirksamer Wert je Rolle, Ausnahme je Benutzer (null = wie Rolle)
       const rr = await c.query(
         `select r.rolle::text as rolle, x.recht,
@@ -110,7 +116,7 @@ export class MenueController {
     });
   }
 
-  /** Ausgeblendete Bereiche einer Rolle setzen (ersetzt die bisherige Liste). */
+  /** Ausgeblendete Bereiche einer Rolle setzen (ersetzt die bisherige Liste). Fehlt „einstellungen“ in der Liste, ist sie für die Rolle freigeschaltet. */
   @Put('mandanten/:id/menue/rollen/:rolle')
   rolle(@BenutzerId() b: string, @Param('id') idRoh: string, @Param('rolle') rolle: string, @Body() body: unknown) {
     const m = uuid(idRoh);
@@ -120,8 +126,14 @@ export class MenueController {
       const darf = (await c.query('select app.darf_loeschen($1) as d', [m])).rows[0].d as boolean;
       if (!darf) throw new ForbiddenException('Menüpunkte verwalten dürfen nur Mandantenleiter und Administratoren.');
       await c.query('delete from app.menue_rolle_aus where mandant_id = $1 and rolle = $2', [m, rolle]);
-      if (aus.length) {
-        await c.query('insert into app.menue_rolle_aus (mandant_id, rolle, bereich) select $1, $2, unnest($3::text[])', [m, rolle, aus]);
+      await c.query('delete from app.menue_rolle_an where mandant_id = $1 and rolle = $2', [m, rolle]);
+      const ausNormal = aus.filter((x) => !STANDARD_AUS.includes(x));
+      const freigeschaltet = STANDARD_AUS.filter((x) => !aus.includes(x));
+      if (ausNormal.length) {
+        await c.query('insert into app.menue_rolle_aus (mandant_id, rolle, bereich) select $1, $2, unnest($3::text[])', [m, rolle, ausNormal]);
+      }
+      if (freigeschaltet.length) {
+        await c.query('insert into app.menue_rolle_an (mandant_id, rolle, bereich) select $1, $2, unnest($3::text[])', [m, rolle, freigeschaltet]);
       }
       return { rolle, aus };
     });

@@ -32,15 +32,36 @@ describe('Menüpunkte', { skip: !url && 'DATABASE_URL nicht gesetzt' }, () => {
   });
 
   after(async () => {
-    await api('admin@uplift.example', 'PUT', `/api/mandanten/${MS}/menue/rollen/vertrieb`, { aus: [] });
+    await api('admin@uplift.example', 'PUT', `/api/mandanten/${MS}/menue/rollen/vertrieb`, { aus: ['einstellungen'] });
     await api('admin@uplift.example', 'PUT', `/api/mandanten/${MS}/menue/rollen/mandantenleiter`, { aus: [] });
     await api('admin@uplift.example', 'PUT', `/api/mandanten/${MS}/menue/benutzer/${ANNA}`, {});
     await app.close();
   });
 
-  it('ohne Einstellung sieht jeder alle Bereiche', async () => {
+  it('ohne Einstellung sieht jeder alle Bereiche außer Einstellungen', async () => {
     const m = await menue('ap@uplift.example', MS);
-    assert.ok(m.includes('studio') && m.includes('belege') && m.includes('dashboard'));
+    assert.ok(m.includes('studio') && m.includes('verkostungen') && m.includes('belege') && m.includes('dashboard'));
+    assert.ok(!m.includes('einstellungen'), 'Einstellungen sind für Vertrieb zunächst ausgeblendet');
+    assert.ok((await menue('lm@uplift.example', MS)).includes('einstellungen'));
+    const v = (await api('lm@uplift.example', 'GET', `/api/mandanten/${MS}/menue`)).body;
+    assert.ok(v.rollen.vertrieb.includes('einstellungen') && v.rollen.leser.includes('einstellungen'));
+  });
+
+  it('Rolle kann Einstellungen freischalten', async () => {
+    assert.equal((await api('lm@uplift.example', 'PUT', `/api/mandanten/${MS}/menue/rollen/vertrieb`, { aus: [] })).status, 200);
+    assert.ok((await menue('ap@uplift.example', MS)).includes('einstellungen'));
+    assert.ok(!(await api('lm@uplift.example', 'GET', `/api/mandanten/${MS}/menue`)).body.rollen.vertrieb.includes('einstellungen'));
+    await api('lm@uplift.example', 'PUT', `/api/mandanten/${MS}/menue/rollen/vertrieb`, { aus: ['einstellungen'] });
+    assert.ok(!(await menue('ap@uplift.example', MS)).includes('einstellungen'));
+  });
+
+  it('Verkostungen haben einen eigenen Bereich', async () => {
+    const r = await api('ap@uplift.example', 'GET', `/api/verkostungen?mandant=${MS}`);
+    assert.equal(r.status, 200);
+    assert.ok(Array.isArray(r.body) && r.body.every((a) => a.terminart === 'verkostung'));
+    await api('lm@uplift.example', 'PUT', `/api/mandanten/${MS}/menue/rollen/vertrieb`, { aus: ['einstellungen', 'verkostungen'] });
+    assert.equal((await api('ap@uplift.example', 'GET', `/api/verkostungen?mandant=${MS}`)).status, 403);
+    await api('lm@uplift.example', 'PUT', `/api/mandanten/${MS}/menue/rollen/vertrieb`, { aus: ['einstellungen'] });
   });
 
   it('nur Mandantenleiter und Administratoren verwalten das Menü', async () => {
@@ -54,7 +75,7 @@ describe('Menüpunkte', { skip: !url && 'DATABASE_URL nicht gesetzt' }, () => {
   });
 
   it('Rolle blendet Bereiche aus, und die API sperrt sie', async () => {
-    const r = await api('lm@uplift.example', 'PUT', `/api/mandanten/${MS}/menue/rollen/vertrieb`, { aus: ['studio', 'belege', 'budget'] });
+    const r = await api('lm@uplift.example', 'PUT', `/api/mandanten/${MS}/menue/rollen/vertrieb`, { aus: ['studio', 'belege', 'budget', 'einstellungen'] });
     assert.equal(r.status, 200);
     const m = await menue('ap@uplift.example', MS);
     assert.ok(!m.includes('studio') && !m.includes('belege') && !m.includes('budget'));
