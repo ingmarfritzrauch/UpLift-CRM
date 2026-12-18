@@ -98,6 +98,13 @@ function Crm({ testbetrieb, onAbmelden }: { testbetrieb: boolean; onAbmelden: ()
   const [mandantId, setMandantId] = useState<string | null>(localStorage.getItem('uplift.mandant'));
   const [ansicht, setAnsicht] = useState<Ansicht>({ art: 'liste' });
   const [neu, setNeu] = useState(false);
+  /** Aufgeklappte Menü-Gruppen (z. B. Marketing); standardmäßig eingeklappt, gemerkt im Browser. */
+  const [offen, setOffen] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('uplift.menue.offen') ?? '[]'); } catch { return []; } });
+  const umschalten = (g: string) => setOffen((o) => {
+    const n = o.includes(g) ? o.filter((x) => x !== g) : [...o, g];
+    localStorage.setItem('uplift.menue.offen', JSON.stringify(n));
+    return n;
+  });
   const [stand, setStand] = useState(0);
   const [meldung, setMeldung] = useState<string | null>(null);
 
@@ -206,9 +213,16 @@ function Crm({ testbetrieb, onAbmelden }: { testbetrieb: boolean; onAbmelden: ()
                 {label}
               </button>
             );
+            if (!g) return knopf;
+            // Eingeklappt: Untermenüpunkte nur zeigen, wenn die Gruppe offen ist oder einer davon gerade geöffnet ist
+            const aktivDrin = g[1].includes(bereich);
+            const auf = offen.includes(g[0]) || aktivDrin;
+            const sub = auf ? knopf : null;
             // Überschrift vor dem ersten sichtbaren Untermenüpunkt der Gruppe
-            if (!g || (i > 0 && gruppeVon(navigator[i - 1][0]) === g)) return knopf;
-            return [<div key={'g-' + g[0]} className={'navgruppe' + (g[1].includes(bereich) ? ' an' : '')} role="presentation">{g[0]}</div>, knopf];
+            if (i > 0 && gruppeVon(navigator[i - 1][0]) === g) return sub;
+            return [<button key={'g-' + g[0]} className={'navgruppe' + (aktivDrin ? ' an' : '')} aria-expanded={auf}
+              disabled={aktivDrin} title={aktivDrin ? undefined : auf ? 'Einklappen' : 'Aufklappen'} onClick={() => umschalten(g[0])}>
+              <span className="pfeil" aria-hidden="true">{auf ? '▾' : '▸'}</span>{g[0]}</button>, sub];
           })}
         </nav>
         <main>

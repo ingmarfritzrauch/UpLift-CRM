@@ -29,6 +29,8 @@ Im Testzugang kann jeder, der das Passwort kennt, als beliebiger Testbenutzer ar
 | `MS_CLIENT_SECRET` | Echtbetrieb | Geheimer Schlüssel dieser App-Registrierung. |
 | `MS_ANMELDUNG_TENANTS` | nein | Tenant-IDs (GUIDs, durch Komma getrennt), deren Benutzer sich mit Microsoft 365 anmelden dürfen. Schaltet „Mit Microsoft anmelden“ ein. Siehe [anmeldung.md](anmeldung.md). |
 | `OEFFENTLICHE_ADRESSE` | mit Microsoft | Adresse von Uplift, z. B. `https://uplift-test.rs-europa.com`. Für Einladungslinks und die Rückkehr von Microsoft; im Betrieb Pflicht, sobald `MS_ANMELDUNG_TENANTS` gesetzt ist. |
+| `PIXXIO_URL` | für die Übernahme | Adresse des pixx.io-Mediaspace, z. B. `https://gourmetscouts-rs-europa.pixxio.media`. Siehe [pixxio.md](pixxio.md). |
+| `PIXXIO_API_KEY` | für die Übernahme | API-Schlüssel aus pixx.io (Einstellungen → Verwaltung → API). Nach der Übernahme kann er wieder raus. |
 | `PORT` | nein | Standard 3000. |
 
 ## Dateien

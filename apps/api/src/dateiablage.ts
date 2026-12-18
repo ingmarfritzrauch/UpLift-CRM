@@ -149,6 +149,37 @@ export async function empfangen(req: Request, max: number): Promise<Empfangen> {
   return { pfad, groesse, sha256: hash.digest('hex'), anfang: Buffer.concat(anfang).subarray(0, 64) };
 }
 
+/**
+ * Wie empfangen, aber aus einem Web-Datenstrom (z. B. fetch-Antwort beim Abruf aus pixx.io). Wirft einen Fehler mit
+ * verständlichem Text, wenn die Datei leer oder größer als max ist.
+ */
+export async function stromEmpfangen(strom: ReadableStream<Uint8Array>, max: number): Promise<Empfangen> {
+  const tmp = join(ablageVerzeichnis(), 'tmp');
+  await mkdir(tmp, { recursive: true });
+  const pfad = join(tmp, randomBytes(12).toString('hex'));
+  const hash = createHash('sha256');
+  const anfang: Buffer[] = [];
+  let groesse = 0;
+  const f = await open(pfad, 'w', 0o600);
+  try {
+    for await (const roh of strom as unknown as AsyncIterable<Uint8Array>) {
+      const stueck = Buffer.from(roh.buffer, roh.byteOffset, roh.byteLength);
+      if (groesse < 64) anfang.push(stueck.subarray(0, 64 - groesse));
+      groesse += stueck.length;
+      if (groesse > max) throw new PayloadTooLargeException(`Die Datei ist zu groß (höchstens ${Math.round(max / 1024 ** 3)} GB).`);
+      hash.update(stueck);
+      await f.write(stueck);
+    }
+  } catch (e) {
+    await f.close();
+    await rm(pfad, { force: true });
+    throw e;
+  }
+  await f.close();
+  if (!groesse) { await rm(pfad, { force: true }); throw new BadRequestException('Die Datei ist leer.'); }
+  return { pfad, groesse, sha256: hash.digest('hex'), anfang: Buffer.concat(anfang).subarray(0, 64) };
+}
+
 /** Zwischendatei in die Ablage legen (gleicher Inhalt liegt nur einmal da). */
 export async function ablegen(e: Empfangen) {
   const ziel = ablagePfad(e.sha256);
