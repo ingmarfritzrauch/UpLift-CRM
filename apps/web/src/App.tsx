@@ -4,6 +4,8 @@ import { Anmeldeseite, ausAdresse, Einladungsseite, MeinZugangDialog } from './A
 import { Firmenkarte } from './Firmenkarte';
 import { Belege } from './Belege';
 import { Budget } from './Budget';
+import { MeinBudget } from './MeinBudget';
+import { Glocke } from './Glocke';
 import { Dashboard } from './Dashboard';
 import { Firmenliste, NeueFirma } from './Firmenliste';
 import { Projektkarte, Projektliste } from './Projekte';
@@ -18,7 +20,7 @@ import { Verkostungen } from './Verkostungen';
 
 type Ansicht = { art: 'liste' } | { art: 'tagebuch' } | { art: 'firma'; id: string; personId?: string }
   | { art: 'dashboard' } | { art: 'projekte' } | { art: 'projekt'; id: string }
-  | { art: 'belege'; reiter?: 'offen' | 'fehlt' } | { art: 'budget' } | { art: 'studio' } | { art: 'verkostungen' } | { art: 'einstellungen'; reiter?: string }
+  | { art: 'belege'; reiter?: 'offen' | 'fehlt' } | { art: 'budget' } | { art: 'meinbudget' } | { art: 'studio' } | { art: 'verkostungen' } | { art: 'einstellungen'; reiter?: string }
   | { art: 'verkaeufe' } | { art: 'verkauf'; id: string } | { art: 'anfragen' } | { art: 'anfrage'; id: string };
 
 /** Menüpunkte: [Bereich, Name, schon umgesetzt]. Untermenüpunkte stehen in GRUPPEN unter ihrer Überschrift. */
@@ -31,6 +33,7 @@ const NAVIGATOR: [string, string, boolean][] = [
   ['projekt', 'Projekt', true],
   ['belege', 'Belege', true],
   ['budget', 'Budget', true],
+  ['meinbudget', 'Mein Budget', true],
   ['studio', 'Studio', true],
   ['verkostungen', 'Verkostungen', true],
   ['anfragen', 'Anfragen', true],
@@ -44,7 +47,7 @@ const gruppeVon = (k: string) => GRUPPEN.find(([, ks]) => ks.includes(k));
 
 function ansichtFuer(k: string): Ansicht {
   return k === 'tagebuch' ? { art: 'tagebuch' } : k === 'dashboard' ? { art: 'dashboard' } : k === 'projekt' ? { art: 'projekte' }
-    : k === 'belege' ? { art: 'belege' } : k === 'budget' ? { art: 'budget' } : k === 'studio' ? { art: 'studio' } : k === 'verkostungen' ? { art: 'verkostungen' }
+    : k === 'belege' ? { art: 'belege' } : k === 'budget' ? { art: 'budget' } : k === 'meinbudget' ? { art: 'meinbudget' } : k === 'studio' ? { art: 'studio' } : k === 'verkostungen' ? { art: 'verkostungen' }
     : k === 'einstellungen' ? { art: 'einstellungen' } : k === 'verkauf' ? { art: 'verkaeufe' } : k === 'anfragen' ? { art: 'anfragen' }
     : { art: 'liste' };
 }
@@ -140,11 +143,12 @@ function Crm({ testbetrieb, onAbmelden }: { testbetrieb: boolean; onAbmelden: ()
   const darfAnlegen = mandant?.rolle && mandant.rolle !== 'leser';
   const bereich = ansicht.art === 'tagebuch' ? 'tagebuch' : ansicht.art === 'dashboard' ? 'dashboard'
     : ansicht.art === 'projekte' || ansicht.art === 'projekt' ? 'projekt' : ansicht.art === 'belege' ? 'belege'
-    : ansicht.art === 'budget' ? 'budget' : ansicht.art === 'studio' ? 'studio' : ansicht.art === 'verkostungen' ? 'verkostungen' : ansicht.art === 'einstellungen' ? 'einstellungen'
+    : ansicht.art === 'budget' ? 'budget' : ansicht.art === 'meinbudget' ? 'meinbudget' : ansicht.art === 'studio' ? 'studio' : ansicht.art === 'verkostungen' ? 'verkostungen' : ansicht.art === 'einstellungen' ? 'einstellungen'
     : ansicht.art === 'verkaeufe' || ansicht.art === 'verkauf' ? 'verkauf' : ansicht.art === 'anfragen' || ansicht.art === 'anfrage' ? 'anfragen' : 'firma';
   /** Menüpunkte, die der Benutzer im aktiven Mandanten sieht (Rolle und persönliche Ausnahmen, verwaltet unter Einstellungen). */
-  const navigator = NAVIGATOR.filter(([k]) => !mandant?.menue || mandant.menue.includes(k));
-  const ausgeblendet = !!mandant?.menue && ansicht.art !== 'firma' && !mandant.menue.includes(bereich);
+  // „Mein Budget“ sieht jeder: dort steht nur der eigene Anteil an Projektbudgets.
+  const navigator = NAVIGATOR.filter(([k]) => k === 'meinbudget' || !mandant?.menue || mandant.menue.includes(k));
+  const ausgeblendet = !!mandant?.menue && ansicht.art !== 'firma' && bereich !== 'meinbudget' && !mandant.menue.includes(bereich);
   useEffect(() => {
     if (!ausgeblendet) return;
     const erster = navigator.find(([, , aktiv]) => aktiv);
@@ -181,6 +185,8 @@ function Crm({ testbetrieb, onAbmelden }: { testbetrieb: boolean; onAbmelden: ()
         </div>
         {mandant && <Suche key={ich!.id} mandant={mandant} onOeffnen={oeffnen} />}
         {darfAnlegen && <button className="btn pri" onClick={() => setNeu(true)}>+ Firma</button>}
+        {mandant && <Glocke key={`${ich!.id}-${mandant.id}`} mandant={mandant} melden={melden}
+          onGebucht={() => { if (ansicht.art === 'meinbudget') setStand((x) => x + 1); }} />}
         {ich && <Hilfe ichId={ich.id} mandantName={mandant?.name ?? ''}
           bereichName={(NAVIGATOR.find(([k]) => k === bereich)?.[1] ?? bereich) + (ansicht.art === 'firma' || ansicht.art === 'projekt' || ansicht.art === 'verkauf' || ansicht.art === 'anfrage' ? ' (ein Datensatz ist geöffnet)' : '')} />}
         {testbetrieb && testbenutzer() && (
@@ -248,6 +254,7 @@ function Crm({ testbetrieb, onAbmelden }: { testbetrieb: boolean; onAbmelden: ()
             <Budget key={`${ich!.id}-${mandant.id}`} mandant={mandant} melden={melden}
               onProjekt={(id) => setAnsicht({ art: 'projekt', id })} onBelege={(reiter) => setAnsicht({ art: 'belege', reiter })} />
           )}
+          {mandant && ansicht.art === 'meinbudget' && <MeinBudget key={`${ich!.id}-${mandant.id}-${stand}`} mandant={mandant} melden={melden} />}
           {mandant && ansicht.art === 'studio' && <Studio key={`${ich!.id}-${mandant.id}`} ich={ich!} mandant={mandant} melden={melden}
             onEinstellungen={() => setAnsicht({ art: 'einstellungen' })} />}
           {mandant && ansicht.art === 'einstellungen' && <Einstellungen key={`${ich!.id}-${mandant.id}-${ansicht.reiter ?? ''}`} mandant={mandant} melden={melden}

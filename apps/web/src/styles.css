@@ -446,3 +446,51 @@ th.smiley-sp, td.smiley-sp { width: 26px; padding-right: 0; text-align: center; 
 .betreuung-regeln .typen { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .betreuung-regeln form.zeile { display: flex; gap: 8px; margin-top: 10px; }
 .betreuung-regeln form.zeile input { min-width: 240px; }
+
+/* ---------------------------------------------------------------- Budgetanteile und „Mein Budget“ (fürs Handy) */
+.ampel { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--mu); vertical-align: -1px; flex: none; }
+.ampel.gruen { background: #2e9e57; } .ampel.gelb { background: #e0a100; } .ampel.rot { background: #d33a2c; }
+.anteil-ein { width: 100px; text-align: right; }
+.meinbudget { max-width: 760px; }
+.mb-knoepfe { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 6px 0 12px; }
+.btn.gross { padding: 14px 12px; font-size: 15px; border-radius: 12px; }
+.mb-hinweis { margin: 0 0 8px; padding: 10px 12px; border-radius: 10px; font-size: 14px; background: #fff4d6; color: #6b4b00; }
+.mb-hinweis.rot { background: #fde4e1; color: #8a1f14; }
+@media (prefers-color-scheme: dark) { .mb-hinweis { background: #3a2f10; color: #f3d48a; } .mb-hinweis.rot { background: #3d1a16; color: #f4b1a8; } }
+.mb-projekte { display: grid; gap: 10px; }
+.mb-projekt { display: grid; gap: 8px; margin: 0; border-left: 5px solid var(--mu); }
+.mb-projekt.gruen { border-left-color: #2e9e57; } .mb-projekt.gelb { border-left-color: #e0a100; } .mb-projekt.rot { border-left-color: #d33a2c; }
+.mb-kopf { display: flex; gap: 10px; align-items: center; } .mb-kopf > div:nth-child(2) { flex: 1; min-width: 0; }
+.mb-prozent { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mb-zahlen { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.mb-zahlen dt { font-size: 12px; color: var(--mu); } .mb-zahlen dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mb-zahlen dd.gut { color: var(--gut); } .mb-zahlen dd.warn { color: var(--rot); }
+.mb-kleinknoepfe { display: flex; gap: 16px; }
+.mb-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.mb-liste li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; background: var(--pn); border-radius: 10px; padding: 10px 12px; }
+.mb-liste li.warn { box-shadow: inset 3px 0 0 var(--rot); }
+.mb-betrag { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mb-aktionen { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 560px) {
+  .mb-knoepfe { grid-template-columns: 1fr; }
+  .mb-zahlen { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mb-liste li { grid-template-columns: minmax(0, 1fr) auto; }
+  .mb-liste li .mb-aktionen { grid-column: 1 / -1; justify-content: flex-start; }
+}
+
+/* ---------------------------------------------------------------- Glocke: weitergeleitete Rechnungen */
+.glocke { position: relative; }
+.glockenknopf { position: relative; background: none; border: 0; font-size: 19px; cursor: pointer; padding: 4px 6px; border-radius: 8px; }
+.glockenknopf:hover { background: var(--pn); }
+.glockenknopf b { position: absolute; top: -2px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: #d33a2c; color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+.glockenfeld { position: absolute; right: 0; top: 40px; width: min(420px, calc(100vw - 16px)); max-height: 75vh; overflow: auto; z-index: 60; background: var(--bg, #fff);
+  border: 1px solid var(--li, #ddd); border-radius: 14px; box-shadow: 0 12px 32px rgba(0, 0, 0, .18); padding: 10px; display: grid; gap: 10px; }
+.gl-kopf { display: flex; justify-content: space-between; align-items: center; }
+.gl-eintrag { background: var(--pn); border-radius: 10px; padding: 10px; display: grid; gap: 6px; }
+.gl-vorschlag, .gl-frage { margin: 0; font-size: 14px; } .gl-frage { font-style: italic; }
+.gl-antwort { display: flex; gap: 6px; } .gl-antwort input { flex: 1; min-width: 0; }
+.gl-form { display: grid; gap: 6px; } .gl-form label { display: grid; gap: 2px; font-size: 13px; }
+.gl-art { display: flex; gap: 4px; } .gl-art button { flex: 1; padding: 6px; border-radius: 8px; border: 1px solid var(--li, #ccc); background: none; cursor: pointer; }
+.gl-art button[aria-pressed="true"] { background: var(--mc); color: #fff; border-color: var(--mc); }
+@media (max-width: 560px) { .glockenfeld { position: fixed; left: 8px; right: 8px; top: 56px; width: auto; } }
+.gl-eintrag > .lnk { justify-self: start; }
