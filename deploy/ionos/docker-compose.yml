@@ -36,6 +36,8 @@ services:
       MS_CLIENT_ID: ${MS_CLIENT_ID:-}
       MS_CLIENT_SECRET: ${MS_CLIENT_SECRET:-}
       MS_ANMELDUNG_TENANTS: ${MS_ANMELDUNG_TENANTS:-}
+      PIXXIO_URL: ${PIXXIO_URL:-}
+      PIXXIO_API_KEY: ${PIXXIO_API_KEY:-}
       OEFFENTLICHE_ADRESSE: ${OEFFENTLICHE_ADRESSE:-}
     volumes:
       # Große Studio-Dateien (über 25 MB, z. B. Filme). Gehört in die Sicherung des Servers (Snapshot), nicht in den pg_dump.
