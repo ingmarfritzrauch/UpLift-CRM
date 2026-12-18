@@ -33,7 +33,11 @@ type Zaehler = { gesamt: number | null; geprueft: number; neu: number; aktualisi
 /** Laufende Übernahmen in diesem Prozess (Lauf-ID → abbrechen?). */
 const laufend = new Map<string, { abbrechen: boolean }>();
 const MELDUNGEN_MAX = 50;
-const GLEICHZEITIG = 3;
+/**
+ * Downloads gleichzeitig (PIXXIO_PARALLEL, Standard 1). Mehrere parallele Downloads brachten Node (undici) im Test hinter einem
+ * Proxy zum Absturz; einzeln ist es stabil und für eine einmalige Übernahme schnell genug.
+ */
+const gleichzeitig = () => Math.min(4, Math.max(1, Number(process.env.PIXXIO_PARALLEL) || 1));
 
 async function darf(c: PoolClient, m: string) {
   if (!(await c.query('select app.darf_loeschen($1) as ok', [m])).rows[0].ok) {
@@ -127,7 +131,7 @@ export class PixxioController {
     const felderListe = felderMitBeispiel(seite.dateien);
     // Ohne gewähltes Feld: ein Feld vorschlagen, das nach Artikelnummer klingt, und die Vorschau damit zeigen.
     const vorschlag = e.artikel_feld ? null
-      : felderListe.find((f) => f.gefuellt && /artikel|art\.?\s*-?nr|sku|ean/i.test(f.name))?.name ?? null;
+      : (felderListe.filter((f) => /artikel|art\.?\s*-?nr|sku|ean/i.test(f.name)).sort((a, b) => b.gefuellt - a.gefuellt)[0]?.name ?? null);
     if (vorschlag) e.artikel_feld = vorschlag;
     const ids = seite.dateien.map((d) => d.id);
     const da = new Set<number>(await this.db.alsBenutzer(b, async (c) =>
@@ -207,9 +211,10 @@ export class PixxioController {
         const s = await pixxioDateien(e.ordner_id, cursor);
         if (erste) { z.gesamt = s.anzahl; erste = false; }
         cursor = s.cursor && s.dateien.length ? s.cursor : null;
-        for (let i = 0; i < s.dateien.length; i += GLEICHZEITIG) {
+        const n = gleichzeitig();
+        for (let i = 0; i < s.dateien.length; i += n) {
           if (laufend.get(lauf)?.abbrechen) { await sichern('abgebrochen'); return; }
-          await Promise.all(s.dateien.slice(i, i + GLEICHZEITIG).map(async (d) => {
+          await Promise.all(s.dateien.slice(i, i + n).map(async (d) => {
             try {
               const ergebnis = await this.datei(b, m, d, e);
               z[ergebnis.art]++;

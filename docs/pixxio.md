@@ -9,7 +9,7 @@ Uplift holt die Bilder, Videos und PDFs aus pixx.io über die offizielle API und
 | Beschreibung | Beschreibung |
 | Urheber (creator) | Urheber |
 | Schlagwörter | Schlagwörter |
-| ein Metadatenfeld nach Wahl, z. B. „Artikelnummer“ (mehrere durch Komma oder Semikolon) | Artikelnummern; ist das Feld leer, die Ziffern am Anfang des Dateinamens wie beim Hochladen |
+| ein Metadatenfeld nach Wahl, z. B. „Artikelnummer“ (mehrere durch Komma oder Semikolon) | Artikelnummern (nur aus diesem Feld; Ziffern im Dateinamen sind in pixx.io oft Bildnummern) |
 | Lizenzfreigaben mit Ablaufdatum | Lizenzen (eine je Freigabe und Ablaufdatum, „Aus pixx.io übernommen“) |
 
 Dateien **ohne** Lizenzfreigabe wären in Uplift gesperrt (ohne gültige Lizenz kein Shop, keine NAV-Schnittstelle). Dafür lässt sich
