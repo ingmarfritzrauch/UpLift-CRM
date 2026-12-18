@@ -8,6 +8,7 @@ import './einstellungen.css';
 import { Menue } from './Menue';
 import { Briefbogen } from './Briefbogen';
 import { SharePoint } from './SharePoint';
+import { Pixxio } from './Pixxio';
 import { MailLink } from './Links';
 import { MarkenVerwaltung } from './Marken';
 import { BetreuungRegeln } from './Betreuung';
@@ -16,7 +17,7 @@ import './anmeldung.css';
 
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion fehlgeschlagen');
 const zeit = (s: string | null) => (s ? new Date(s).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–');
-type Reiter = 'shop' | 'einbindung' | 'nutzung' | 'externe' | 'schnittstelle' | 'verkostungen' | 'marken' | 'briefbogen' | 'sharepoint' | 'betreuung' | 'menue' | 'konten';
+type Reiter = 'shop' | 'einbindung' | 'nutzung' | 'externe' | 'schnittstelle' | 'verkostungen' | 'marken' | 'briefbogen' | 'sharepoint' | 'pixxio' | 'betreuung' | 'menue' | 'konten';
 
 /**
  * Einstellungen je Mandant: Medien-Shop (Aussehen, Kollektionen, Einbindung in die eigene Website), Nutzungslizenz und Downloads,
@@ -47,6 +48,7 @@ export function Einstellungen({ mandant, melden, onMenueGeaendert, start }: {
     ['shop', 'Medien-Shop'], ['einbindung', 'Einbindung in die Website'], ['nutzung', 'Nutzungslizenz & Downloads'],
     ['externe', 'Externe & Portal'], ...(medien?.rechte.schnittstelle ? [['schnittstelle', 'Schnittstelle (NAV)'] as [Reiter, string]] : []),
     ['verkostungen', 'Verkostungen auf der Website'], ['marken', 'Marken'], ['briefbogen', 'Briefbogen & Fußzeile'], ['sharepoint', 'Belege in SharePoint'],
+    ...(mandant.rolle === 'mandantenleiter' || mandant.rolle === 'administrator' ? [['pixxio', 'Übernahme aus pixx.io'] as [Reiter, string]] : []),
     ...(mandant.rolle === 'administrator' ? [['betreuung', 'SaInt'] as [Reiter, string]] : []),
     ...(mandant.rolle === 'mandantenleiter' || mandant.rolle === 'administrator' ? [['menue', 'Menüpunkte, Rechte & Benutzer'] as [Reiter, string]] : []),
     ...(mandant.rolle === 'administrator' ? [['konten', 'Konten & Anmeldung'] as [Reiter, string]] : []),
@@ -73,6 +75,7 @@ export function Einstellungen({ mandant, melden, onMenueGeaendert, start }: {
           {reiter === 'verkostungen' && <VerkostungenWebsite mandant={mandant} melden={melden} />}
           {reiter === 'briefbogen' && <Briefbogen mandant={mandant} melden={melden} />}
           {reiter === 'sharepoint' && <SharePoint mandant={mandant} melden={melden} />}
+          {reiter === 'pixxio' && <Pixxio mandant={mandant} lizenzen={lizenzen} melden={melden} />}
           {reiter === 'betreuung' && <BetreuungRegeln mandantId={mandant.id} melden={melden} />}
           {reiter === 'konten' && <Konten mandant={mandant} melden={melden} />}
           {reiter === 'menue' && <Menue mandant={mandant} melden={melden} onGeaendert={onMenueGeaendert} />}

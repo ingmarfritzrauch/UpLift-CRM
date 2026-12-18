@@ -24,6 +24,7 @@ import { MarkenController } from './marken.controller';
 import { ZusammenarbeitController } from './zusammenarbeit.controller';
 import { HilfeController } from './hilfe.controller';
 import { SharepointController } from './sharepoint.controller';
+import { PixxioController } from './pixxio.controller';
 import { BetreuungController } from './betreuung.controller';
 import { AnmeldungController, KontenController, MeinZugangController } from './anmeldung.controller';
 
@@ -39,7 +40,7 @@ class GesundheitController {
   controllers: [BriefbogenController, GesundheitController, StammController, FirmenController, TagebuchController, ProjekteController, AktivitaetDateienController, AnfragenController, VerkaeufeController, MarketingController, BelegeController,
     BudgetController, StudioController, MenueController, ExportController, SchnittstelleDokuController, SchnittstelleController, ExternController, PortalOeffentlichController, PortalController, PortalSeiteController,
     WebsiteOeffentlichController, WebsiteController, MarkenController, ZusammenarbeitController, HilfeController, BetreuungController,
-    SharepointController, AnmeldungController, MeinZugangController, KontenController],
+    SharepointController, AnmeldungController, MeinZugangController, KontenController, PixxioController],
   providers: [DbService, AuthGuard, BereichGuard, ApiSchluesselGuard, PortalGuard],
 })
 export class AppModule {}
