@@ -4,12 +4,12 @@ import {
 import type { PoolClient } from 'pg';
 import { AuthGuard, BenutzerId } from './auth';
 import { Bereich } from './bereich';
-import { ablageAufraeumen, ablegen, MEDIUM_GROSS_MAX, mediumTyp, stromEmpfangen, verwerfen } from './dateiablage';
+import { ablageAufraeumen, ablegen, KLEIN_MAX, MEDIUM_GROSS_MAX, mediumTyp, stromEmpfangen, verwerfen } from './dateiablage';
 import { DbService } from './db.service';
 import { felder, uuid } from './eingabe';
 import {
-  alsMedium, dateiName, felderMitBeispiel, lizenzenAus, pixxioAdresse, pixxioBereit, PixxioDatei, pixxioDateien, pixxioOrdner,
-  pixxioOriginal,
+  alsMedium, dateiName, felderMitBeispiel, lizenzenAus, pixxioAdresse, pixxioBereit, pixxioDaten, PixxioDatei, pixxioDateien, pixxioDokument,
+  pixxioOrdner, pixxioOriginal,
 } from './pixxio';
 
 /**
@@ -145,7 +145,7 @@ export class PixxioController {
       geprueft: seite.dateien.length,
       beispiele: seite.dateien.slice(0, 12).map((d) => ({
         pixxio_id: d.id, ordner: d.directory?.path ?? null, groesse: d.fileSize ?? null, schon_da: da.has(d.id),
-        ...alsMedium(d, e.artikel_feld), lizenzen: lizenzenAus(d).map((l) => l.bezeichnung),
+        ...alsMedium(d, e.artikel_feld), lizenzen: lizenzenAus(d).map((l) => l.bezeichnung), zusatz: pixxioDaten(d),
       })),
     };
   }
@@ -242,7 +242,17 @@ export class PixxioController {
     Promise<{ art: 'neu' | 'aktualisiert' | 'unveraendert' | 'uebersprungen'; bytes: number; grund?: string }> {
     if (!Number.isSafeInteger(d.id)) return { art: 'uebersprungen', bytes: 0, grund: 'ohne ID' };
     const w = alsMedium(d, e.artikel_feld);
+    const zusatz = JSON.stringify(pixxioDaten(d));
     const lizenzen = lizenzenAus(d);
+    try {
+      return await this.dateiUebernehmen(b, m, d, e, w, zusatz, lizenzen);
+    } finally {
+      await this.lizenzDokumente(b, m, lizenzen);
+    }
+  }
+
+  private async dateiUebernehmen(b: string, m: string, d: PixxioDatei, e: Einstellung, w: ReturnType<typeof alsMedium>, zusatz: string,
+    lizenzen: ReturnType<typeof lizenzenAus>): Promise<{ art: 'neu' | 'aktualisiert' | 'unveraendert' | 'uebersprungen'; bytes: number; grund?: string }> {
     const vorhanden = await this.db.alsBenutzer(b, async (c) => (await c.query(
       'select id, sha256, pixxio_md5 from app.medium where mandant_id = $1 and pixxio_id = $2', [m, d.id])).rows[0] as
       { id: string; sha256: string; pixxio_md5: string | null } | undefined);
@@ -251,10 +261,10 @@ export class PixxioController {
     if (vorhanden && (!d.md5sum || d.md5sum === vorhanden.pixxio_md5)) {
       const geaendert = await this.db.alsBenutzer(b, async (c) => {
         const r = await c.query(
-          `update app.medium set titel = $2, beschreibung = $3, urheber = $4, artikelnummern = $5, schlagwoerter = $6
-           where id = $1 and (titel, coalesce(beschreibung, ''), coalesce(urheber, ''), artikelnummern, schlagwoerter)
-             is distinct from ($2, coalesce($3, ''), coalesce($4, ''), app.liste_normal($5), app.liste_normal($6))`,
-          [vorhanden.id, w.titel, w.beschreibung, w.urheber, w.artikelnummern, w.schlagwoerter]);
+          `update app.medium set titel = $2, beschreibung = $3, urheber = $4, artikelnummern = $5, schlagwoerter = $6, pixxio_daten = $7
+           where id = $1 and (titel, coalesce(beschreibung, ''), coalesce(urheber, ''), artikelnummern, schlagwoerter, pixxio_daten)
+             is distinct from ($2, coalesce($3, ''), coalesce($4, ''), app.liste_normal($5), app.liste_normal($6), $7::jsonb)`,
+          [vorhanden.id, w.titel, w.beschreibung, w.urheber, w.artikelnummern, w.schlagwoerter, zusatz]);
         const l = await this.lizenzen(c, m, vorhanden.id, lizenzen, e.standard_lizenz);
         return !!r.rowCount || l;
       });
@@ -277,9 +287,9 @@ export class PixxioController {
       await this.db.alsBenutzer(b, async (c) => {
         await c.query(
           `update app.medium set datei_name = $2, mime_typ = $3, groesse = $4, sha256 = $5, inhalt = null, ablage = true, pixxio_md5 = $6,
-             titel = $7, beschreibung = $8, urheber = $9, artikelnummern = $10, schlagwoerter = $11 where id = $1`,
+             titel = $7, beschreibung = $8, urheber = $9, artikelnummern = $10, schlagwoerter = $11, pixxio_daten = $12 where id = $1`,
           [vorhanden.id, w.datei_name, typ, empf.groesse, empf.sha256, d.md5sum ?? null, w.titel, w.beschreibung, w.urheber,
-            w.artikelnummern, w.schlagwoerter]);
+            w.artikelnummern, w.schlagwoerter, zusatz]);
         await this.lizenzen(c, m, vorhanden.id, lizenzen, e.standard_lizenz);
       });
       if (vorhanden.sha256 !== empf.sha256) await ablageAufraeumen(this.db, vorhanden.sha256);
@@ -294,9 +304,10 @@ export class PixxioController {
       await this.db.alsBenutzer(b, async (c) => {
         await c.query(
           `update app.medium set pixxio_id = $2, pixxio_md5 = $3, artikelnummern = artikelnummern || $4::text[],
-             schlagwoerter = schlagwoerter || $5::text[], beschreibung = coalesce(beschreibung, $6), urheber = coalesce(urheber, $7)
+             schlagwoerter = schlagwoerter || $5::text[], beschreibung = coalesce(beschreibung, $6), urheber = coalesce(urheber, $7),
+             pixxio_daten = $8
            where id = $1`,
-          [gleich.id, d.id, d.md5sum ?? null, w.artikelnummern, w.schlagwoerter, w.beschreibung, w.urheber]);
+          [gleich.id, d.id, d.md5sum ?? null, w.artikelnummern, w.schlagwoerter, w.beschreibung, w.urheber, zusatz]);
         await this.lizenzen(c, m, gleich.id, lizenzen, e.standard_lizenz);
       });
       return { art: 'aktualisiert', bytes: 0 };
@@ -307,14 +318,36 @@ export class PixxioController {
       await this.db.alsBenutzer(b, async (c) => {
         const { rows } = await c.query(
           `insert into app.medium (mandant_id, titel, datei_name, mime_typ, groesse, sha256, ablage, artikelnummern, schlagwoerter,
-             beschreibung, urheber, pixxio_id, pixxio_md5)
-           values ($1, $2, $3, $4, $5, $6, true, $7, $8, $9, $10, $11, $12) returning id`,
+             beschreibung, urheber, pixxio_id, pixxio_md5, pixxio_daten)
+           values ($1, $2, $3, $4, $5, $6, true, $7, $8, $9, $10, $11, $12, $13) returning id`,
           [m, w.titel, w.datei_name, typ, empf.groesse, empf.sha256, w.artikelnummern, w.schlagwoerter, w.beschreibung, w.urheber,
-            d.id, d.md5sum ?? null]);
+            d.id, d.md5sum ?? null, zusatz]);
         await this.lizenzen(c, m, rows[0].id, lizenzen, e.standard_lizenz);
       });
     } catch (f) { await ablageAufraeumen(this.db, empf.sha256); throw f; }
     return { art: 'neu', bytes: empf.groesse };
+  }
+
+  /** Dokumente an Lizenzfreigaben einmal in die Dateiablage holen (fehlt eins, versucht es der nächste Lauf erneut). */
+  private async lizenzDokumente(b: string, m: string, liste: ReturnType<typeof lizenzenAus>) {
+    for (const l of liste) {
+      if (!l.datei_url) continue;
+      const offen = await this.db.alsBenutzer(b, async (c) => (await c.query(
+        'select id from app.lizenz where mandant_id = $1 and pixxio_schluessel = $2 and datei_sha256 is null', [m, l.schluessel])).rows[0]);
+      if (!offen) continue;
+      try {
+        const res = await pixxioDokument(l.datei_url);
+        const empf = await stromEmpfangen(res.body!, KLEIN_MAX * 4);
+        const name = l.datei_name ?? 'Lizenz.pdf';
+        let typ = 'application/octet-stream';
+        try { typ = mediumTyp(name, res.headers.get('content-type') ?? undefined, empf.anfang); } catch { /* unbekannter Typ: als Download */ }
+        await ablegen(empf);
+        await this.db.alsBenutzer(b, (c) => c.query(
+          'update app.lizenz set datei_name = $2, datei_mime = $3, datei_sha256 = $4 where id = $1', [offen.id, name, typ, empf.sha256]));
+      } catch (f) {
+        this.log.warn(`Lizenzdokument ${l.schluessel}: ${f instanceof Error ? f.message : String(f)}`);
+      }
+    }
   }
 
   /**

@@ -18,6 +18,7 @@ export const pixxioAdresse = (env = process.env) => (env.PIXXIO_URL ?? '').trim(
 const DATEI_FELDER = [
   'id', 'fileName', 'fileExtension', 'fileSize', 'fileType', 'md5sum', 'subject', 'description', 'creator', 'keywords',
   'directory', 'metadataFields', 'licenseReleases', 'isArchived', 'isDownloadLocked', 'modifyDate',
+  'staticCollections', 'location', 'rating', 'modelReleases', 'propertyReleases', 'createDate', 'uploadDate',
 ];
 
 export type PixxioDatei = {
@@ -33,7 +34,14 @@ export type PixxioDatei = {
   keywords?: string[];
   directory?: { id?: number; name?: string; path?: string };
   metadataFields?: Record<string, { name?: string; value?: unknown; type?: string; editType?: string }>;
-  licenseReleases?: { expires?: string; licenseRelease?: { id?: number; name?: string; license?: { provider?: string } } }[];
+  licenseReleases?: { expires?: string | null; licenseRelease?: { id?: number; name?: string; license?: { provider?: string }; fileName?: string; fileURL?: string } }[];
+  modelReleases?: { expires?: string | null; modelRelease?: { id?: number; name?: string; model?: { firstName?: string; lastName?: string } } }[];
+  propertyReleases?: { expires?: string | null; propertyRelease?: { id?: number; name?: string } }[];
+  staticCollections?: { id?: number; name?: string }[];
+  location?: { address?: string; latitude?: number; longitude?: number } | null;
+  rating?: number | null;
+  createDate?: string;
+  uploadDate?: string;
   isArchived?: boolean;
   isDownloadLocked?: boolean;
   modifyDate?: string;
@@ -100,8 +108,12 @@ export async function pixxioDateien(ordnerId: number | null, cursor: string | nu
     showFiles: true, pageSize, pageCursor: cursor ?? undefined, responseFields: DATEI_FELDER, filter,
     // Ohne diese Angaben liefert pixx.io bei Ordner und Lizenzfreigabe nur die ID.
     directoryResponseFields: ['id', 'name', 'path'],
-    licenseReleasesResponseFields: ['id', 'name', 'license'],
+    licenseReleasesResponseFields: ['id', 'name', 'license', 'fileName', 'fileURL'],
     licensesResponseFields: ['id', 'provider'],
+    modelReleasesResponseFields: ['id', 'name', 'model'],
+    modelsResponseFields: ['id', 'firstName', 'lastName'],
+    propertyReleasesResponseFields: ['id', 'name'],
+    staticCollectionsResponseFields: ['id', 'name'],
   });
   return { dateien: d.files ?? [], cursor: d.cursor ?? null, anzahl: d.quantity ?? null, ungefaehr: d.quantityType === 'gte' };
 }
@@ -122,6 +134,16 @@ export async function pixxioOriginal(id: number): Promise<Response> {
   }
   const text = d?.errormessage ?? d?.errorMessage;
   throw new BadGatewayException(`Download aus pixx.io fehlgeschlagen (${res.status})${text ? `: ${String(text).slice(0, 200)}` : ''}.`);
+}
+
+/** Dokument an einer Lizenzfreigabe (Adresse aus fileURL, gleicher Mediaspace, mit Schlüssel). */
+export async function pixxioDokument(url: string): Promise<Response> {
+  const voll = url.startsWith('http') ? url : `${pixxioAdresse()}${url}`;
+  if (new URL(voll).origin !== new URL(pixxioAdresse()).origin) throw new BadGatewayException('Dokument liegt nicht im Mediaspace.');
+  const res = await fetch(voll, { headers: { authorization: `Bearer ${process.env.PIXXIO_API_KEY}` } })
+    .catch(() => { throw new BadGatewayException('Dokument aus pixx.io nicht erreichbar.'); });
+  if (!res.ok) { await res.body?.cancel(); throw new BadGatewayException(`Dokument aus pixx.io nicht ladbar (${res.status}).`); }
+  return res;
 }
 
 // ---------------------------------------------------------------- Umsetzung der Metadaten
@@ -180,15 +202,45 @@ export function alsMedium(d: PixxioDatei, artikelFeld: string | null) {
     titel: titel.slice(0, 200),
     datei_name: name,
     beschreibung: kurz(d.description, 4000),
-    urheber: kurz(d.creator, 200),
+    // Urheber aus pixx.io, sonst der IPTC-Copyright-Vermerk
+    urheber: kurz(d.creator, 200) ?? kurz(feldWert(d, 'CopyrightNotice'), 200),
     artikelnummern: artikel.filter((x) => x.length <= 100).slice(0, 100),
     schlagwoerter: [...new Set((d.keywords ?? []).map((k) => String(k).trim()).filter((k) => k && k.length <= 100))].slice(0, 100),
   };
 }
 
+/**
+ * Alles aus pixx.io, was keine eigene Spalte in Studio hat, damit nichts verloren geht: alle gefüllten Metadatenfelder (auch
+ * Auswahlfelder, Copyright), Kollektionen, Ordner, Ort, Bewertung, Model- und Eigentums-Freigaben, Datumsangaben.
+ */
+export function pixxioDaten(d: PixxioDatei) {
+  const felder: Record<string, string> = {};
+  for (const [k, f] of Object.entries(d.metadataFields ?? {})) {
+    const w = text(f?.value);
+    if (w) felder[(f?.name ?? k).trim() || k] = w.slice(0, 2000);
+  }
+  const o: Record<string, unknown> = { id: d.id };
+  if (Object.keys(felder).length) o.felder = felder;
+  const koll = (d.staticCollections ?? []).map((k) => k.name).filter(Boolean);
+  if (koll.length) o.kollektionen = koll;
+  if (d.directory?.path) o.ordner = d.directory.path;
+  if (d.location && (d.location.address || d.location.latitude != null)) o.ort = d.location;
+  if (d.rating) o.bewertung = d.rating;
+  const model = (d.modelReleases ?? []).map((r) => ({
+    name: r.modelRelease?.name ?? [r.modelRelease?.model?.firstName, r.modelRelease?.model?.lastName].filter(Boolean).join(' '), bis: r.expires ?? null,
+  })).filter((r) => r.name);
+  if (model.length) o.model_releases = model;
+  const eigentum = (d.propertyReleases ?? []).map((r) => ({ name: r.propertyRelease?.name, bis: r.expires ?? null })).filter((r) => r.name);
+  if (eigentum.length) o.eigentums_freigaben = eigentum;
+  if (d.createDate) o.erstellt = d.createDate;
+  if (d.uploadDate) o.hochgeladen = d.uploadDate;
+  return o;
+}
+
 /** Lizenzfreigaben einer Datei: je Freigabe und Ablaufdatum eine Uplift-Lizenz. */
 export function lizenzenAus(d: PixxioDatei) {
-  const aus = new Map<string, { schluessel: string; bezeichnung: string; rechteinhaber: string | null; gueltig_bis: string | null }>();
+  const aus = new Map<string, { schluessel: string; bezeichnung: string; rechteinhaber: string | null; gueltig_bis: string | null;
+    datei_url: string | null; datei_name: string | null }>();
   for (const r of d.licenseReleases ?? []) {
     const l = r.licenseRelease;
     if (!l?.id) continue;
@@ -200,6 +252,8 @@ export function lizenzenAus(d: PixxioDatei) {
       bezeichnung: (bis ? `${name} (bis ${bis.split('-').reverse().join('.')})` : name).slice(0, 200),
       rechteinhaber: l.license?.provider?.trim() || null,
       gueltig_bis: bis,
+      datei_url: l.fileURL ?? null,
+      datei_name: l.fileName ? l.fileName.replace(/[\\/\x00-\x1f]/g, '_').slice(0, 200) : null,
     });
   }
   return [...aus.values()];

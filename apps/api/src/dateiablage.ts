@@ -3,6 +3,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdir, open, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import type { Request, Response } from 'express';
 
 /**
@@ -160,22 +162,22 @@ export async function stromEmpfangen(strom: ReadableStream<Uint8Array>, max: num
   const hash = createHash('sha256');
   const anfang: Buffer[] = [];
   let groesse = 0;
-  const f = await open(pfad, 'w', 0o600);
-  try {
-    for await (const roh of strom as unknown as AsyncIterable<Uint8Array>) {
-      const stueck = Buffer.from(roh.buffer, roh.byteOffset, roh.byteLength);
+  // Mit pipeline in eine Datei (Gegendruck wie bei fs-Streams); for-await mit einzelnen Schreibaufrufen brachte undici zum Absturz.
+  const pruefen = new Transform({
+    transform(stueck: Buffer, _k, weiter) {
       if (groesse < 64) anfang.push(stueck.subarray(0, 64 - groesse));
       groesse += stueck.length;
-      if (groesse > max) throw new PayloadTooLargeException(`Die Datei ist zu groß (höchstens ${Math.round(max / 1024 ** 3)} GB).`);
+      if (groesse > max) { weiter(new PayloadTooLargeException(`Die Datei ist zu groß (höchstens ${Math.round(max / 1024 ** 3)} GB).`)); return; }
       hash.update(stueck);
-      await f.write(stueck);
-    }
+      weiter(null, stueck);
+    },
+  });
+  try {
+    await pipeline(Readable.fromWeb(strom as import('node:stream/web').ReadableStream<Uint8Array>), pruefen, createWriteStream(pfad, { mode: 0o600 }));
   } catch (e) {
-    await f.close();
     await rm(pfad, { force: true });
     throw e;
   }
-  await f.close();
   if (!groesse) { await rm(pfad, { force: true }); throw new BadRequestException('Die Datei ist leer.'); }
   return { pfad, groesse, sha256: hash.digest('hex'), anfang: Buffer.concat(anfang).subarray(0, 64) };
 }
