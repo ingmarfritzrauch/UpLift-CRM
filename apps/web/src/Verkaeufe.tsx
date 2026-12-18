@@ -137,7 +137,7 @@ export function Verkaufsliste({ mandant, onOeffnen, melden }: { mandant: Mandant
 export function VerkaeufeTabelle({ zeilen, onOeffnen, fuss }: { zeilen: Verkauf[]; onOeffnen: (id: string) => void; fuss?: React.ReactNode }) {
   return (
     <table className="karten">
-      <thead><tr><th className="smiley-sp" title="Betreuung"></th><th>Titel</th><th>Firma</th><th>Stufe</th><th className="rechts">Umsatz</th><th className="rechts">%</th><th>Abschluss bis</th><th>Verkäufer</th></tr></thead>
+      <thead><tr><th className="smiley-sp" title="SaInt"></th><th>Titel</th><th>Firma</th><th>Stufe</th><th className="rechts">Umsatz</th><th className="rechts">%</th><th>Abschluss bis</th><th>Verkäufer</th></tr></thead>
       <tbody>
         {zeilen.map((v) => (
           <tr key={v.id} onClick={() => onOeffnen(v.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOeffnen(v.id)} className={v.status !== 'offen' ? 'aus' : ''}>

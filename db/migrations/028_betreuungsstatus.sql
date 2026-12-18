@@ -1,4 +1,5 @@
--- Uplift CRM – Betreuungsstatus (Ingmar, 17.12.2026; Logik nach dem Vorbild der Aktivitätsmonitore in SuperOffice)
+-- Uplift CRM – SaInt, der Betreuungsstatus (Ingmar, 17.12.2026; Logik nach dem Vorbild der Aktivitätsmonitore in SuperOffice)
+--   18.12.2026: heißt „SaInt“; die Regeln sehen und ändern nur Administratoren (Einstellungen › SaInt).
 --
 --   Jeder Mandant legt in den Einstellungen fest, ab wie vielen Aktivitäten in welchem Zeitraum eine Firma,
 --   ein Projekt oder ein Verkauf als „gut betreut“, „mittel“ oder „vernachlässigt“ gilt – für Firmen je Kategorie
@@ -32,10 +33,26 @@ create trigger betreuung_regel_protokoll after insert or update or delete on app
   for each row execute function app.protokollieren();
 
 alter table app.betreuung_regel enable row level security;
-create policy lesen on app.betreuung_regel for select using (app.darf_lesen(mandant_id));
-create policy anlegen on app.betreuung_regel for insert with check (app.darf_loeschen(mandant_id));
-create policy aendern on app.betreuung_regel for update using (app.darf_loeschen(mandant_id));
-create policy loeschen on app.betreuung_regel for delete using (app.darf_loeschen(mandant_id));
+create function app.ist_mandant_admin(p_mandant uuid) returns boolean
+  language sql stable as $$ select coalesce(app.rolle_in(p_mandant) = 'administrator', false) $$;
+create policy lesen on app.betreuung_regel for select using (app.ist_mandant_admin(mandant_id));
+create policy anlegen on app.betreuung_regel for insert with check (app.ist_mandant_admin(mandant_id));
+create policy aendern on app.betreuung_regel for update using (app.ist_mandant_admin(mandant_id));
+create policy loeschen on app.betreuung_regel for delete using (app.ist_mandant_admin(mandant_id));
+
+/** Passende Regel für den Status (für alle lesbar, die den Status sehen; die Regeln selbst sehen nur Administratoren). */
+create function app.betreuung_regel_fuer(p_mandant uuid, p_bereich text, p_kategorie text) returns app.betreuung_regel
+  language sql stable security definer set search_path = app, pg_temp
+  as $$
+    select g.* from app.betreuung_regel g
+    where g.mandant_id = p_mandant and g.bereich = p_bereich
+      and (g.kategorie is null or lower(g.kategorie) = lower(btrim(p_kategorie)))
+      and app.darf_lesen(p_mandant)
+    order by g.kategorie is null
+    limit 1
+  $$;
+revoke all on function app.betreuung_regel_fuer(uuid, text, text) from public;
+grant execute on function app.betreuung_regel_fuer(uuid, text, text) to crm_app;
 grant select, insert, update, delete on app.betreuung_regel to crm_app;
 
 -- Vorgabe für alle bestehenden Mandanten: je Bereich eine Regel für alle Kategorien.
@@ -80,11 +97,7 @@ create function app.betreuung(p_bereich text, p_id uuid) returns jsonb
     end if;
     if v_mandant is null or not v_offen then return null; end if;
 
-    select * into r from app.betreuung_regel g
-    where g.mandant_id = v_mandant and g.bereich = p_bereich
-      and (g.kategorie is null or lower(g.kategorie) = lower(btrim(v_kat)))
-    order by g.kategorie is null
-    limit 1;
+    r := app.betreuung_regel_fuer(v_mandant, p_bereich, v_kat);
     if r.id is null then return null; end if;
 
     select count(*) filter (where a.datum >= current_date - r.zeitraum_tage and (not r.nur_erledigte or a.erledigt)),

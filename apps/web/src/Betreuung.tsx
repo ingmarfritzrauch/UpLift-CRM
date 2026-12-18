@@ -13,7 +13,7 @@ const TYPEN: [string, string][] = [['termin', 'Termine'], ['telefonat', 'Telefon
 export function betreuungTitel(b: Betreuung) {
   const letzte = b.letzte ? ` · letzte am ${new Date(b.letzte).toLocaleDateString('de-DE')}` : ' · noch keine Aktivität';
   return `${BETREUUNG_TEXT[b.status]}: ${b.anzahl} ${b.anzahl === 1 ? 'Aktivität' : 'Aktivitäten'} in ${b.tage} Tagen `
-    + `(gut ab ${b.gut_ab}, mittel ab ${b.mittel_ab}${b.kategorie ? `, Regel „${b.kategorie}“` : ''})${letzte}`;
+    + `(SaInt: gut ab ${b.gut_ab}, mittel ab ${b.mittel_ab}${b.kategorie ? `, Regel „${b.kategorie}“` : ''})${letzte}`;
 }
 
 /** Lachender, neutraler oder weinender Smiley; ohne Status (keine Regel, abgeschlossen) nichts. */
@@ -40,8 +40,8 @@ export function BetreuungFilter({ status, meine, onStatus, onMeine, meineText }:
 }) {
   return (
     <span className="betreuung-filter">
-      <select className="filter" value={status} onChange={(e) => onStatus(e.target.value)} aria-label="Betreuung" title="Nach Betreuungsstatus filtern">
-        <option value="">Betreuung: alle</option>
+      <select className="filter" value={status} onChange={(e) => onStatus(e.target.value)} aria-label="SaInt" title="Nach SaInt-Status (Betreuung) filtern">
+        <option value="">SaInt: alle</option>
         <option value="gut">🙂 Gut betreut</option>
         <option value="mittel">😐 Mittelmäßig</option>
         <option value="vernachlaessigt">😢 Vernachlässigt</option>
@@ -58,7 +58,7 @@ export const betreuungParameter = (status: string, meine: boolean): Record<strin
 
 type Antwort = { darf_aendern: boolean; regeln: BetreuungRegel[]; kategorien: string[]; projektarten: string[] };
 
-/** Einstellungen → Betreuungsstatus: Regeln je Bereich und Kategorie. */
+/** Einstellungen → SaInt (nur Administratoren): Regeln je Bereich und Kategorie. */
 export function BetreuungRegeln({ mandantId, melden }: { mandantId: string; melden: (s: string) => void }) {
   const [d, setD] = useState<Antwort | null>(null);
   const laden = useCallback(async () => {
@@ -69,11 +69,10 @@ export function BetreuungRegeln({ mandantId, melden }: { mandantId: string; meld
   if (!d) return <p className="leer">Lädt …</p>;
   return (
     <div className="betreuung-regeln">
-      <p className="mu">Wie gut eine Firma, ein Projekt oder ein Verkauf betreut ist, misst das CRM laufend an der Zahl der Aktivitäten
+      <p className="mu">SaInt (Sales Intelligence) misst, wie gut eine Firma, ein Projekt oder ein Verkauf betreut ist, misst das CRM laufend an der Zahl der Aktivitäten
         (Datum im Zeitraum bis heute). Ab „gut betreut ab“ erscheint ein lachender, ab „mittel ab“ ein neutraler, darunter ein weinender Smiley.
         Eine Regel für eine Kategorie geht der Regel „alle übrigen“ vor. Abgeschlossene Projekte und verkaufte oder verlorene Verkäufe bekommen keinen Status.
         In den Listen lässt sich nach dem Status filtern, z. B. „Vernachlässigt“ + „nur meine“.</p>
-      {!d.darf_aendern && <p className="mu klein">Ändern dürfen Mandantenleiter und Administratoren.</p>}
       {(['firma', 'projekt', 'verkauf'] as BetreuungBereich[]).map((bereich) => (
         <RegelBlock key={bereich} bereich={bereich} regeln={d.regeln.filter((r) => r.bereich === bereich)} darf={d.darf_aendern}
           vorschlaege={bereich === 'projekt' ? d.projektarten : d.kategorien} mandantId={mandantId} tun={tun} />

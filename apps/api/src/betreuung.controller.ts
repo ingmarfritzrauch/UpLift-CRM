@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Patch, Post, Query, UseGuards,
+  BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Query, UseGuards,
 } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { AuthGuard, BenutzerId } from './auth';
@@ -7,9 +7,9 @@ import { DbService } from './db.service';
 import { uuid } from './eingabe';
 
 /**
- * Betreuungsstatus (Migration 028): Regeln je Mandant, ab wie vielen Aktivitäten in welchem Zeitraum eine Firma,
- * ein Projekt oder ein Verkauf gut betreut, mittel oder vernachlässigt ist. Lesen darf jeder im Mandanten,
- * pflegen Mandantenleiter und Administratoren. Den Status selbst liefert app.betreuung() in Listen und Karten.
+ * SaInt, der Betreuungsstatus (Migration 028): Regeln je Mandant, ab wie vielen Aktivitäten in welchem Zeitraum eine Firma,
+ * ein Projekt oder ein Verkauf gut betreut, mittel oder vernachlässigt ist. Die Regeln sehen und pflegen nur Administratoren
+ * (Ingmar, 18.12.2026). Den Status selbst liefert app.betreuung() in Listen und Karten für alle, die den Datensatz sehen.
  */
 export const BETREUUNG_STATUS = ['gut', 'mittel', 'vernachlaessigt'] as const;
 export const BETREUUNG_BEREICHE = ['firma', 'projekt', 'verkauf'] as const;
@@ -69,8 +69,8 @@ const fehler = (e: unknown): never => {
 };
 
 async function darfAendern(c: PoolClient, m: string) {
-  if (!(await c.query('select app.darf_loeschen($1) as ok', [m])).rows[0].ok) {
-    throw new NotFoundException('Die Regeln pflegen Mandantenleiter und Administratoren.');
+  if (!(await c.query('select app.ist_mandant_admin($1) as ok', [m])).rows[0].ok) {
+    throw new ForbiddenException('SaInt-Regeln sehen und pflegen nur Administratoren.');
   }
 }
 
@@ -84,7 +84,8 @@ export class BetreuungController {
   regeln(@BenutzerId() b: string, @Query('mandant') mRoh: string) {
     const m = uuid(mRoh, 'mandant');
     return this.db.alsBenutzer(b, async (c) => {
-      const recht = (await c.query('select app.darf_loeschen($1) as ok', [m])).rows[0].ok;
+      await darfAendern(c, m);
+      const recht = true;
       const regeln = (await c.query(`${AUSWAHL} where mandant_id = $1 order by bereich, kategorie nulls last`, [m])).rows;
       const kategorien = (await c.query(
         `select distinct btrim(kategorie) as k from app.firma where mandant_id = $1 and btrim(coalesce(kategorie, '')) <> '' order by 1`, [m],

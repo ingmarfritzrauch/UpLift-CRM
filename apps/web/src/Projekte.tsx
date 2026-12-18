@@ -74,7 +74,7 @@ export function Projektliste({ mandant, onOeffnen, melden }: {
       {zeilen && zeilen.length > 0 && (
         <div className="karte liste tabellenrahmen">
           <table className="karten">
-            <thead><tr><th className="smiley-sp" title="Betreuung"></th><th>Name</th><th>Art</th><th>Status</th><th>Zeitraum</th><th>Marketing-Budget</th>
+            <thead><tr><th className="smiley-sp" title="SaInt"></th><th>Name</th><th>Art</th><th>Status</th><th>Zeitraum</th><th>Marketing-Budget</th>
               <th className="rechts">Budget</th><th className="rechts">Ist + offen</th><th style={{ minWidth: 140 }}>Verbrauch</th></tr></thead>
             <tbody>
               {zeilen.map((p) => (

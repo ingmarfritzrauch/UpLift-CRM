@@ -41,7 +41,8 @@ export function Einstellungen({ mandant, melden, onMenueGeaendert }: { mandant: 
   const reiterListe: [Reiter, string][] = [
     ['shop', 'Medien-Shop'], ['einbindung', 'Einbindung in die Website'], ['nutzung', 'Nutzungslizenz & Downloads'],
     ['externe', 'Externe & Portal'], ...(medien?.rechte.schnittstelle ? [['schnittstelle', 'Schnittstelle (NAV)'] as [Reiter, string]] : []),
-    ['verkostungen', 'Verkostungen auf der Website'], ['marken', 'Marken'], ['briefbogen', 'Briefbogen & Fußzeile'], ['betreuung', 'Betreuungsstatus'],
+    ['verkostungen', 'Verkostungen auf der Website'], ['marken', 'Marken'], ['briefbogen', 'Briefbogen & Fußzeile'],
+    ...(mandant.rolle === 'administrator' ? [['betreuung', 'SaInt'] as [Reiter, string]] : []),
     ...(mandant.rolle === 'mandantenleiter' || mandant.rolle === 'administrator' ? [['menue', 'Menüpunkte, Rechte & Benutzer'] as [Reiter, string]] : []),
   ];
   return (
@@ -50,7 +51,7 @@ export function Einstellungen({ mandant, melden, onMenueGeaendert }: { mandant: 
         <div>
           <h1>Einstellungen</h1>
           <p className="mu">Für {mandant.name}: Medien-Shop gestalten und auf der eigenen Website einbinden, Zugänge für Kunden, Lieferanten,
-            Fotografen und Agenturen, Schnittstelle zu NAV, Betreuungsstatus, Menüpunkte je Rolle und Benutzer.</p>
+            Fotografen und Agenturen, Schnittstelle zu NAV, SaInt (Betreuungsstatus), Menüpunkte je Rolle und Benutzer.</p>
         </div>
       </div>
       <Reiterleiste ansicht="einstellungen" aktiv={reiter} onWahl={(k) => setReiter(k as Reiter)}

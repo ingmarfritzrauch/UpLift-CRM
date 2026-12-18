@@ -56,7 +56,7 @@ export function Firmenliste({ mandant, onOeffnen }: { mandant: Mandant; onOeffne
       {zeilen && zeilen.length > 0 && (
         <div className="karte liste">
           <table>
-            <thead><tr><th className="smiley-sp" title="Betreuung"></th><th>Name</th><th>Kategorie</th><th>Ort</th><th>Telefon</th><th>Betreuer</th><th></th></tr></thead>
+            <thead><tr><th className="smiley-sp" title="SaInt"></th><th>Name</th><th>Kategorie</th><th>Ort</th><th>Telefon</th><th>Betreuer</th><th></th></tr></thead>
             <tbody>
               {zeilen.map((f) => (
                 <tr key={f.id} onClick={() => onOeffnen(f.id)} tabIndex={0}

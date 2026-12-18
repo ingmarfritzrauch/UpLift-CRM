@@ -1,4 +1,4 @@
-# Betreuungsstatus
+# SaInt (Betreuungsstatus)
 
 Misst laufend, ob eine Firma, ein Projekt oder ein Verkauf gut betreut ist – nach dem Vorbild der Aktivitätsmonitore in SuperOffice
 (dort „SAINT“). Angezeigt wird ein Smiley:
@@ -11,7 +11,7 @@ Misst laufend, ob eine Firma, ein Projekt oder ein Verkauf gut betreut ist – n
 
 ## Einstellungen je Mandant
 
-Einstellungen → Betreuungsstatus (ändern dürfen Mandantenleiter und Administratoren). Je Bereich gibt es Regeln:
+Einstellungen → SaInt. Den Reiter und die Regeln sehen und ändern nur Administratoren (Ingmar, 18.12.2026); den Smiley sehen alle, die den Datensatz sehen. Je Bereich gibt es Regeln:
 
 - **Firmen** je Firmenkategorie (z. B. Kunde Handel, Lieferant),
 - **Projekte** je Projektart,
@@ -29,7 +29,7 @@ gezählt werden Termine und Telefonate.
 
 - Smiley in den Listen (Firmen, Projekte, Verkäufe) und neben dem Namen auf Firmenkarte, Projekt und Verkauf; der Tooltip nennt
   Anzahl, Zeitraum, Schwellen und die letzte Aktivität.
-- Filter „Betreuung“ und „nur meine“ (Betreuer der Firma, Verantwortlicher des Projekts, Verkäufer) in allen drei Listen,
+- Filter „SaInt“ und „nur meine“ (Betreuer der Firma, Verantwortlicher des Projekts, Verkäufer) in allen drei Listen,
   bei Firmen zusätzlich nach Kategorie – z. B. „meine vernachlässigten Lieferanten“.
 - API: `GET /api/firmen|projekte|verkaeufe?…&betreuung=gut|mittel|vernachlaessigt&meine=1`, Feld `betreuung` in Listen und
   Detail; Regeln unter `/api/betreuung/regeln`. Berechnet wird bei jedem Abruf in `app.betreuung()` (Migration 028).

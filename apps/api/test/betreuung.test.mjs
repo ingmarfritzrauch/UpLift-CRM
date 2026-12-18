@@ -43,13 +43,17 @@ describe('Betreuungsstatus', { skip: !url && 'DATABASE_URL nicht gesetzt' }, () 
     await app.close();
   });
 
-  it('jeder Mandant hat Vorgaberegeln; Vertrieb darf lesen, aber nicht ändern', async () => {
-    const r = await api(ANNA, 'GET', `/api/betreuung/regeln?mandant=${MS}`);
+  it('jeder Mandant hat Vorgaberegeln; nur Administratoren sehen und ändern sie', async () => {
+    const r = await api(ADMIN, 'GET', `/api/betreuung/regeln?mandant=${MS}`);
     assert.equal(r.status, 200, JSON.stringify(r.body));
-    assert.equal(r.body.darf_aendern, false);
+    assert.equal(r.body.darf_aendern, true);
     for (const b of ['firma', 'projekt', 'verkauf']) assert.ok(r.body.regeln.some((x) => x.bereich === b && x.kategorie === null), b);
+    assert.equal((await api(ANNA, 'GET', `/api/betreuung/regeln?mandant=${MS}`)).status, 403);
     const neu = await api(ANNA, 'POST', '/api/betreuung/regeln', { mandant_id: MS, bereich: 'firma', zeitraum_tage: 30, gut_ab: 2, mittel_ab: 1 });
-    assert.equal(neu.status, 404);
+    assert.equal(neu.status, 403);
+    // Den Status sehen trotzdem alle, die die Firma sehen.
+    const f = await api(ANNA, 'GET', `/api/firmen?mandant=${MS}`);
+    assert.ok(f.body.some((x) => x.betreuung?.status), JSON.stringify(f.body.map((x) => x.betreuung)));
   });
 
   it('Regel je Kategorie: vernachlässigt → mittel → gut', async () => {
