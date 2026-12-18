@@ -27,6 +27,7 @@ Im Testzugang kann jeder, der das Passwort kennt, als beliebiger Testbenutzer ar
 | `DATEI_VERZEICHNIS` | ja | Dateiablage für alle Dateien außer Belegen: Studio-Medien, Dokumente an Aktivitäten, Dateien von Externen, Shop-Bilder, Siegel (im Betrieb `/srv/uplift/data/objects`, im Container eingehängt, beschreibbar für UID 10001). Ohne Angabe: Ordner `dateien` im Anwendungsverzeichnis, nur für Entwicklung. |
 | `MS_CLIENT_ID` | Echtbetrieb | App-Registrierung in Entra ID für die Belege in SharePoint (Berechtigung Sites.Selected). Siehe [belege-sharepoint.md](belege-sharepoint.md). |
 | `MS_CLIENT_SECRET` | Echtbetrieb | Geheimer Schlüssel dieser App-Registrierung. |
+| `O365_SYNC_MINUTEN` | nein | Abstand des Office-365-Syncs für Kontakte und Termine, Standard 10; `0` schaltet den Hintergrund-Lauf ab. Siehe [office365-sync.md](office365-sync.md). |
 | `PORT` | nein | Standard 3000. |
 
 ## Dateien

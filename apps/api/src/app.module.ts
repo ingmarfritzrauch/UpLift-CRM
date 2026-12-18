@@ -25,6 +25,8 @@ import { ZusammenarbeitController } from './zusammenarbeit.controller';
 import { HilfeController } from './hilfe.controller';
 import { SharepointController } from './sharepoint.controller';
 import { BetreuungController } from './betreuung.controller';
+import { O365Controller } from './o365.controller';
+import { O365SyncDienst } from './o365-sync';
 
 @Controller('api')
 class GesundheitController {
@@ -38,7 +40,9 @@ class GesundheitController {
   controllers: [BriefbogenController, GesundheitController, StammController, FirmenController, TagebuchController, ProjekteController, AktivitaetDateienController, AnfragenController, VerkaeufeController, MarketingController, BelegeController,
     BudgetController, StudioController, MenueController, ExportController, SchnittstelleDokuController, SchnittstelleController, ExternController, PortalOeffentlichController, PortalController, PortalSeiteController,
     WebsiteOeffentlichController, WebsiteController, MarkenController, ZusammenarbeitController, HilfeController, BetreuungController,
-    SharepointController],
-  providers: [DbService, AuthGuard, BereichGuard, ApiSchluesselGuard, PortalGuard],
+    SharepointController,
+    O365Controller],
+  providers: [DbService, AuthGuard, BereichGuard, ApiSchluesselGuard, PortalGuard,
+    O365SyncDienst],
 })
 export class AppModule {}
