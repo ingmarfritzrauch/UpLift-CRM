@@ -49,6 +49,9 @@ async function token(tenant: string): Promise<string> {
 
 type Optionen = { body?: BodyInit; json?: unknown; typ?: string; redirect?: RequestRedirect };
 
+/** Graph-Aufruf mit dem Anwendungstoken des Tenants (auch für das Belegpostfach, siehe maileingang.ts). */
+export const graphAufruf = (tenant: string, methode: string, pfad: string, o: Optionen = {}) => graph(tenant, methode, pfad, o);
+
 async function graph(tenant: string, methode: string, pfad: string, o: Optionen = {}): Promise<Response> {
   const headers: Record<string, string> = { authorization: `Bearer ${await token(tenant)}` };
   let body = o.body;

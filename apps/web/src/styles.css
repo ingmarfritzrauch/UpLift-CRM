@@ -477,3 +477,20 @@ th.smiley-sp, td.smiley-sp { width: 26px; padding-right: 0; text-align: center; 
   .mb-liste li { grid-template-columns: minmax(0, 1fr) auto; }
   .mb-liste li .mb-aktionen { grid-column: 1 / -1; justify-content: flex-start; }
 }
+
+/* ---------------------------------------------------------------- Glocke: weitergeleitete Rechnungen */
+.glocke { position: relative; }
+.glockenknopf { position: relative; background: none; border: 0; font-size: 19px; cursor: pointer; padding: 4px 6px; border-radius: 8px; }
+.glockenknopf:hover { background: var(--pn); }
+.glockenknopf b { position: absolute; top: -2px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: #d33a2c; color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+.glockenfeld { position: absolute; right: 0; top: 40px; width: min(420px, calc(100vw - 16px)); max-height: 75vh; overflow: auto; z-index: 60; background: var(--bg, #fff);
+  border: 1px solid var(--li, #ddd); border-radius: 14px; box-shadow: 0 12px 32px rgba(0, 0, 0, .18); padding: 10px; display: grid; gap: 10px; }
+.gl-kopf { display: flex; justify-content: space-between; align-items: center; }
+.gl-eintrag { background: var(--pn); border-radius: 10px; padding: 10px; display: grid; gap: 6px; }
+.gl-vorschlag, .gl-frage { margin: 0; font-size: 14px; } .gl-frage { font-style: italic; }
+.gl-antwort { display: flex; gap: 6px; } .gl-antwort input { flex: 1; min-width: 0; }
+.gl-form { display: grid; gap: 6px; } .gl-form label { display: grid; gap: 2px; font-size: 13px; }
+.gl-art { display: flex; gap: 4px; } .gl-art button { flex: 1; padding: 6px; border-radius: 8px; border: 1px solid var(--li, #ccc); background: none; cursor: pointer; }
+.gl-art button[aria-pressed="true"] { background: var(--mc); color: #fff; border-color: var(--mc); }
+@media (max-width: 560px) { .glockenfeld { position: fixed; left: 8px; right: 8px; top: 56px; width: auto; } }
+.gl-eintrag > .lnk { justify-self: start; }

@@ -1,3 +1,4 @@
+import type { MailEintrag } from './Glocke';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiFehler, Mandant } from './api';
 
@@ -87,5 +88,41 @@ export function SharePoint({ mandant, melden }: { mandant: Mandant; melden: (s: 
         {laeuft ? 'Prüft …' : 'Speichern und prüfen'}</button>
     )}
     <p className="mu klein">Ablage: {w.ordner || 'Uplift/Belege'}/Jahr/Monat/Datei. Vorhandene Dateien werden nie überschrieben.</p>
+    <MailPostfach mandant={mandant} melden={melden} />
+  </>);
+}
+
+/** Postfach für weitergeleitete Rechnungen und Bestellbestätigungen, mit den zuletzt eingegangenen Mails. */
+function MailPostfach({ mandant, melden }: { mandant: Mandant; melden: (s: string) => void }) {
+  const [d, setD] = useState<{ mails: MailEintrag[]; einstellung: { postfach: string; aktiv: boolean; abgerufen_am: string | null; fehler: string | null } | null } | null>(null);
+  const [postfach, setPostfach] = useState('');
+  const laden = useCallback(() => {
+    api<NonNullable<typeof d>>('GET', `/maileingang?mandant=${mandant.id}`).then((x) => { setD(x); setPostfach(x.einstellung?.postfach ?? ''); }).catch(() => undefined);
+  }, [mandant.id]);
+  useEffect(laden, [laden]);
+  if (!d) return null;
+  const STATUS: Record<MailEintrag['status'], string> = { frage: 'Rückfrage offen', vorschlag: 'wartet auf Bestätigung', erledigt: 'zugeordnet', verworfen: 'verworfen', unbekannt: 'unbekannter Absender' };
+  return (<>
+    <h2 className="kh">Rechnungen per Mail</h2>
+    <p className="mu klein">Mitarbeiter leiten Rechnungen und Bestellbestätigungen an dieses Postfach weiter. Uplift erkennt sie am Absender, legt Anhänge in den
+      Belegeingang und fragt über die Glocke nach dem Projekt. Die IT gibt der App dafür Mail.ReadWrite nur für dieses Postfach (siehe Doku „Rechnungen per Mail“).</p>
+    <div className="knopfzeile">
+      <input type="email" value={postfach} onChange={(e) => setPostfach(e.target.value)} placeholder="belege@firma.de" aria-label="Postfach" style={{ minWidth: 240 }} />
+      <button className="btn pri" onClick={() => api<{ hinweis: string | null }>('PUT', `/mandanten/${mandant.id}/maileingang`, { postfach })
+        .then((r) => { melden(r.hinweis ?? 'Gespeichert'); laden(); }).catch((e) => melden(fehlertext(e)))}>Speichern</button>
+      {d.einstellung && <button className="btn" onClick={() => api('DELETE', `/mandanten/${mandant.id}/maileingang`).then(() => { melden('Entfernt'); laden(); })
+        .catch((e) => melden(fehlertext(e)))}>Entfernen</button>}
+    </div>
+    {d.einstellung && <p className="mu klein">{d.einstellung.abgerufen_am ? `Zuletzt abgerufen ${new Date(d.einstellung.abgerufen_am).toLocaleString('de-DE')}` : 'Noch nicht abgerufen'}
+      {d.einstellung.fehler && <span className="fehler"> · {d.einstellung.fehler}</span>}</p>}
+    {d.mails.length > 0 && (
+      <div className="tabellenrahmen"><table className="karten">
+        <thead><tr><th>Eingang</th><th>Von</th><th>Betreff</th><th>Projekt</th><th>Status</th></tr></thead>
+        <tbody>{d.mails.slice(0, 50).map((m) => (
+          <tr key={m.id}><td data-l="Eingang">{new Date(m.empfangen_am).toLocaleDateString('de-DE')}</td><td data-l="Von">{m.mitarbeiter ?? m.absender}</td>
+            <td className="kt">{m.betreff}{m.anhaenge > 0 && <span className="mu"> 📎{m.anhaenge}</span>}</td><td data-l="Projekt">{m.projekt ?? '–'}</td>
+            <td data-l="Status"><span className={`chip${m.status === 'unbekannt' ? ' warn' : ''}`}>{STATUS[m.status]}</span></td></tr>))}</tbody>
+      </table></div>
+    )}
   </>);
 }

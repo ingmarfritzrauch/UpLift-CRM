@@ -34,7 +34,7 @@ const MEINE_PROJEKTE = `
   where s.mandant_id = $1 and s.benutzer_id = app.aktueller_benutzer()
   order by p.status = 'abgeschlossen', p.name`;
 
-async function meinStand(c: PoolClient, m: string) {
+export async function meinStand(c: PoolClient, m: string) {
   const { rows } = await c.query(MEINE_PROJEKTE, [m]);
   const projekte = rows.map((r) => {
     const anteil = r.anteil == null ? null : Number(r.anteil);
@@ -75,7 +75,88 @@ async function eigenesProjekt(c: PoolClient, projekt: string) {
   return rows[0] as { id: string; mandant_id: string; name: string };
 }
 
-const netto = (brutto: number, satz: number | null) => Math.round((brutto / (1 + (satz ?? 0) / 100)) * 100) / 100;
+export const netto = (brutto: number, satz: number | null) => Math.round((brutto / (1 + (satz ?? 0) / 100)) * 100) / 100;
+
+
+export type Ausgabe = {
+  projekt: string; brutto: number; satz: number | null; tag: string | null; haendler: string | null; beschreibung: string | null;
+  kostenart: string | null; auftrag: string | null; beleg: string | null;
+};
+
+export function ausgabeEingabe(body: unknown): Ausgabe {
+  const w = felder(body, ['projekt_id', 'brutto', 'mwst_satz', 'haendler', 'datum', 'beschreibung', 'kostenart', 'auftrag_id', 'beleg_id'],
+    ['projekt_id', 'brutto']);
+  const brutto = betrag(w.brutto, 'brutto')!;
+  if (!(brutto > 0)) throw new BadRequestException('Bitte den Betrag eintragen.');
+  const satz = w.mwst_satz == null ? null : betrag(w.mwst_satz, 'mwst_satz');
+  if (satz != null && satz > 100) throw new BadRequestException('mwst_satz ist ungültig.');
+  if (w.kostenart != null && !KOSTENARTEN.includes(String(w.kostenart))) throw new BadRequestException('kostenart ist unbekannt.');
+  return {
+    projekt: uuid(w.projekt_id, 'projekt_id'), brutto, satz, tag: datum(w.datum ?? null, 'datum'),
+    haendler: (w.haendler as string | null) ?? null, beschreibung: (w.beschreibung as string | null) ?? null,
+    kostenart: (w.kostenart as string | null) ?? null,
+    auftrag: w.auftrag_id ? uuid(w.auftrag_id, 'auftrag_id') : null, beleg: w.beleg_id ? uuid(w.beleg_id, 'beleg_id') : null,
+  };
+}
+
+/** Bucht eine eigene Ausgabe als Rechnung auf den Budgetanteil des angemeldeten Benutzers. */
+export async function ausgabeBuchen(c: PoolClient, a: Ausgabe) {
+  const p = await eigenesProjekt(c, a.projekt);
+  if (a.auftrag) {
+    const r = await c.query(
+      `select status from app.projekt_kosten where id = $1 and projekt_id = $2 and typ = 'auftrag' and inhaber_id = app.aktueller_benutzer()`,
+      [a.auftrag, a.projekt]);
+    if (!r.rows[0]) throw new BadRequestException('Diese Ankündigung gehört nicht zu dir oder nicht zu diesem Projekt.');
+    if (r.rows[0].status !== 'freigegeben') throw new BadRequestException('Die Ankündigung ist nicht (mehr) freigegeben.');
+  }
+  let dateiName: string | null = null;
+  if (a.beleg) {
+    const bl = await c.query(
+      `select datei_name, mandant_id from app.beleg where id = $1 and erstellt_von = app.aktueller_benutzer()
+         and not exists (select from app.projekt_kosten where beleg_id = $1)`, [a.beleg]);
+    if (!bl.rows[0] || bl.rows[0].mandant_id !== p.mandant_id) throw new BadRequestException('Kassenbon nicht gefunden oder schon zugeordnet.');
+    dateiName = bl.rows[0].datei_name;
+  }
+  const n = netto(a.brutto, a.satz);
+  const k = await c.query(
+    `insert into app.projekt_kosten (mandant_id, projekt_id, typ, datum, beschreibung, kostenart, betrag, mwst_satz, brutto,
+                                     lieferant_name, auftrag_id, datei_name, beleg_id, inhaber_id, ohne_beleg)
+     values ($1, $2, 'rechnung', coalesce($3::date, current_date), $4, $5, $6, $7, $8, $9, $10, $11, $12, app.aktueller_benutzer(), $13)
+     returning id`,
+    [p.mandant_id, a.projekt, a.tag, a.beschreibung, a.kostenart, n, a.satz, a.brutto, a.haendler, a.auftrag, dateiName, a.beleg, !a.beleg]);
+  if (a.beleg) {
+    await c.query(
+      `update app.beleg set lieferant_name = $2, datum = coalesce($3::date, current_date), netto = $4, mwst_satz = $5, brutto = $6,
+                            projekt_id = $7, auftrag_id = $8, notiz = $9, verworfen = false where id = $1`,
+      [a.beleg, a.haendler, a.tag, n, a.satz, a.brutto, a.projekt, a.auftrag, a.beschreibung]);
+  }
+  if (a.auftrag) await c.query(`update app.projekt_kosten set status = 'abgeschlossen' where id = $1`, [a.auftrag]);
+  return { kosten_id: k.rows[0].id as string, mandant_id: p.mandant_id };
+}
+
+export type Ankuendigung = { projekt: string; betrag: number; beschreibung: string; haendler: string | null; tag: string | null; zahlweg: string };
+
+export function ankuendigungEingabe(body: unknown): Ankuendigung {
+  const w = felder(body, ['projekt_id', 'betrag', 'beschreibung', 'haendler', 'datum', 'zahlweg'], ['projekt_id', 'betrag', 'beschreibung']);
+  const wert = betrag(w.betrag, 'betrag')!;
+  if (!(wert > 0)) throw new BadRequestException('Bitte den Betrag eintragen.');
+  const zahlweg = String(w.zahlweg ?? 'auslage');
+  if (!['rechnung', 'kreditkarte', 'auslage'].includes(zahlweg)) throw new BadRequestException('zahlweg ist unbekannt.');
+  return {
+    projekt: uuid(w.projekt_id, 'projekt_id'), betrag: wert, beschreibung: String(w.beschreibung), haendler: (w.haendler as string | null) ?? null,
+    tag: datum(w.datum ?? null, 'datum'), zahlweg,
+  };
+}
+
+/** Eigene Ankündigung (Auftrag mit dem angemeldeten Benutzer als Budgetinhaber). */
+export async function ankuendigungBuchen(c: PoolClient, a: Ankuendigung) {
+  const p = await eigenesProjekt(c, a.projekt);
+  const k = await c.query(
+    `insert into app.projekt_kosten (mandant_id, projekt_id, typ, datum, beschreibung, betrag, lieferant_name, zahlweg, ausfuehrend_id, inhaber_id)
+     values ($1, $2, 'auftrag', coalesce($3::date, current_date), $4, $5, $6, $7, app.aktueller_benutzer(), app.aktueller_benutzer()) returning id`,
+    [p.mandant_id, a.projekt, a.tag, a.beschreibung, a.betrag, a.haendler, a.zahlweg]);
+  return { kosten_id: k.rows[0].id as string, mandant_id: p.mandant_id };
+}
 
 // ---------------------------------------------------------------- Kassenbon mit der KI auslesen
 
@@ -190,71 +271,18 @@ export class MeinBudgetController {
    */
   @Post('mein-budget/ausgabe')
   ausgabe(@BenutzerId() b: string, @Body() body: unknown) {
-    const w = felder(body, ['projekt_id', 'brutto', 'mwst_satz', 'haendler', 'datum', 'beschreibung', 'kostenart', 'auftrag_id', 'beleg_id'],
-      ['projekt_id', 'brutto']);
-    const projekt = uuid(w.projekt_id, 'projekt_id');
-    const brutto = betrag(w.brutto, 'brutto')!;
-    if (!(brutto > 0)) throw new BadRequestException('Bitte den Betrag eintragen.');
-    const satz = w.mwst_satz == null ? null : betrag(w.mwst_satz, 'mwst_satz');
-    if (satz != null && satz > 100) throw new BadRequestException('mwst_satz ist ungültig.');
-    const tag = datum(w.datum ?? null, 'datum');
-    if (w.kostenart != null && !KOSTENARTEN.includes(String(w.kostenart))) throw new BadRequestException('kostenart ist unbekannt.');
-    const auftrag = w.auftrag_id ? uuid(w.auftrag_id, 'auftrag_id') : null;
-    const beleg = w.beleg_id ? uuid(w.beleg_id, 'beleg_id') : null;
+    const a = ausgabeEingabe(body);
     return this.db.alsBenutzer(b, async (c) => {
-      const p = await eigenesProjekt(c, projekt);
-      if (auftrag) {
-        const a = await c.query(
-          `select status from app.projekt_kosten where id = $1 and projekt_id = $2 and typ = 'auftrag' and inhaber_id = app.aktueller_benutzer()`,
-          [auftrag, projekt]);
-        if (!a.rows[0]) throw new BadRequestException('Diese Ankündigung gehört nicht zu dir oder nicht zu diesem Projekt.');
-        if (a.rows[0].status !== 'freigegeben') throw new BadRequestException('Die Ankündigung ist nicht (mehr) freigegeben.');
-      }
-      let dateiName: string | null = null;
-      if (beleg) {
-        const bl = await c.query(
-          `select datei_name, mandant_id from app.beleg where id = $1 and erstellt_von = app.aktueller_benutzer()
-             and not exists (select from app.projekt_kosten where beleg_id = $1)`, [beleg]);
-        if (!bl.rows[0] || bl.rows[0].mandant_id !== p.mandant_id) throw new BadRequestException('Kassenbon nicht gefunden oder schon zugeordnet.');
-        dateiName = bl.rows[0].datei_name;
-      }
-      const n = netto(brutto, satz);
-      const k = await c.query(
-        `insert into app.projekt_kosten (mandant_id, projekt_id, typ, datum, beschreibung, kostenart, betrag, mwst_satz, brutto,
-                                         lieferant_name, auftrag_id, datei_name, beleg_id, inhaber_id, ohne_beleg)
-         values ($1, $2, 'rechnung', coalesce($3::date, current_date), $4, $5, $6, $7, $8, $9, $10, $11, $12, app.aktueller_benutzer(), $13)
-         returning id`,
-        [p.mandant_id, projekt, tag, w.beschreibung ?? null, w.kostenart ?? null, n, satz, brutto, w.haendler ?? null, auftrag, dateiName, beleg,
-          !beleg]);
-      if (beleg) {
-        await c.query(
-          `update app.beleg set lieferant_name = $2, datum = coalesce($3::date, current_date), netto = $4, mwst_satz = $5, brutto = $6,
-                                projekt_id = $7, auftrag_id = $8, notiz = $9, verworfen = false where id = $1`,
-          [beleg, w.haendler ?? null, tag, n, satz, brutto, projekt, auftrag, w.beschreibung ?? null]);
-      }
-      if (auftrag) await c.query(`update app.projekt_kosten set status = 'abgeschlossen' where id = $1`, [auftrag]);
-      return { kosten_id: k.rows[0].id, ...(await meinStand(c, p.mandant_id)) };
+      const r = await ausgabeBuchen(c, a);
+      return { kosten_id: r.kosten_id, ...(await meinStand(c, r.mandant_id)) };
     });
   }
 
   /** Eigene Ausgabe ankündigen (z. B. vor dem Baumarkt). Zählt sofort als verplant; über der Freigabegrenze wird sie beantragt. */
   @Post('mein-budget/ankuendigung')
   ankuendigen(@BenutzerId() b: string, @Body() body: unknown) {
-    const w = felder(body, ['projekt_id', 'betrag', 'beschreibung', 'haendler', 'datum', 'zahlweg'], ['projekt_id', 'betrag', 'beschreibung']);
-    const projekt = uuid(w.projekt_id, 'projekt_id');
-    const wert = betrag(w.betrag, 'betrag')!;
-    if (!(wert > 0)) throw new BadRequestException('Bitte den Betrag eintragen.');
-    const zahlweg = w.zahlweg ?? 'auslage';
-    if (!['rechnung', 'kreditkarte', 'auslage'].includes(String(zahlweg))) throw new BadRequestException('zahlweg ist unbekannt.');
-    const tag = datum(w.datum ?? null, 'datum');
-    return this.db.alsBenutzer(b, async (c) => {
-      const p = await eigenesProjekt(c, projekt);
-      await c.query(
-        `insert into app.projekt_kosten (mandant_id, projekt_id, typ, datum, beschreibung, betrag, lieferant_name, zahlweg, ausfuehrend_id, inhaber_id)
-         values ($1, $2, 'auftrag', coalesce($3::date, current_date), $4, $5, $6, $7, app.aktueller_benutzer(), app.aktueller_benutzer())`,
-        [p.mandant_id, projekt, tag, w.beschreibung, wert, w.haendler ?? null, zahlweg]);
-      return meinStand(c, p.mandant_id);
-    });
+    const a = ankuendigungEingabe(body);
+    return this.db.alsBenutzer(b, async (c) => meinStand(c, (await ankuendigungBuchen(c, a)).mandant_id));
   }
 
   /** Eigene Ankündigung stornieren (es wurde nichts ausgegeben) bzw. den Antrag zurückziehen. */

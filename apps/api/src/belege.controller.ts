@@ -100,13 +100,17 @@ async function verweisePruefen(c: PoolClient, id: string, w: Record<string, unkn
  */
 export async function belegAblegen(db: DbService, b: string, m: string, req: Request, recht: string) {
   const typ = String(req.header('content-type') ?? '').split(';')[0].trim().toLowerCase();
-  const inhalt = req.body;
+  return belegDateiAblegen(db, b, m, { typ, inhalt: req.body, name: dateiname(req.header('x-dateiname')) }, recht);
+}
+
+/** Wie belegAblegen, für Dateien, die nicht im Anfragekörper kommen (z. B. Anhänge weitergeleiteter Mails). */
+export async function belegDateiAblegen(db: DbService, b: string, m: string, datei: { typ: string; inhalt: unknown; name: string }, recht: string) {
+  const { typ, inhalt, name } = datei;
   if (!BELEG_TYPEN[typ]) throw new BadRequestException('Bitte eine PDF-Datei oder ein Bild (JPEG, PNG, WebP) hochladen.');
   if (!Buffer.isBuffer(inhalt) || !inhalt.length) throw new BadRequestException('Die Datei ist leer.');
   if (inhalt.length > BELEG_MAX) throw new BadRequestException('Die Datei ist größer als 10 MB.');
   if (!BELEG_TYPEN[typ](inhalt)) throw new BadRequestException('Der Dateiinhalt passt nicht zum Dateityp.');
   const sha = createHash('sha256').update(inhalt).digest('hex');
-  const name = dateiname(req.header('x-dateiname'));
   const ort = await db.alsBenutzer(b, async (c) => {
     const da = await c.query('select id from app.beleg where mandant_id = $1 and sha256 = $2', [m, sha]);
     if (da.rows[0]) throw new ConflictException({ message: 'Diese Datei liegt schon im Belegeingang.', id: da.rows[0].id });

@@ -11,7 +11,7 @@ export type Kurs = { id: string; titel: Text2; nur_admin?: boolean; lektionen: L
 export type Neuerung = { id: string; datum: string; titel: Text2; text: Text2; ziel: string };
 
 export const WISSEN = `Aufbau von Uplift: Kopfzeile oben (Logo, Mandant wählen über die Knöpfe mit den Kürzeln, Suche nach Firmen und Personen
-mit Schalter „Alle Mandanten“, „+ Firma“, Hilfe „?“). Menü links: Dashboard (Kacheln, Marketing-Budgets), Firma (Firmenliste und
+mit Schalter „Alle Mandanten“, „+ Firma“, Hilfe „?“). Menü links: Dashboard (Kacheln, Marketing-Budgets), Mein Budget (eigener Anteil an Projektbudgets mit Ampel, Kassenbon fotografieren, Ausgabe ohne Beleg, Ausgabe ankündigen), Glocke oben rechts (weitergeleitete Rechnungen dem Projekt zuordnen), Firma (Firmenliste und
 Firmenkarte mit Reitern wie Tagebuch, Kontaktpersonen, Kundenkonten, Verkäufe, Anfragen, Freigaben), Tagebuch (Termine, Telefonate,
 Aufgaben, Notizen, Dokumente; Filter nach Art, Datum, Benutzer), Verkauf (Verkäufe mit Stufen, Angebote mit Positionen, Alternativen,
 Versionen und PDF; Externe wie Lieferanten einladen), Projekt (Projekte mit Kosten, Kostenfreigabe, Dokumenten, Externen), Belege
@@ -70,6 +70,12 @@ export const KURSE: Kurs[] = [
 ];
 
 export const NEUERUNGEN: Neuerung[] = [
+  {
+    id: '2026-12-18m', datum: '2026-12-18', titel: t('Mein Budget und Kassenbon per Foto', 'Il mio budget e scontrino in foto'),
+    text: t('Unter „Mein Budget“ sehen Sie Ihren Anteil je Projekt mit Ampel. Kassenbon fotografieren, Ausgabe ohne Beleg erfassen oder ankündigen; Rechnungen per Mail weiterleiten, die Glocke fragt nach dem Projekt.',
+      'In „Il mio budget“ vedete la vostra quota per progetto con semaforo. Fotografate lo scontrino, registrate una spesa senza ricevuta o annunciatela; inoltrate le fatture per e-mail, la campanella chiede il progetto.'),
+    ziel: 'Zeige im Menü „Mein Budget“, die Ampel je Projekt und die Knöpfe „Kassenbon fotografieren“, „Ausgabe ohne Beleg“, „Ausgabe ankündigen“. Zeige dann die Glocke oben rechts. Nur zeigen.',
+  },
   {
     id: '2026-12-17a', datum: '2026-12-17', titel: t('KI-Hilfe und Schulungen', 'Aiuto IA e corsi'),
     text: t('Oben das „?“: Frage stellen, Uplift zeigt Schritt für Schritt, wo Sie klicken. Dort auch Schulungen.',

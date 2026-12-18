@@ -5,6 +5,7 @@ import { Firmenkarte } from './Firmenkarte';
 import { Belege } from './Belege';
 import { Budget } from './Budget';
 import { MeinBudget } from './MeinBudget';
+import { Glocke } from './Glocke';
 import { Dashboard } from './Dashboard';
 import { Firmenliste, NeueFirma } from './Firmenliste';
 import { Projektkarte, Projektliste } from './Projekte';
@@ -184,6 +185,8 @@ function Crm({ testbetrieb, onAbmelden }: { testbetrieb: boolean; onAbmelden: ()
         </div>
         {mandant && <Suche key={ich!.id} mandant={mandant} onOeffnen={oeffnen} />}
         {darfAnlegen && <button className="btn pri" onClick={() => setNeu(true)}>+ Firma</button>}
+        {mandant && <Glocke key={`${ich!.id}-${mandant.id}`} mandant={mandant} melden={melden}
+          onGebucht={() => { if (ansicht.art === 'meinbudget') setStand((x) => x + 1); }} />}
         {ich && <Hilfe ichId={ich.id} mandantName={mandant?.name ?? ''}
           bereichName={(NAVIGATOR.find(([k]) => k === bereich)?.[1] ?? bereich) + (ansicht.art === 'firma' || ansicht.art === 'projekt' || ansicht.art === 'verkauf' || ansicht.art === 'anfrage' ? ' (ein Datensatz ist geöffnet)' : '')} />}
         {testbetrieb && testbenutzer() && (
@@ -251,7 +254,7 @@ function Crm({ testbetrieb, onAbmelden }: { testbetrieb: boolean; onAbmelden: ()
             <Budget key={`${ich!.id}-${mandant.id}`} mandant={mandant} melden={melden}
               onProjekt={(id) => setAnsicht({ art: 'projekt', id })} onBelege={(reiter) => setAnsicht({ art: 'belege', reiter })} />
           )}
-          {mandant && ansicht.art === 'meinbudget' && <MeinBudget key={`${ich!.id}-${mandant.id}`} mandant={mandant} melden={melden} />}
+          {mandant && ansicht.art === 'meinbudget' && <MeinBudget key={`${ich!.id}-${mandant.id}-${stand}`} mandant={mandant} melden={melden} />}
           {mandant && ansicht.art === 'studio' && <Studio key={`${ich!.id}-${mandant.id}`} ich={ich!} mandant={mandant} melden={melden}
             onEinstellungen={() => setAnsicht({ art: 'einstellungen' })} />}
           {mandant && ansicht.art === 'einstellungen' && <Einstellungen key={`${ich!.id}-${mandant.id}-${ansicht.reiter ?? ''}`} mandant={mandant} melden={melden}

@@ -24,6 +24,9 @@ Im Testzugang kann jeder, der das Passwort kennt, als beliebiger Testbenutzer ar
 | `BEISPIELDATEN` | nein | `1` lädt die erfundenen Beispieldaten einmalig. Nur im Testzugang. |
 | `ANTHROPIC_API_KEY` | nein | Schlüssel für die KI-Hilfe (Claude API von Anthropic). Ohne ihn zeigt die Hilfe „noch nicht eingerichtet“; der Rest läuft normal. Siehe [ki-hilfe.md](ki-hilfe.md). |
 | `HILFE_MODELL` | nein | Modell der KI-Hilfe, Standard `claude-opus-5-5`. |
+| `BON_MODELL` | nein | Modell zum Auslesen von Kassenbons und weitergeleiteten Rechnungen, Standard wie `HILFE_MODELL`. Ohne `ANTHROPIC_API_KEY` trägt der Mitarbeiter die Angaben selbst ein. Siehe [budgetanteile.md](budgetanteile.md). |
+| `ERINNERUNGEN` | nein | `0` schaltet die stündlichen Erinnerungen „Beleg fehlt“ ab. |
+| `MAILEINGANG` | nein | `0` schaltet den Abruf der Belegpostfächer (alle 5 Minuten) ab. Siehe [rechnungen-per-mail.md](rechnungen-per-mail.md). |
 | `DATEI_VERZEICHNIS` | ja | Dateiablage für alle Dateien außer Belegen: Studio-Medien, Dokumente an Aktivitäten, Dateien von Externen, Shop-Bilder, Siegel (im Betrieb `/srv/uplift/data/objects`, im Container eingehängt, beschreibbar für UID 10001). Ohne Angabe: Ordner `dateien` im Anwendungsverzeichnis, nur für Entwicklung. |
 | `MS_CLIENT_ID` | Echtbetrieb | App-Registrierung in Entra ID für die Belege in SharePoint (Berechtigung Sites.Selected). Siehe [belege-sharepoint.md](belege-sharepoint.md). |
 | `MS_CLIENT_SECRET` | Echtbetrieb | Geheimer Schlüssel dieser App-Registrierung. |
