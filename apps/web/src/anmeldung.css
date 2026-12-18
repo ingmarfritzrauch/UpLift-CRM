@@ -1,12 +1,42 @@
-.anmeldung { min-height: 100vh; display: grid; place-items: center; padding: 16px; background: var(--pn); }
-.anmeldekarte { width: min(400px, 100%); background: var(--card); border: 1px solid var(--ln); border-radius: 18px; padding: 26px 28px;
-  display: grid; gap: 12px; box-shadow: 0 16px 50px rgb(0 0 0 / .08); }
-.anmeldekarte .marke { font-size: 22px; }
-.anmeldekarte h1 { font-size: 20px; margin: 0 0 4px; }
+.anmeldung, .lg-buehne { min-height: 100vh; }
+/* Bühne: links die Marke im Dunkeln mit Aufwind, rechts die Karte */
+.lg-buehne { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(380px, .85fr); background: var(--pn); }
+.lg-marke { position: relative; overflow: hidden; color: #fff; display: grid; align-items: center; padding: clamp(28px, 6vw, 80px);
+  background: radial-gradient(120% 90% at 85% 10%, rgb(227 0 27 / .55), transparent 55%), radial-gradient(90% 70% at 0% 100%, rgb(227 0 27 / .25), transparent 60%),
+    linear-gradient(160deg, #17171b 0%, #0b0b0d 60%, #1a0508 100%); }
+.lg-inhalt { position: relative; z-index: 2; max-width: 560px; }
+.lg-adler { width: 112px; height: 112px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px #e3001b, 0 18px 50px rgb(227 0 27 / .45);
+  animation: lg-schweben 5s ease-in-out infinite; }
+.lg-wortmarke { margin-top: 22px; font: 900 44px/1 Inter, system-ui, sans-serif; letter-spacing: -.05em; }
+.lg-wortmarke b { color: #ff2a3d; }
+.lg-wortmarke small { font: 700 13px Inter, system-ui, sans-serif; letter-spacing: .3em; vertical-align: super; opacity: .7; margin-left: 4px; }
+.lg-slogan { font: 800 clamp(34px, 5vw, 64px)/1.02 Inter, system-ui, sans-serif; letter-spacing: -.035em; margin: 26px 0 0; }
+.lg-wort { display: block; position: relative; overflow: hidden; height: 1.28em; margin-bottom: -.2em; }
+.lg-wort > span { line-height: 1.25; }
+.lg-wort > span { display: inline-block; color: #ff2a3d; animation: lg-rein .55s cubic-bezier(.2, .9, .2, 1.2) both; }
+.lg-unter { margin: 18px 0 0; font-size: 17px; line-height: 1.55; color: rgb(255 255 255 / .72); max-width: 460px; }
+.lg-kurve { position: absolute; inset: auto 0 0 0; width: 100%; height: 70%; z-index: 1; }
+.lg-kurve path { fill: none; stroke: url(#lgk); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 900; stroke-dashoffset: 900; animation: lg-zeichnen 2.4s .3s ease-out forwards; }
+.lg-kurve path.b { stroke-width: 1.5; opacity: .5; animation-delay: .7s; }
+.lg-funken i { position: absolute; z-index: 1; bottom: -10px; left: calc(var(--i) * 7.3% + 2%); width: 4px; height: 4px; border-radius: 50%;
+  background: rgb(255 255 255 / .55); box-shadow: 0 0 8px rgb(255 80 90 / .8);
+  animation: lg-aufwind calc(6s + var(--i) * .37s) linear calc(var(--i) * -.9s) infinite; }
+.lg-funken i:nth-child(3n) { background: #ff2a3d; width: 3px; height: 3px; }
+.lg-seite { display: grid; place-items: center; padding: 24px; }
+.anmeldekarte { width: min(400px, 100%); background: var(--card); border: 1px solid var(--ln); border-radius: 22px; padding: 30px 30px 26px;
+  display: grid; gap: 12px; box-shadow: 0 24px 70px rgb(0 0 0 / .10); animation: lg-auftauchen .6s cubic-bezier(.2, .8, .2, 1) both; }
+.anmeldekarte.wackeln { animation: lg-wackeln .45s ease both; }
+.lg-gruss { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #e3001b; }
+.anmeldekarte h1 { font: 800 26px/1.15 Inter, system-ui, sans-serif; letter-spacing: -.02em; margin: 0 0 6px; }
 .anmeldekarte label { display: grid; gap: 4px; font-size: 13px; color: var(--mu); }
-.anmeldekarte input { color: var(--ink); padding: 9px 11px; border: 1px solid var(--ln); border-radius: 9px; background: var(--bg); font-size: 15px; }
+.anmeldekarte input { color: var(--ink); padding: 11px 13px; border: 1px solid var(--ln); border-radius: 11px; background: var(--bg); font-size: 15px; transition: border-color .15s, box-shadow .15s; }
+.anmeldekarte input:focus { outline: none; border-color: #e3001b; box-shadow: 0 0 0 4px rgb(227 0 27 / .14); }
 .anmeldekarte .btn { width: 100%; justify-content: center; }
-.anmeldekarte .btn.ms { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); font-weight: 600; }
+.anmeldekarte .btn.pri { background: #e3001b; border-color: #e3001b; color: #fff; min-height: 46px; font-weight: 700; font-size: 16px; }
+.anmeldekarte .btn.pri:hover:not(:disabled) { background: #c40018; }
+.lg-los span { display: inline-block; transition: transform .2s; }
+.lg-los:hover span { transform: translate(3px, -3px); }
+.anmeldekarte .btn.ms { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); font-weight: 600; min-height: 46px; }
 .anmeldekarte .oder { display: flex; align-items: center; gap: 10px; color: var(--mu); font-size: 12.5px; }
 .anmeldekarte .oder::before, .anmeldekarte .oder::after { content: ''; flex: 1; border-top: 1px solid var(--ln); }
 .anmeldekarte .klein { font-size: 12.5px; margin: 0; }
@@ -14,6 +44,31 @@
 .testzugang { border-top: 1px dashed var(--ln); padding-top: 10px; }
 .testzugang summary { cursor: pointer; font-size: 13px; color: var(--mu); }
 .testzugang .btn { margin-top: 6px; text-align: left; white-space: normal; height: auto; }
+/* Abheben nach erfolgreicher Anmeldung */
+.lg-buehne.abheben .anmeldekarte { animation: lg-weg .6s cubic-bezier(.6, 0, .8, .4) forwards; }
+.lg-buehne.abheben .lg-adler { animation: lg-flug .65s cubic-bezier(.5, 0, .8, .3) forwards; }
+@keyframes lg-schweben { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-10px) rotate(2deg); } }
+@keyframes lg-rein { from { transform: translateY(100%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes lg-zeichnen { to { stroke-dashoffset: 0; } }
+@keyframes lg-aufwind { 0% { transform: translate(0, 0); opacity: 0; } 10% { opacity: 1; } 100% { transform: translate(40px, -110vh); opacity: 0; } }
+@keyframes lg-auftauchen { from { transform: translateY(18px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes lg-wackeln { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+@keyframes lg-weg { to { transform: translateY(-60px) scale(.97); opacity: 0; } }
+@keyframes lg-flug { to { transform: translate(60vw, -60vh) rotate(-18deg) scale(.6); opacity: 0; } }
+@media (max-width: 860px) {
+  .lg-buehne { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .lg-marke { padding: 28px 22px 34px; }
+  .lg-adler { width: 64px; height: 64px; box-shadow: 0 0 0 3px #e3001b, 0 10px 30px rgb(227 0 27 / .4); }
+  .lg-wortmarke { font-size: 30px; margin-top: 14px; }
+  .lg-slogan { font-size: 34px; margin-top: 12px; }
+  .lg-unter { font-size: 15px; margin-top: 10px; }
+  .lg-seite { align-items: start; padding: 0 14px 24px; margin-top: -18px; position: relative; z-index: 3; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lg-buehne *, .lg-buehne *::before { animation: none !important; transition: none !important; }
+  .lg-kurve path { stroke-dashoffset: 0; }
+  .lg-funken { display: none; }
+}
 .ichknopf { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--ln); background: var(--card); cursor: pointer;
   font-size: 12.5px; font-weight: 700; color: var(--mc, var(--ac)); flex: none; }
 .ichknopf:hover { border-color: var(--ac); }
