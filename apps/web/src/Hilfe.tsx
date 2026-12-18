@@ -91,13 +91,29 @@ function finden(s: Element): HTMLElement | null {
 }
 
 const SPRECH = { de: 'de-DE', it: 'it-IT' } as const;
+/** Ruhige Männerstimmen der gängigen Systeme (Windows, macOS, Edge, Chrome), in dieser Reihenfolge bevorzugt. */
+const MAENNLICH = {
+  de: ['Conrad', 'Killian', 'Florian', 'Stefan', 'Markus', 'Yannick', 'Viktor', 'Martin', 'Ralf', 'male', 'männlich'],
+  it: ['Diego', 'Giuseppe', 'Benigno', 'Cosimo', 'Luca', 'Gianni', 'Rinaldo', 'male', 'maschile'],
+} as const;
+const gewaehlt: Partial<Record<Sprache, SpeechSynthesisVoice>> = {};
+/** Immer dieselbe Stimme je Sprache: eine männliche, sonst die erste passende. Nie wechselnde Stimmen. */
+function stimmeFuer(sprache: Sprache): SpeechSynthesisVoice | undefined {
+  const alle = speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith(sprache));
+  const frueher = gewaehlt[sprache];
+  if (frueher && alle.some((v) => v.voiceURI === frueher.voiceURI)) return frueher;
+  const v = MAENNLICH[sprache].map((n) => alle.find((x) => x.name.toLowerCase().includes(n.toLowerCase()))).find(Boolean) ?? alle[0];
+  if (v) gewaehlt[sprache] = v;
+  return v;
+}
 function sagen(text: string, sprache: Sprache, an: boolean) {
   if (!an || !text || !('speechSynthesis' in window)) return;
+  // Erst alles Laufende beenden: Es spricht immer nur eine Stimme.
+  speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text.slice(0, 1500));
   u.lang = SPRECH[sprache];
-  const stimme = speechSynthesis.getVoices().find((v) => v.lang.startsWith(sprache));
+  const stimme = stimmeFuer(sprache);
   if (stimme) u.voice = stimme;
-  speechSynthesis.cancel();
   speechSynthesis.speak(u);
 }
 const still = () => { if ('speechSynthesis' in window) speechSynthesis.cancel(); };
