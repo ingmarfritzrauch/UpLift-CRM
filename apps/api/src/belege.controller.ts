@@ -94,6 +94,52 @@ async function verweisePruefen(c: PoolClient, id: string, w: Record<string, unkn
   }
 }
 
+/**
+ * Prüft und legt eine hochgeladene Datei im Belegeingang ab: in der SharePoint-Bibliothek des Mandanten, nur im Testzugang ohne
+ * SharePoint in der Dateiablage. Die Datei kommt nie in die Datenbank. recht: SQL mit $1 = Mandant, liefert ok.
+ */
+export async function belegAblegen(db: DbService, b: string, m: string, req: Request, recht: string) {
+  const typ = String(req.header('content-type') ?? '').split(';')[0].trim().toLowerCase();
+  const inhalt = req.body;
+  if (!BELEG_TYPEN[typ]) throw new BadRequestException('Bitte eine PDF-Datei oder ein Bild (JPEG, PNG, WebP) hochladen.');
+  if (!Buffer.isBuffer(inhalt) || !inhalt.length) throw new BadRequestException('Die Datei ist leer.');
+  if (inhalt.length > BELEG_MAX) throw new BadRequestException('Die Datei ist größer als 10 MB.');
+  if (!BELEG_TYPEN[typ](inhalt)) throw new BadRequestException('Der Dateiinhalt passt nicht zum Dateityp.');
+  const sha = createHash('sha256').update(inhalt).digest('hex');
+  const name = dateiname(req.header('x-dateiname'));
+  const ort = await db.alsBenutzer(b, async (c) => {
+    const da = await c.query('select id from app.beleg where mandant_id = $1 and sha256 = $2', [m, sha]);
+    if (da.rows[0]) throw new ConflictException({ message: 'Diese Datei liegt schon im Belegeingang.', id: da.rows[0].id });
+    // Recht vorab prüfen, damit ohne Schreibrecht nichts nach SharePoint geht.
+    if (!(await c.query(recht, [m])).rows[0].ok) {
+      throw new ForbiddenException('Keine Berechtigung, Belege für diesen Mandanten hochzuladen.');
+    }
+    return (await c.query('select tenant_id, drive_id, ordner from app.mandant_sharepoint where mandant_id = $1', [m])).rows[0] as
+      { tenant_id: string; drive_id: string; ordner: string } | undefined;
+  });
+  if (!ort && process.env.AUTH_MODUS !== 'dev') {
+    throw new ConflictException('Für diesen Mandanten ist noch keine SharePoint-Ablage für Belege eingerichtet (Einstellungen → SharePoint).');
+  }
+  const id = randomUUID();
+  const sp = ort ? await spHochladen(ort, id, name, inhalt, typ) : null;
+  if (!sp) await pufferAblegen(inhalt);
+  try {
+    return await db.alsBenutzer(b, async (c) => {
+      await c.query(
+        `insert into app.beleg (id, mandant_id, datei_name, mime_typ, groesse, sha256, speicher, sp_tenant_id, sp_drive_id, sp_item_id, sp_url)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [id, m, name, typ, inhalt.length, sha, sp ? 'sharepoint' : 'datei', ort?.tenant_id ?? null, ort?.drive_id ?? null, sp?.item_id ?? null,
+          sp?.url ?? null],
+      );
+      return einer(c, id);
+    });
+  } catch (f) {
+    if (sp) await spLoeschen(ort!.tenant_id, ort!.drive_id, sp.item_id).catch(() => undefined);
+    else await ablageAufraeumen(db, sha);
+    throw f;
+  }
+}
+
 @Controller('api')
 @UseGuards(AuthGuard)
 export class BelegeController {
@@ -139,47 +185,7 @@ export class BelegeController {
   @Post('belege')
   async hochladen(@BenutzerId() b: string, @Query('mandant') mandant: string | undefined, @Req() req: Request) {
     const m = uuid(mandant, 'mandant');
-    const typ = String(req.header('content-type') ?? '').split(';')[0].trim().toLowerCase();
-    const inhalt = req.body;
-    if (!BELEG_TYPEN[typ]) throw new BadRequestException('Bitte eine PDF-Datei oder ein Bild (JPEG, PNG, WebP) hochladen.');
-    if (!Buffer.isBuffer(inhalt) || !inhalt.length) throw new BadRequestException('Die Datei ist leer.');
-    if (inhalt.length > BELEG_MAX) throw new BadRequestException('Die Datei ist größer als 10 MB.');
-    if (!BELEG_TYPEN[typ](inhalt)) throw new BadRequestException('Der Dateiinhalt passt nicht zum Dateityp.');
-    const sha = createHash('sha256').update(inhalt).digest('hex');
-    const name = dateiname(req.header('x-dateiname'));
-    const ort = await this.db.alsBenutzer(b, async (c) => {
-      const da = await c.query('select id from app.beleg where mandant_id = $1 and sha256 = $2', [m, sha]);
-      if (da.rows[0]) throw new ConflictException({ message: 'Diese Datei liegt schon im Belegeingang.', id: da.rows[0].id });
-      // Recht vorab prüfen, damit ohne Schreibrecht nichts nach SharePoint geht.
-      if (!(await c.query('select app.darf_schreiben($1) as ok', [m])).rows[0].ok) {
-        throw new ForbiddenException('Keine Berechtigung, Belege für diesen Mandanten hochzuladen.');
-      }
-      return (await c.query('select tenant_id, drive_id, ordner from app.mandant_sharepoint where mandant_id = $1', [m])).rows[0] as
-        { tenant_id: string; drive_id: string; ordner: string } | undefined;
-    });
-    // Die Datei kommt nie in die Datenbank: in die SharePoint-Bibliothek des Mandanten, nur im Testzugang ohne SharePoint in die
-    // Dateiablage auf dem Server.
-    if (!ort && process.env.AUTH_MODUS !== 'dev') {
-      throw new ConflictException('Für diesen Mandanten ist noch keine SharePoint-Ablage für Belege eingerichtet (Einstellungen → SharePoint).');
-    }
-    const id = randomUUID();
-    const sp = ort ? await spHochladen(ort, id, name, inhalt, typ) : null;
-    if (!sp) await pufferAblegen(inhalt);
-    try {
-      return await this.db.alsBenutzer(b, async (c) => {
-        await c.query(
-          `insert into app.beleg (id, mandant_id, datei_name, mime_typ, groesse, sha256, speicher, sp_tenant_id, sp_drive_id, sp_item_id, sp_url)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-          [id, m, name, typ, inhalt.length, sha, sp ? 'sharepoint' : 'datei', ort?.tenant_id ?? null, ort?.drive_id ?? null, sp?.item_id ?? null,
-            sp?.url ?? null],
-        );
-        return einer(c, id);
-      });
-    } catch (f) {
-      if (sp) await spLoeschen(ort!.tenant_id, ort!.drive_id, sp.item_id).catch(() => undefined);
-      else await ablageAufraeumen(this.db, sha);
-      throw f;
-    }
+    return belegAblegen(this.db, b, m, req, 'select app.darf_schreiben($1) as ok');
   }
 
   @Get('belege/:id/datei')

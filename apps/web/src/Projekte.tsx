@@ -279,18 +279,20 @@ export function Projektkarte({ id, mandant, onZurueck, onGeloescht, melden }: {
         <Kostenbalken budget={p.budget} ist={p.ist} offen={p.offen} geplant={p.geplant} />
         <KostenLegende />
 
+        <BudgetAnteile p={p} benutzer={stamm.benutzer} onGeaendert={(neu) => setP(neu)} melden={melden} />
+
         <h3 className="kh">Rechnungen (Ist-Kosten)</h3>
         {!rechnungen.length ? <p className="leer">Noch keine Rechnungen.</p> : (
           <div className="tabellenrahmen"><table className="karten">
             <thead><tr><th>Datum</th><th>Lieferant</th><th>Rechnungsnr.</th><th>Leistung</th><th>Auftrag</th><th className="rechts">Netto</th><th className="rechts">Brutto</th><th>Beleg</th><th /></tr></thead>
             <tbody>{rechnungen.map((k) => (
               <tr key={k.id}>
-                <td data-l="Datum">{tag(k.datum)}</td><td data-l="Lieferant">{k.lieferant}</td><td data-l="Rechnungsnr.">{k.rechnungsnr}</td>
+                <td data-l="Datum">{tag(k.datum)}</td><td data-l="Lieferant">{k.lieferant}{k.inhaber && <div className="mu klein">von {k.inhaber}</div>}</td><td data-l="Rechnungsnr.">{k.rechnungsnr}</td>
                 <td className="kt">{k.beschreibung}{k.kostenart && <div className="mu klein">{k.kostenart}</div>}</td>
                 <td data-l="Auftrag">{k.auftrag ? <>{k.auftrag_nr && <b>{k.auftrag_nr} </b>}{k.auftrag}</> : <span className="mu">–</span>}</td>
                 <td className="rechts" data-l="Netto">{eur2(k.betrag)}</td><td className="rechts" data-l="Brutto">{eur2(k.brutto)}</td>
                 <td data-l="Beleg">{k.beleg_id ? <button className="lnk" onClick={() => belegAnsehen(k.beleg_id!).catch((e) => melden(fehlertext(e)))}
-                  title={k.datei_name ?? undefined} style={{ whiteSpace: 'nowrap' }}>📎 ansehen</button> : <span className="mu">–</span>}</td>
+                  title={k.datei_name ?? undefined} style={{ whiteSpace: 'nowrap' }}>📎 ansehen</button> : k.ohne_beleg ? <span className="chip">ohne Beleg</span> : <span className="mu">–</span>}</td>
                 <td className="kx">{k.loeschen && <button className="lnk" onClick={entfernen(k)} aria-label="Rechnung löschen">×</button>}</td>
               </tr>))}</tbody>
           </table></div>
@@ -299,7 +301,7 @@ export function Projektkarte({ id, mandant, onZurueck, onGeloescht, melden }: {
         <h3 className="kh">Aufträge (gebundene Kosten)</h3>
         {!auftraege.length ? <p className="leer">Noch keine Aufträge. Bestellungen zählen als gebundene Kosten, bis die Rechnung kommt.</p> : (
           <div className="tabellenrahmen"><table className="karten">
-            <thead><tr><th>Nr.</th><th>Angelegt</th><th>Ausführung</th><th>Auftrag</th><th>Zahlweg</th><th>Beleg bis</th>
+            <thead><tr><th>Nr.</th><th>Angelegt</th><th>Ausführung / Budget</th><th>Auftrag</th><th>Zahlweg</th><th>Beleg bis</th>
               <th className="rechts">Wert netto</th><th className="rechts">Abgerechnet</th><th className="rechts">Offen</th><th>Status</th><th /></tr></thead>
             <tbody>{auftraege.map((k) => {
               const ohneRechnung = k.status === 'abgeschlossen' && !Number(k.abgerechnet);
@@ -307,7 +309,7 @@ export function Projektkarte({ id, mandant, onZurueck, onGeloescht, melden }: {
                 <tr key={k.id} className={k.status === 'abgelehnt' || k.status === 'storniert' ? 'aus' : k.status === 'beantragt' ? 'wartet' : ''}>
                   <td className="nr" data-l="Nr."><b>{k.auftragsnr}</b></td>
                   <td data-l="Angelegt">{tag(k.datum)}<div className="mu klein">{k.erstellt_von_name}</div></td>
-                  <td data-l="Ausführung">{k.ausfuehrend ?? <span className="mu">–</span>}</td>
+                  <td data-l="Ausführung">{k.inhaber ?? k.ausfuehrend ?? <span className="mu">–</span>}</td>
                   <td className="kt">{k.beschreibung}<div className="mu klein">{k.lieferant}</div></td>
                   <td data-l="Zahlweg">{ZAHLWEGE[k.zahlweg ?? 'rechnung']}</td>
                   <td data-l="Beleg bis">{tag(k.erwartet)}{k.beleg_fehlt && <div><span className="chip warn">Beleg fehlt</span></div>}</td>
@@ -448,8 +450,8 @@ function KostenDialog({ typ, projekt, kostenarten, mandant, benutzer, onAbbreche
           <div className="drei">
             <label>Zahlweg<select name="zahlweg" defaultValue="rechnung">
               {(Object.entries(ZAHLWEGE) as [Zahlweg, string][]).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-            <label>Ausführung<select name="ausfuehrend_id" defaultValue="">
-              <option value="">–</option>{benutzer.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+            <label title="Die Ausgabe zählt auf den Budgetanteil dieses Mitarbeiters (Ankündigung)">Mitarbeiter / Budgetinhaber<select name="ausfuehrend_id" defaultValue="">
+              <option value="">–</option>{benutzer.map((b) => <option key={b.id} value={b.id}>{b.name}{projekt.anteile.some((a) => a.benutzer_id === b.id && a.anteil != null) ? ' · hat Anteil' : ''}</option>)}</select></label>
             <label>Kostenart<select name="kostenart" defaultValue="">
               <option value="">–</option>{kostenarten.map((a) => <option key={a}>{a}</option>)}</select></label>
           </div>
@@ -475,3 +477,78 @@ function KostenDialog({ typ, projekt, kostenarten, mandant, benutzer, onAbbreche
   );
 }
 
+
+// ---------------------------------------------------------------- Budgetanteile je Mitarbeiter
+
+/**
+ * Anteile am Projektbudget je Mitarbeiter: Anteil, verplant (Ankündigungen), ausgegeben, frei, mit Ampel.
+ * Verteilen darf die Projektleitung; Ausgaben kündigt das Marketing mit „+ Auftrag“ und Mitarbeiter als Budgetinhaber an.
+ */
+function BudgetAnteile({ p, benutzer, onGeaendert, melden }: {
+  p: ProjektDetail; benutzer: Benutzer[]; onGeaendert: (p: ProjektDetail) => void; melden: (s: string) => void;
+}) {
+  const [neu, setNeu] = useState(false);
+  const darf = p.rechte.kosten_freigeben;
+  const verteilt = p.anteile.reduce((s, a) => s + Number(a.anteil ?? 0), 0);
+  if (!p.anteile.length && !darf) return null;
+  async function setzen(benutzerId: string, betrag: string, notiz?: string | null) {
+    try { onGeaendert(await api<ProjektDetail>('PUT', `/projekte/${p.id}/anteile/${benutzerId}`, { betrag, notiz: notiz ?? null })); melden('Anteil gespeichert'); }
+    catch (e) { melden(fehlertext(e)); }
+  }
+  async function entfernen(benutzerId: string, name: string) {
+    if (!confirm(`Anteil von ${name} entfernen? Seine erfassten Kosten bleiben im Projekt.`)) return;
+    try { onGeaendert(await api<ProjektDetail>('DELETE', `/projekte/${p.id}/anteile/${benutzerId}`)); } catch (e) { melden(fehlertext(e)); }
+  }
+  return (<>
+    <h3 className="kh">Budgetanteile je Mitarbeiter</h3>
+    <p className="mu klein" style={{ marginTop: 0 }}>
+      Verteilt {eur(verteilt)}{p.budget != null ? ` von ${eur(p.budget)}` : ''}. Jeder sieht seinen Stand unter „Mein Budget“ und erfasst dort Ausgaben mit Kassenbon-Foto oder ohne Beleg.
+      Ausgaben für einen Mitarbeiter ankündigen: „+ Auftrag“ mit Mitarbeiter als Budgetinhaber.
+    </p>
+    {p.anteile.length > 0 && (
+      <div className="tabellenrahmen"><table className="karten">
+        <thead><tr><th>Mitarbeiter</th><th className="rechts">Anteil</th><th className="rechts">Verplant</th><th className="rechts">Ausgegeben</th>
+          <th className="rechts">Frei</th><th style={{ minWidth: 120 }}>Verbrauch</th><th>Hinweise</th><th /></tr></thead>
+        <tbody>{p.anteile.map((a) => {
+          const anteil = a.anteil == null ? null : Number(a.anteil);
+          const genutzt = Number(a.ausgegeben) + Number(a.verplant);
+          const ampel = anteil == null || anteil <= 0 ? 'grau' : genutzt >= anteil ? 'rot' : genutzt >= anteil * 0.8 ? 'gelb' : 'gruen';
+          return (
+            <tr key={a.benutzer_id}>
+              <td className="kt"><span className={`ampel ${ampel}`} /> {a.name}{a.notiz && <div className="mu klein">{a.notiz}</div>}</td>
+              <td className="rechts" data-l="Anteil">{darf ? (
+                <input className="anteil-ein" type="number" min="0" step="50" defaultValue={a.anteil ?? ''} placeholder="–" aria-label={`Anteil ${a.name}`}
+                  onBlur={(e) => { if (e.target.value !== String(a.anteil ?? '') && e.target.value !== '') void setzen(a.benutzer_id, e.target.value, a.notiz); }} />
+              ) : eur(a.anteil)}</td>
+              <td className="rechts" data-l="Verplant">{eur(a.verplant)}</td>
+              <td className="rechts" data-l="Ausgegeben">{eur(a.ausgegeben)}</td>
+              <td className={`rechts ${a.frei != null && Number(a.frei) < 0 ? 'warn' : ''}`} data-l="Frei">{a.frei == null ? '–' : eur(a.frei)}</td>
+              <td className="kb"><Kostenbalken klein budget={a.anteil} ist={a.ausgegeben} offen={a.verplant} /></td>
+              <td data-l="Hinweise">
+                {Number(a.beantragt) > 0 && <span className="chip wartet">{eur(a.beantragt)} beantragt</span>}
+                {a.belege_fehlen > 0 && <span className="chip warn">{a.belege_fehlen} Beleg{a.belege_fehlen === 1 ? '' : 'e'} fehlen</span>}
+                {a.ohne_beleg > 0 && <span className="chip">{a.ohne_beleg} ohne Beleg</span>}
+              </td>
+              <td className="kx">{darf && a.anteil_id && <button className="lnk" onClick={() => void entfernen(a.benutzer_id, a.name)} aria-label="Anteil entfernen">×</button>}</td>
+            </tr>);
+        })}</tbody>
+      </table></div>
+    )}
+    {darf && (neu ? (
+      <form className="knopfzeile" onSubmit={(e) => {
+        e.preventDefault();
+        const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+        void setzen(f.benutzer, f.betrag, f.notiz || null).then(() => setNeu(false));
+      }}>
+        <select name="benutzer" required defaultValue="" aria-label="Mitarbeiter">
+          <option value="" disabled>Mitarbeiter wählen</option>
+          {benutzer.filter((b) => !p.anteile.some((a) => a.benutzer_id === b.id && a.anteil_id)).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+        </select>
+        <input name="betrag" type="number" min="0" step="50" required placeholder="Anteil EUR" inputMode="decimal" aria-label="Anteil in EUR" style={{ width: 120 }} />
+        <input name="notiz" placeholder="Wofür (optional)" aria-label="Wofür" />
+        <button className="btn pri">Speichern</button>
+        <button type="button" className="btn" onClick={() => setNeu(false)}>Abbrechen</button>
+      </form>
+    ) : <div className="knopfzeile"><button className="btn" onClick={() => setNeu(true)}>+ Anteil für Mitarbeiter</button></div>)}
+  </>);
+}

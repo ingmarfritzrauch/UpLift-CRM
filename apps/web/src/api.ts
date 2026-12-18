@@ -200,9 +200,46 @@ export type Kosten = {
   abgerechnet: Geld | null; loeschen: boolean;
   auftragsnr: string | null; zahlweg: Zahlweg | null; ausfuehrend_id: string | null; ausfuehrend: string | null;
   entschieden_am: string | null; entschieden_von_name: string | null; beleg_id: string | null; auftrag_nr: string | null;
-  beleg_fehlt: boolean; erstellt_von: string | null;
+  beleg_fehlt: boolean; erstellt_von: string | null; inhaber_id: string | null; inhaber: string | null; ohne_beleg: boolean;
 };
-export type ProjektDetail = Projekt & { kosten: Kosten[] };
+/** Budgetanteil eines Mitarbeiters im Projekt mit Stand. */
+export type Anteil = {
+  benutzer_id: string; name: string; kuerzel: string | null; anteil_id: string | null; anteil: Geld | null; notiz: string | null;
+  ausgegeben: Geld; verplant: Geld; beantragt: Geld; frei: Geld | null; ankuendigungen_offen: number; belege_fehlen: number; ohne_beleg: number;
+};
+export type ProjektDetail = Projekt & { kosten: Kosten[]; anteile: Anteil[] };
+
+// ---------------------------------------------------------------- Mein Budget
+
+export type Ampel = 'gruen' | 'gelb' | 'rot' | 'grau';
+export type MeinProjekt = {
+  projekt_id: string; projekt: string; status: ProjektStatus; projektbudget: Geld | null; projektleitung: string | null;
+  anteil: Geld | null; notiz: string | null; ausgegeben: Geld; verplant: Geld; beantragt: Geld; frei: Geld | null;
+  ankuendigungen_offen: number; belege_fehlen: number; ohne_beleg: number; prozent: number | null; ampel: Ampel;
+};
+export type MeinPosten = {
+  id: string; projekt_id: string; projekt: string; typ: 'rechnung' | 'auftrag'; status: AuftragStatus | null; datum: string;
+  beschreibung: string | null; betrag: Geld; brutto: Geld | null; zahlweg: Zahlweg | null; auftragsnr: string | null; erwartet: string | null;
+  haendler: string | null; beleg_id: string | null; ohne_beleg: boolean; auftrag_id: string | null; ankuendigung: string | null;
+  erfasst_von: string | null; beleg_fehlt: boolean; tage: number | null;
+};
+export type MeinBudgetStand = {
+  projekte: MeinProjekt[]; ankuendigungen: MeinPosten[]; ausgaben: MeinPosten[]; hinweise: string[]; kostenarten: string[]; ki: boolean;
+};
+export type BonVorschlag = { haendler: string | null; datum: string | null; brutto: number | null; mwst_satz: number | null; beschreibung: string | null };
+
+/** Kassenbon (Foto oder PDF) hochladen; die KI liest, wenn eingerichtet, Händler, Datum, Betrag und MwSt aus. */
+export async function bonHochladen(mandantId: string, datei: File):
+  Promise<{ beleg_id: string; datei_name: string; vorschlag: BonVorschlag | null; ki_fehler: string | null; ki: boolean }> {
+  const res = await fetch(`/api/mein-budget/bon?mandant=${mandantId}`, {
+    method: 'POST',
+    headers: { 'content-type': datei.type || 'application/octet-stream', 'x-benutzer': benutzer, 'x-dateiname': encodeURIComponent(datei.name || 'Kassenbon.jpg') },
+    body: datei,
+  });
+  const daten = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiFehler(res.status, daten?.message ?? `Fehler ${res.status}`);
+  return daten;
+}
 
 export type MarketingBudget = {
   id: string; mandant_id: string; jahr: number; name: string; budget: Geld; projektbudgets: Geld;

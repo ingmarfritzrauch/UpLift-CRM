@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Query, UseGuards,
+  BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Put, Query, UseGuards,
 } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { AuthGuard, BenutzerId } from './auth';
@@ -15,7 +15,7 @@ const PROJEKT_FELDER = [
 ] as const;
 const KOSTEN_FELDER = [
   'typ', 'datum', 'beschreibung', 'kostenart', 'betrag', 'mwst_satz', 'brutto', 'lieferant_id', 'lieferant_name',
-  'rechnungsnr', 'faellig', 'auftrag_id', 'erwartet', 'status', 'datei_name', 'zahlweg', 'ausfuehrend_id',
+  'rechnungsnr', 'faellig', 'auftrag_id', 'erwartet', 'status', 'datei_name', 'zahlweg', 'ausfuehrend_id', 'inhaber_id', 'ohne_beleg',
 ] as const;
 const STATUS = ['planung', 'laufend', 'abgeschlossen'];
 const KOSTEN_TYPEN = ['rechnung', 'auftrag', 'plan'];
@@ -63,7 +63,8 @@ function kostenFelder(body: unknown, pflicht: string[]) {
   for (const f of ['datum', 'faellig', 'erwartet'] as const) if (f in w) w[f] = datum(w[f], f);
   for (const f of ['betrag', 'brutto'] as const) if (f in w) w[f] = betrag(w[f], f);
   if ('mwst_satz' in w) w.mwst_satz = betrag(w.mwst_satz, 'mwst_satz');
-  for (const f of ['lieferant_id', 'auftrag_id', 'ausfuehrend_id'] as const) if (w[f] != null) uuid(w[f], f);
+  for (const f of ['lieferant_id', 'auftrag_id', 'ausfuehrend_id', 'inhaber_id'] as const) if (w[f] != null) uuid(w[f], f);
+  if ('ohne_beleg' in w && typeof w.ohne_beleg !== 'boolean') w.ohne_beleg = false;
   return w;
 }
 
@@ -104,7 +105,7 @@ export async function eines(c: PoolClient, id: string) {
             to_char(k.faellig, 'YYYY-MM-DD') as faellig, k.auftrag_id, a.beschreibung as auftrag,
             to_char(k.erwartet, 'YYYY-MM-DD') as erwartet, k.status, k.datei_name, b.name as erstellt_von_name,
             k.auftragsnr, k.zahlweg, k.ausfuehrend_id, au.name as ausfuehrend, k.entschieden_am, en.name as entschieden_von_name,
-            k.beleg_id, a.auftragsnr as auftrag_nr, k.erstellt_von,
+            k.beleg_id, a.auftragsnr as auftrag_nr, k.erstellt_von, k.inhaber_id, ih.name as inhaber, k.ohne_beleg,
             (k.typ = 'auftrag' and k.status = 'freigegeben' and k.erwartet < current_date
                and not exists (select from app.projekt_kosten r where r.auftrag_id = k.id)) as beleg_fehlt,
             case when k.typ = 'auftrag' then coalesce((select sum(r.betrag) from app.projekt_kosten r where r.auftrag_id = k.id), 0) end
@@ -117,11 +118,23 @@ export async function eines(c: PoolClient, id: string) {
      left join app.benutzer b on b.id = k.erstellt_von
      left join app.benutzer au on au.id = k.ausfuehrend_id
      left join app.benutzer en on en.id = k.entschieden_von
+     left join app.benutzer ih on ih.id = k.inhaber_id
      where k.projekt_id = $1
      order by k.typ, k.datum desc, k.erstellt_am desc`,
     [id],
   );
-  return { ...rows[0], kosten: kosten.rows };
+  return { ...rows[0], kosten: kosten.rows, anteile: await anteile(c, id) };
+}
+
+/** Budgetanteile je Mitarbeiter mit Stand: Anteil, ausgegeben, verplant, frei. */
+export async function anteile(c: PoolClient, projekt: string) {
+  const { rows } = await c.query(
+    `select s.benutzer_id, b.name, b.kuerzel, s.anteil_id, s.anteil, s.notiz, s.ausgegeben, s.verplant, s.beantragt,
+            s.ankuendigungen_offen, s.belege_fehlen, s.ohne_beleg,
+            case when s.anteil is null then null else s.anteil - s.ausgegeben - s.verplant end as frei
+     from app.anteil_stand s join app.benutzer b on b.id = s.benutzer_id
+     where s.projekt_id = $1 order by s.anteil is null, b.name`, [projekt]);
+  return rows;
 }
 
 @Controller('api')
@@ -222,6 +235,38 @@ export class ProjekteController {
         spalten.map((s) => werte[s]),
       );
       return eines(c, projekt);
+    });
+  }
+
+  // ---------------------------------------------------------------- Budgetanteile je Mitarbeiter
+
+  /** Anteil eines Mitarbeiters am Projektbudget setzen (Projektleitung, Mandantenleiter, Administratoren). */
+  @Put('projekte/:id/anteile/:benutzer')
+  anteilSetzen(@BenutzerId() b: string, @Param('id') idRoh: string, @Param('benutzer') bRoh: string, @Body() body: unknown) {
+    const id = uuid(idRoh);
+    const ma = uuid(bRoh, 'benutzer');
+    const w = felder(body, ['betrag', 'notiz'], ['betrag']);
+    const wert = betrag(w.betrag, 'betrag');
+    return this.db.alsBenutzer(b, async (c) => {
+      const p = await c.query('select mandant_id, app.darf_kosten_freigeben(id) as ok from app.projekt where id = $1', [id]);
+      if (!p.rows[0]) throw new NotFoundException('Projekt nicht gefunden.');
+      if (!p.rows[0].ok) throw new ForbiddenException('Budgetanteile verteilt die Projektleitung.');
+      await c.query(
+        `insert into app.projekt_anteil (mandant_id, projekt_id, benutzer_id, betrag, notiz) values ($1, $2, $3, $4, $5)
+         on conflict (projekt_id, benutzer_id) do update set betrag = excluded.betrag, notiz = excluded.notiz`,
+        [p.rows[0].mandant_id, id, ma, wert, w.notiz ?? null]);
+      return eines(c, id);
+    });
+  }
+
+  @Delete('projekte/:id/anteile/:benutzer')
+  anteilLoeschen(@BenutzerId() b: string, @Param('id') idRoh: string, @Param('benutzer') bRoh: string) {
+    const id = uuid(idRoh);
+    const ma = uuid(bRoh, 'benutzer');
+    return this.db.alsBenutzer(b, async (c) => {
+      const r = await c.query('delete from app.projekt_anteil where projekt_id = $1 and benutzer_id = $2', [id, ma]);
+      if (!r.rowCount) throw new ForbiddenException('Budgetanteile verteilt die Projektleitung.');
+      return eines(c, id);
     });
   }
 
