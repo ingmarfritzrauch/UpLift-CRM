@@ -9,6 +9,7 @@ import { felder, setzen, uuid } from './eingabe';
 import { nichtsGetroffen } from './firmen.controller';
 import { sha256 } from './schnittstelle.controller';
 import { MEDIUM_TYPEN, liste } from './studio.controller';
+import { ablageAufraeumen, pufferAblegen } from './dateiablage';
 
 /**
  * Interne Verwaltung des Portals für Externe: Konten von Lieferanten, Fotografen, Agenturen und Shop-Kunden
@@ -231,7 +232,7 @@ export class ExternController {
   /** Logo (höchstens 1 MB) oder Titelbild (höchstens 5 MB) hochladen: PNG, JPEG oder WebP als Anfragekörper. */
   @Post('shop/:mandant/bild/:art')
   @HttpCode(200)
-  bildHochladen(@BenutzerId() b: string, @Param('mandant') mRoh: string, @Param('art') art: string, @Req() req: Request) {
+  async bildHochladen(@BenutzerId() b: string, @Param('mandant') mRoh: string, @Param('art') art: string, @Req() req: Request) {
     const m = uuid(mRoh, 'mandant');
     if (art !== 'logo' && art !== 'hintergrund') throw new NotFoundException('Nicht gefunden.');
     const typ = String(req.header('content-type') ?? '').split(';')[0].trim().toLowerCase();
@@ -241,26 +242,35 @@ export class ExternController {
     }
     const max = art === 'logo' ? 1 : 5;
     if (inhalt.length > max * 1024 * 1024) throw new BadRequestException(`Das Bild ist größer als ${max} MB.`);
-    return this.db.alsBenutzer(b, async (c) => {
-      const darf = (await c.query('select app.darf_loeschen($1) as ok', [m])).rows[0].ok;
-      if (!darf) throw new NotFoundException('Nur Mandantenleiter und Administratoren verwalten den Shop.');
+    const darf = await this.db.alsBenutzer(b, async (c) => (await c.query('select app.darf_loeschen($1) as ok', [m])).rows[0].ok);
+    if (!darf) throw new NotFoundException('Nur Mandantenleiter und Administratoren verwalten den Shop.');
+    // Bild in die Dateiablage, in der Datenbank nur Prüfsumme und Typ.
+    const sha = await pufferAblegen(inhalt);
+    const { alt, ergebnis } = await this.db.alsBenutzer(b, async (c) => {
+      const alt: string | null = (await c.query(`select ${art}_sha256 as sha from app.shop_einstellung where mandant_id = $1`, [m])).rows[0]?.sha ?? null;
       await c.query(
-        `insert into app.shop_einstellung (mandant_id, ${art}, ${art}_mime) values ($1, $2, $3)
-         on conflict (mandant_id) do update set ${art} = excluded.${art}, ${art}_mime = excluded.${art}_mime`, [m, inhalt, typ]);
-      return shopLaden(c, m);
-    });
+        `insert into app.shop_einstellung (mandant_id, ${art}, ${art}_mime, ${art}_sha256) values ($1, null, $2, $3)
+         on conflict (mandant_id) do update set ${art} = null, ${art}_mime = excluded.${art}_mime, ${art}_sha256 = excluded.${art}_sha256`,
+        [m, typ, sha]);
+      return { alt, ergebnis: await shopLaden(c, m) };
+    }).catch(async (f) => { await ablageAufraeumen(this.db, sha); throw f; });
+    if (alt && alt !== sha) await ablageAufraeumen(this.db, alt);
+    return ergebnis;
   }
 
   @Post('shop/:mandant/bild/:art/entfernen')
   @HttpCode(200)
-  bildEntfernen(@BenutzerId() b: string, @Param('mandant') mRoh: string, @Param('art') art: string) {
+  async bildEntfernen(@BenutzerId() b: string, @Param('mandant') mRoh: string, @Param('art') art: string) {
     const m = uuid(mRoh, 'mandant');
     if (art !== 'logo' && art !== 'hintergrund') throw new NotFoundException('Nicht gefunden.');
-    return this.db.alsBenutzer(b, async (c) => {
-      const r = await c.query(`update app.shop_einstellung set ${art} = null, ${art}_mime = null where mandant_id = $1`, [m]);
+    const { alt, ergebnis } = await this.db.alsBenutzer(b, async (c) => {
+      const alt: string | null = (await c.query(`select ${art}_sha256 as sha from app.shop_einstellung where mandant_id = $1`, [m])).rows[0]?.sha ?? null;
+      const r = await c.query(`update app.shop_einstellung set ${art} = null, ${art}_mime = null, ${art}_sha256 = null where mandant_id = $1`, [m]);
       if (!r.rowCount) throw new NotFoundException('Nicht gefunden oder keine Berechtigung.');
-      return shopLaden(c, m);
+      return { alt, ergebnis: await shopLaden(c, m) };
     });
+    await ablageAufraeumen(this.db, alt);
+    return ergebnis;
   }
 
   @Bereich('einstellungen')
@@ -301,6 +311,7 @@ export class ExternController {
 
 async function shopLaden(c: PoolClient, m: string) {
   return (await c.query(
-    `select aktiv, gaeste, titel, einleitung, farbe, domains, logo is not null as logo, hintergrund is not null as hintergrund, geaendert_am
+    `select aktiv, gaeste, titel, einleitung, farbe, domains, coalesce(logo_sha256 is not null or logo is not null, false) as logo,
+            coalesce(hintergrund_sha256 is not null or hintergrund is not null, false) as hintergrund, geaendert_am
      from app.shop_einstellung where mandant_id = $1`, [m])).rows[0] ?? null;
 }

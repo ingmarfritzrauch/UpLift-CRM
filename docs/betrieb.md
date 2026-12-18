@@ -24,7 +24,20 @@ Im Testzugang kann jeder, der das Passwort kennt, als beliebiger Testbenutzer ar
 | `BEISPIELDATEN` | nein | `1` lädt die erfundenen Beispieldaten einmalig. Nur im Testzugang. |
 | `ANTHROPIC_API_KEY` | nein | Schlüssel für die KI-Hilfe (Claude API von Anthropic). Ohne ihn zeigt die Hilfe „noch nicht eingerichtet“; der Rest läuft normal. Siehe [ki-hilfe.md](ki-hilfe.md). |
 | `HILFE_MODELL` | nein | Modell der KI-Hilfe, Standard `claude-opus-5-5`. |
+| `DATEI_VERZEICHNIS` | ja | Dateiablage für Studio-Medien, Logo und Titelbild des Shops (im Betrieb `/srv/uplift/data/objects`, im Container eingehängt, beschreibbar für UID 10001). Ohne Angabe: Ordner `dateien` im Anwendungsverzeichnis, nur für Entwicklung. |
+| `MS_CLIENT_ID` | Echtbetrieb | App-Registrierung in Entra ID für die Belege in SharePoint (Berechtigung Sites.Selected). Siehe [belege-sharepoint.md](belege-sharepoint.md). |
+| `MS_CLIENT_SECRET` | Echtbetrieb | Geheimer Schlüssel dieser App-Registrierung. |
 | `PORT` | nein | Standard 3000. |
+
+## Dateien
+
+In der Datenbank liegen keine Dateien, nur Angaben und Prüfsummen (SHA-256):
+
+- **Studio-Medien** (auch aus dem Portal und aus Aktivitäten), Logo und Titelbild des Shops liegen in der Dateiablage `DATEI_VERZEICHNIS`, Name = Prüfsumme. Gleicher Inhalt liegt nur einmal da. Das Verzeichnis gehört in die Sicherung.
+- **Belege** liegen in der SharePoint-Bibliothek des Mandanten (siehe [belege-sharepoint.md](belege-sharepoint.md)). Ohne SharePoint-Einstellung nimmt Uplift im Echtbetrieb keine Belege an; nur im Testzugang landen sie dann in der Dateiablage.
+- Noch nicht umgestellt: Dokumente an Aktivitäten (auch Angebots-PDFs), Dateien von Externen zu Verkäufen und Projekten, Siegel im Briefbogen. Sie liegen weiter in der Datenbank.
+
+Liegen noch Dateien in der Datenbank (Beispieldaten, ältere Testdaten), verschiebt `db/migrate.mjs` sie bei jedem Start in die Ablage: erst wird die Datei geschrieben und geprüft, dann der Datensatz umgestellt.
 
 `/api/gesundheit` ist ohne Passwort erreichbar und dient der Plattform als Lebenszeichen.
 

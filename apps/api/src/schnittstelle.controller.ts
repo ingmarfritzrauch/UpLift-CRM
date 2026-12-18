@@ -7,6 +7,7 @@ import type { Request, Response } from 'express';
 import { DbService } from './db.service';
 import { OPENAPI } from './openapi';
 import { uuid } from './eingabe';
+import { mediumSenden } from './dateiablage';
 
 /**
  * Öffentliche Schnittstelle (Version 1) für andere Systeme, z. B. NAV.
@@ -150,11 +151,10 @@ function toDatum(d: Date | string): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function senden(res: Response, d: { datei_name: string; mime_typ: string; sha256: string; inhalt: Buffer }) {
-  res.setHeader('Content-Type', d.mime_typ);
-  res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(d.datei_name)}`);
-  res.setHeader('ETag', `"${d.sha256}"`);
-  res.setHeader('Cache-Control', 'private, no-cache');
-  res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
-  res.send(d.inhalt);
+function senden(res: Response, d: { datei_name: string; mime_typ: string; sha256: string; inhalt: Buffer | null }) {
+  // Aus der Datenbank (ältere Datensätze) oder aus der Dateiablage.
+  mediumSenden(res, d, {
+    'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(d.datei_name)}`,
+    'ETag': `"${d.sha256}"`, 'Cache-Control': 'private, no-cache', 'Content-Security-Policy': "default-src 'none'; sandbox",
+  });
 }

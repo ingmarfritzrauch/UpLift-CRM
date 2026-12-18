@@ -14,12 +14,12 @@ import { nichtsGetroffen } from './firmen.controller';
 import { datum } from './projekte.controller';
 import { sha256 } from './schnittstelle.controller';
 import {
-  ablageAufraeumen, ablegen, anzeigbar, DB_GRENZE, einlesen, empfangen, MEDIUM_GROSS_MAX, mediumSenden, mediumTyp, verwerfen,
+  ablageAufraeumen, ablegen, anzeigbar, empfangen, KLEIN_MAX, MEDIUM_GROSS_MAX, mediumSenden, mediumTyp, verwerfen,
 } from './dateiablage';
 
 /** Dateitypen siehe dateiablage.ts. Uploads außerhalb von Studio (Portal, Aktivitäten) bleiben bei 25 MB. */
 export { MEDIUM_TYPEN } from './dateiablage';
-export const MEDIUM_MAX = DB_GRENZE;
+export const MEDIUM_MAX = KLEIN_MAX;
 
 /** Liste aus Text ("a, b; c") oder Array; Einträge getrimmt, höchstens 100. */
 export function liste(v: unknown, feld: string): string[] {
@@ -137,7 +137,7 @@ export class StudioController {
 
   /**
    * Datei hochladen: Inhalt als Anfragekörper (Datenstrom, beliebiger Content-Type), Dateiname in X-Dateiname.
-   * Erlaubt sind die Typen aus dateiablage.ts, bis MEDIUM_GROSS_MAX (Standard 20 GB). Bis 25 MB in der Datenbank, größer in der Ablage.
+   * Erlaubt sind die Typen aus dateiablage.ts, bis MEDIUM_GROSS_MAX (Standard 20 GB). Die Datei kommt immer in die Dateiablage, nie in die Datenbank.
    * Artikelnummern aus X-Artikel oder aus dem Anfang des Dateinamens.
    */
   @Bereich('studio')
@@ -156,22 +156,22 @@ export class StudioController {
       ? liste(decodeURIComponent(req.header('x-artikel') ?? ''), 'artikelnummern')
       : (name.match(/^(\d{3,})[ _-]/)?.slice(1) ?? []);
     const titel = name.replace(/\.[^.]+$/, '').replace(/^\d{3,}[ _-]+/, '').replace(/[_-]+/g, ' ').trim() || name;
-    const gross = e.groesse > DB_GRENZE;
     try {
       const da = await this.db.alsBenutzer(b, async (c) =>
         (await c.query('select id from app.medium where mandant_id = $1 and sha256 = $2', [m, e.sha256])).rows[0]);
       if (da) throw new ConflictException({ message: 'Diese Datei liegt schon in Studio.', id: da.id });
     } catch (f) { await verwerfen(e); throw f; }
-    const inhalt = gross ? null : await einlesen(e);
-    if (gross) await ablegen(e);
-    return this.db.alsBenutzer(b, async (c) => {
-      const { rows } = await c.query(
-        `insert into app.medium (mandant_id, titel, datei_name, mime_typ, groesse, sha256, inhalt, ablage, artikelnummern)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
-        [m, titel.slice(0, 200), name, typ, e.groesse, e.sha256, inhalt, gross, artikel],
-      );
-      return medium(c, rows[0].id);
-    });
+    await ablegen(e);
+    try {
+      return await this.db.alsBenutzer(b, async (c) => {
+        const { rows } = await c.query(
+          `insert into app.medium (mandant_id, titel, datei_name, mime_typ, groesse, sha256, ablage, artikelnummern)
+           values ($1, $2, $3, $4, $5, $6, true, $7) returning id`,
+          [m, titel.slice(0, 200), name, typ, e.groesse, e.sha256, artikel],
+        );
+        return medium(c, rows[0].id);
+      });
+    } catch (f) { await ablageAufraeumen(this.db, e.sha256); throw f; }
   }
 
   @Get('medien/:id')

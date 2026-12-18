@@ -2,7 +2,7 @@ import {
   BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch,
   Post, Query, Req, Res, UseGuards,
 } from '@nestjs/common';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 import type { PoolClient } from 'pg';
 import { AuthGuard, BenutzerId } from './auth';
@@ -11,6 +11,8 @@ import { DbService } from './db.service';
 import { felder, setzen, uuid } from './eingabe';
 import { nichtsGetroffen } from './firmen.controller';
 import { betrag, datum, KOSTENARTEN } from './projekte.controller';
+import { ablageAufraeumen, dateiInhalt, pufferAblegen } from './dateiablage';
+import { spHochladen, spLesen, spLoeschen } from './sharepoint';
 
 /** Erlaubte Dateien mit ihrer Kennung am Dateianfang. */
 export const BELEG_TYPEN: Record<string, (b: Buffer) => boolean> = {
@@ -41,7 +43,7 @@ function belegFelder(body: unknown) {
 
 /** Belege ohne Dateiinhalt; zugeordnet = es gibt eine Rechnung mit diesem Beleg. */
 const AUSWAHL = `
-  select b.id, b.mandant_id, b.datei_name, b.mime_typ, b.groesse, b.verworfen,
+  select b.id, b.mandant_id, b.datei_name, b.mime_typ, b.groesse, b.verworfen, b.speicher, b.sp_url,
          case when k.id is not null then 'zugeordnet' when b.verworfen then 'verworfen' else 'offen' end as status,
          b.lieferant_id, coalesce(f.name, b.lieferant_name) as lieferant, b.lieferant_name, b.rechnungsnr,
          to_char(b.datum, 'YYYY-MM-DD') as datum, b.netto, b.mwst_satz, b.brutto, b.projekt_id, p.name as projekt,
@@ -145,31 +147,62 @@ export class BelegeController {
     if (!BELEG_TYPEN[typ](inhalt)) throw new BadRequestException('Der Dateiinhalt passt nicht zum Dateityp.');
     const sha = createHash('sha256').update(inhalt).digest('hex');
     const name = dateiname(req.header('x-dateiname'));
-    return this.db.alsBenutzer(b, async (c) => {
+    const ort = await this.db.alsBenutzer(b, async (c) => {
       const da = await c.query('select id from app.beleg where mandant_id = $1 and sha256 = $2', [m, sha]);
       if (da.rows[0]) throw new ConflictException({ message: 'Diese Datei liegt schon im Belegeingang.', id: da.rows[0].id });
-      const { rows } = await c.query(
-        `insert into app.beleg (mandant_id, datei_name, mime_typ, groesse, sha256, inhalt) values ($1, $2, $3, $4, $5, $6) returning id`,
-        [m, name, typ, inhalt.length, sha, inhalt],
-      );
-      return einer(c, rows[0].id);
+      // Recht vorab prüfen, damit ohne Schreibrecht nichts nach SharePoint geht.
+      if (!(await c.query('select app.darf_schreiben($1) as ok', [m])).rows[0].ok) {
+        throw new ForbiddenException('Keine Berechtigung, Belege für diesen Mandanten hochzuladen.');
+      }
+      return (await c.query('select tenant_id, drive_id, ordner from app.mandant_sharepoint where mandant_id = $1', [m])).rows[0] as
+        { tenant_id: string; drive_id: string; ordner: string } | undefined;
     });
+    // Die Datei kommt nie in die Datenbank: in die SharePoint-Bibliothek des Mandanten, nur im Testzugang ohne SharePoint in die
+    // Dateiablage auf dem Server.
+    if (!ort && process.env.AUTH_MODUS !== 'dev') {
+      throw new ConflictException('Für diesen Mandanten ist noch keine SharePoint-Ablage für Belege eingerichtet (Einstellungen → SharePoint).');
+    }
+    const id = randomUUID();
+    const sp = ort ? await spHochladen(ort, id, name, inhalt, typ) : null;
+    if (!sp) await pufferAblegen(inhalt);
+    try {
+      return await this.db.alsBenutzer(b, async (c) => {
+        await c.query(
+          `insert into app.beleg (id, mandant_id, datei_name, mime_typ, groesse, sha256, speicher, sp_tenant_id, sp_drive_id, sp_item_id, sp_url)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+          [id, m, name, typ, inhalt.length, sha, sp ? 'sharepoint' : 'datei', ort?.tenant_id ?? null, ort?.drive_id ?? null, sp?.item_id ?? null,
+            sp?.url ?? null],
+        );
+        return einer(c, id);
+      });
+    } catch (f) {
+      if (sp) await spLoeschen(ort!.tenant_id, ort!.drive_id, sp.item_id).catch(() => undefined);
+      else await ablageAufraeumen(this.db, sha);
+      throw f;
+    }
   }
 
   @Get('belege/:id/datei')
   async datei(@BenutzerId() b: string, @Param('id') idRoh: string, @Res() res: Response) {
     const id = uuid(idRoh);
     const d = await this.db.alsBenutzer(b, async (c) => {
-      const { rows } = await c.query('select datei_name, mime_typ, inhalt from app.beleg where id = $1', [id]);
+      const { rows } = await c.query(
+        'select datei_name, mime_typ, sha256, inhalt, speicher, sp_tenant_id, sp_drive_id, sp_item_id from app.beleg where id = $1', [id]);
       if (!rows[0]) throw new NotFoundException('Beleg nicht gefunden.');
       return rows[0];
     });
+    const inhalt: Buffer = d.speicher === 'sharepoint'
+      ? await spLesen(d.sp_tenant_id, d.sp_drive_id, d.sp_item_id)
+      : await dateiInhalt(d, BELEG_MAX);
+    if (createHash('sha256').update(inhalt).digest('hex') !== d.sha256) {
+      throw new ConflictException('Die Datei des Belegs wurde außerhalb von Uplift verändert (Prüfsumme passt nicht). Bitte die Buchhaltung informieren.');
+    }
     res.setHeader('Content-Type', d.mime_typ);
     res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(d.datei_name)}`);
     res.setHeader('Cache-Control', 'private, no-store');
     // Bilder ohne jede Ausführung; PDFs brauchen den PDF-Betrachter des Browsers (dafür gilt die allgemeine CSP).
     if (d.mime_typ !== 'application/pdf') res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; sandbox");
-    res.send(d.inhalt);
+    res.send(inhalt);
   }
 
   @Patch('belege/:id')
@@ -248,12 +281,18 @@ export class BelegeController {
   @HttpCode(204)
   async loeschen(@BenutzerId() b: string, @Param('id') idRoh: string) {
     const id = uuid(idRoh);
-    await this.db.alsBenutzer(b, async (c) => {
+    const weg = await this.db.alsBenutzer(b, async (c) => {
       if ((await c.query('select 1 from app.projekt_kosten where beleg_id = $1', [id])).rowCount) {
         throw new ConflictException('Der Beleg ist einer Rechnung zugeordnet. Erst die Rechnung im Projekt löschen.');
       }
-      const r = await c.query('delete from app.beleg where id = $1', [id]);
+      const r = await c.query('delete from app.beleg where id = $1 returning sha256, speicher, sp_tenant_id, sp_drive_id, sp_item_id', [id]);
       if (!r.rowCount) await nichtsGetroffen(c, 'beleg', id);
+      return r.rows[0];
     });
+    // Datei mitlöschen. In SharePoint greift dabei der Papierkorb bzw. die Aufbewahrungsrichtlinie der Bibliothek.
+    if (weg.speicher === 'sharepoint') {
+      await spLoeschen(weg.sp_tenant_id, weg.sp_drive_id, weg.sp_item_id)
+        .catch((e) => console.warn(`Beleg ${id}: Datei in SharePoint nicht gelöscht: ${e instanceof Error ? e.message : e}`));
+    } else if (weg.speicher === 'datei') await ablageAufraeumen(this.db, weg.sha256);
   }
 }

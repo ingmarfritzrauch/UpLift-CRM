@@ -2,7 +2,9 @@
 // Mit --seed zusätzlich die Beispieldaten aus db/seed.
 // Verbindet sich als Eigentümer-Rolle: DATABASE_URL_ADMIN.
 // Ist APP_DB_PASSWORD gesetzt, darf sich die Anwendungsrolle crm_app damit anmelden.
-import { readdir, readFile } from 'node:fs/promises';
+import { createHash, randomBytes } from 'node:crypto';
+import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 
@@ -63,6 +65,60 @@ try {
       }
     }
   }
+  await dateienUebernehmen();
 } finally {
   await client.end();
+}
+
+/**
+ * Dateien, die noch in der Datenbank liegen (Beispieldaten, ältere Testdaten), in die Dateiablage verschieben:
+ * Studio-Medien, Logo und Titelbild des Shops, Belege ohne SharePoint. Erst wird die Datei geschrieben und geprüft, dann der
+ * Datensatz umgestellt; ein Abbruch lässt also nie einen Verweis ohne Datei zurück. Darf beliebig oft laufen.
+ */
+async function dateienUebernehmen() {
+  const ablage = resolve(process.env.DATEI_VERZEICHNIS || fileURLToPath(new URL('../dateien', import.meta.url)));
+  const ablegen = async (inhalt, soll) => {
+    const sha = createHash('sha256').update(inhalt).digest('hex');
+    if (soll && sha !== soll) throw new Error(`Prüfsumme passt nicht (${soll})`);
+    const ziel = join(ablage, 'medien', sha.slice(0, 2), sha);
+    if (!(await stat(ziel).then(() => true, () => false))) {
+      await mkdir(join(ablage, 'tmp'), { recursive: true });
+      const tmp = join(ablage, 'tmp', randomBytes(12).toString('hex'));
+      await writeFile(tmp, inhalt, { mode: 0o600 });
+      await mkdir(join(ziel, '..'), { recursive: true });
+      await rename(tmp, ziel);
+    }
+    return sha;
+  };
+  const schritte = [
+    ['Studio-Medien', 'select id, sha256, inhalt from app.medium where not ablage and inhalt is not null limit 20',
+      'update app.medium set inhalt = null, ablage = true where id = $1 and sha256 = $2'],
+    ['Belege', "select id, sha256, inhalt from app.beleg where speicher = 'db' and inhalt is not null limit 20",
+      "update app.beleg set inhalt = null, speicher = 'datei' where id = $1 and sha256 = $2"],
+    ['Shop-Logos', 'select mandant_id as id, null as sha256, logo as inhalt from app.shop_einstellung where logo is not null limit 20',
+      'update app.shop_einstellung set logo = null, logo_sha256 = $2 where mandant_id = $1'],
+    ['Shop-Titelbilder', 'select mandant_id as id, null as sha256, hintergrund as inhalt from app.shop_einstellung where hintergrund is not null limit 20',
+      'update app.shop_einstellung set hintergrund = null, hintergrund_sha256 = $2 where mandant_id = $1'],
+  ];
+  for (const [was, lesen, umstellen] of schritte) {
+    let anzahl = 0;
+    const fehler = new Set();
+    for (;;) {
+      const { rows } = await client.query(lesen);
+      const offen = rows.filter((r) => !fehler.has(r.id));
+      if (!offen.length) break;
+      for (const r of offen) {
+        try {
+          const sha = await ablegen(r.inhalt, r.sha256);
+          await client.query(umstellen, [r.id, sha]);
+          anzahl++;
+        } catch (e) {
+          fehler.add(r.id);
+          console.error(`${was}: ${r.id} bleibt in der Datenbank: ${e.message}`);
+        }
+      }
+      if (rows.length < 20 && offen.length === rows.length) break;
+    }
+    if (anzahl) console.log(`${was} in die Dateiablage verschoben: ${anzahl}`);
+  }
 }

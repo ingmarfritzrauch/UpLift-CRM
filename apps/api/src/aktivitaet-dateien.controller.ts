@@ -11,7 +11,7 @@ import { DbService } from './db.service';
 import { uuid } from './eingabe';
 import { nichtsGetroffen } from './firmen.controller';
 import { MEDIEN, MEDIUM_MAX } from './studio.controller';
-import { mediumTyp } from './dateiablage';
+import { ablageAufraeumen, mediumTyp, pufferAblegen } from './dateiablage';
 
 /** Dateien für Aktivitäten (Projekt, Firma, Person) kommen immer als application/octet-stream; der eigentliche Typ steht in X-Typ. */
 export const AKTIVITAET_DATEI_TYP = 'application/octet-stream';
@@ -134,47 +134,54 @@ export class AktivitaetDateienController {
     try { medienTyp = mediumTyp(name, typ, inhalt.subarray(0, 64)); } catch { medienTyp = null; }
     const alsMedium = art !== 'anfrage' && q.studio === '1' && !!medienTyp
       && !['application/octet-stream', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(medienTyp);
-    return this.db.alsBenutzer(b, async (c) => {
-      const z = await ziel(c, art, zielId);
-      if (!z.schreiben) throw new ForbiddenException('Keine Berechtigung, hier hochzuladen.');
-      if (alsMedium) {
-        // Medium aus einem Verkauf: mit Verkauf und dessen Projekt verbinden, nicht mit dessen Firma oder Person.
-        const fi = art === 'verkauf' ? null : z.firma_id, pe = art === 'verkauf' ? null : z.person_id;
-        const da = await c.query('select id, projekt_id, firma_id, person_id from app.medium where mandant_id = $1 and sha256 = $2',
-          [z.mandant_id, sha]);
-        if (da.rows[0]) {
-          // Liegt schon in Studio: fehlende Verknüpfungen ergänzen, vorhandene nicht überschreiben.
-          const v = da.rows[0];
-          await c.query(
-            `update app.medium set projekt_id = coalesce(projekt_id, $2), firma_id = coalesce(firma_id, $3), person_id = coalesce(person_id, $4),
-               verkauf_id = coalesce(verkauf_id, $5) where id = $1`, [v.id, z.projekt_id, fi, pe, z.verkauf_id]);
-          const andersWo = art === 'projekt' && v.projekt_id && v.projekt_id !== zielId;
-          return { art: 'medium', id: v.id, vorhanden: true, anderes_projekt: !!andersWo };
+    // Medien kommen in die Dateiablage (nicht in die Datenbank); bei Fehlern wird die Datei wieder entfernt.
+    if (alsMedium) await pufferAblegen(inhalt);
+    try {
+      return await this.db.alsBenutzer(b, async (c) => {
+        const z = await ziel(c, art, zielId);
+        if (!z.schreiben) throw new ForbiddenException('Keine Berechtigung, hier hochzuladen.');
+        if (alsMedium) {
+          // Medium aus einem Verkauf: mit Verkauf und dessen Projekt verbinden, nicht mit dessen Firma oder Person.
+          const fi = art === 'verkauf' ? null : z.firma_id, pe = art === 'verkauf' ? null : z.person_id;
+          const da = await c.query('select id, projekt_id, firma_id, person_id from app.medium where mandant_id = $1 and sha256 = $2',
+            [z.mandant_id, sha]);
+          if (da.rows[0]) {
+            // Liegt schon in Studio: fehlende Verknüpfungen ergänzen, vorhandene nicht überschreiben.
+            const v = da.rows[0];
+            await c.query(
+              `update app.medium set projekt_id = coalesce(projekt_id, $2), firma_id = coalesce(firma_id, $3), person_id = coalesce(person_id, $4),
+                 verkauf_id = coalesce(verkauf_id, $5) where id = $1`, [v.id, z.projekt_id, fi, pe, z.verkauf_id]);
+            const andersWo = art === 'projekt' && v.projekt_id && v.projekt_id !== zielId;
+            return { art: 'medium', id: v.id, vorhanden: true, anderes_projekt: !!andersWo };
+          }
+          const titel = name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || name;
+          const { rows } = await c.query(
+            `insert into app.medium (mandant_id, titel, datei_name, mime_typ, groesse, sha256, ablage, projekt_id, firma_id, person_id, verkauf_id, kampagne)
+             values ($1, $2, $3, $4, $5, $6, true, $7, $8, $9, $10, $11) returning id`,
+            [z.mandant_id, titel.slice(0, 200), name, medienTyp, inhalt.length, sha, z.projekt_id, fi, pe, z.verkauf_id, pfad],
+          );
+          return { art: 'medium', id: rows[0].id, vorhanden: false };
         }
-        const titel = name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || name;
+        const da = await c.query(
+          `select id from app.aktivitaet where datei_sha256 = $1 and mandant_id = $2
+             and projekt_id is not distinct from $3 and firma_id is not distinct from $4 and person_id is not distinct from $5
+             and verkauf_id is not distinct from $6 and anfrage_id is not distinct from $7 limit 1`,
+          [sha, z.mandant_id, z.projekt_id, z.firma_id, z.person_id, z.verkauf_id, z.anfrage_id]);
+        if (da.rows[0]) throw new ConflictException({ message: `„${name}“ liegt hier schon.`, id: da.rows[0].id });
+        const titel = name.replace(/\.[^.]+$/, '').trim() || name;
         const { rows } = await c.query(
-          `insert into app.medium (mandant_id, titel, datei_name, mime_typ, groesse, sha256, inhalt, projekt_id, firma_id, person_id, verkauf_id, kampagne)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id`,
-          [z.mandant_id, titel.slice(0, 200), name, medienTyp, inhalt.length, sha, inhalt, z.projekt_id, fi, pe, z.verkauf_id, pfad],
+          `insert into app.aktivitaet (mandant_id, typ, titel, datum, erledigt, projekt_id, firma_id, person_id, verkauf_id, anfrage_id,
+                                       datei_name, datei_pfad, datei_typ, datei_groesse, datei_sha256, datei_inhalt, beschreibung)
+           values ($1, 'dokument', $2, current_date, true, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) returning id`,
+          [z.mandant_id, titel.slice(0, 200), z.projekt_id, z.firma_id, z.person_id, z.verkauf_id, z.anfrage_id, name, pfad, typ, inhalt.length,
+            sha, inhalt, pfad ? `Ordner: ${pfad}` : null],
         );
-        return { art: 'medium', id: rows[0].id, vorhanden: false };
-      }
-      const da = await c.query(
-        `select id from app.aktivitaet where datei_sha256 = $1 and mandant_id = $2
-           and projekt_id is not distinct from $3 and firma_id is not distinct from $4 and person_id is not distinct from $5
-           and verkauf_id is not distinct from $6 and anfrage_id is not distinct from $7 limit 1`,
-        [sha, z.mandant_id, z.projekt_id, z.firma_id, z.person_id, z.verkauf_id, z.anfrage_id]);
-      if (da.rows[0]) throw new ConflictException({ message: `„${name}“ liegt hier schon.`, id: da.rows[0].id });
-      const titel = name.replace(/\.[^.]+$/, '').trim() || name;
-      const { rows } = await c.query(
-        `insert into app.aktivitaet (mandant_id, typ, titel, datum, erledigt, projekt_id, firma_id, person_id, verkauf_id, anfrage_id,
-                                     datei_name, datei_pfad, datei_typ, datei_groesse, datei_sha256, datei_inhalt, beschreibung)
-         values ($1, 'dokument', $2, current_date, true, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) returning id`,
-        [z.mandant_id, titel.slice(0, 200), z.projekt_id, z.firma_id, z.person_id, z.verkauf_id, z.anfrage_id, name, pfad, typ, inhalt.length,
-          sha, inhalt, pfad ? `Ordner: ${pfad}` : null],
-      );
-      return { art: 'dokument', id: rows[0].id };
-    });
+        return { art: 'dokument', id: rows[0].id };
+      });
+    } catch (f) {
+      if (alsMedium) await ablageAufraeumen(this.db, sha);
+      throw f;
+    }
   }
 
   /** Hochgeladene Datei einer Aktivität herunterladen. */

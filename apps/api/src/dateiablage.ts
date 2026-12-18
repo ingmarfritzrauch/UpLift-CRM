@@ -1,19 +1,21 @@
 import { BadRequestException, NotFoundException, PayloadTooLargeException } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
-import { mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises';
+import { mkdir, open, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { Request, Response } from 'express';
 
 /**
- * Dateitypen in Studio und große Dateien.
+ * Dateitypen in Studio und Dateiablage.
  *
- * Dateien bis DB_GRENZE (25 MB) liegen in der Datenbank. Größere Dateien (Filme, große PSD/TIF) liegen in der Dateiablage
- * auf dem Server: Verzeichnis DATEI_VERZEICHNIS, Unterordner medien/<2 Zeichen>/<SHA-256>. Gleiche Inhalte liegen nur einmal da.
+ * Alle Studio-Medien (und Logo/Titelbild des Shops) liegen in der Dateiablage auf dem Server, nicht in der Datenbank:
+ * Verzeichnis DATEI_VERZEICHNIS (im Betrieb /srv/uplift/data/objects), Unterordner medien/<2 Zeichen>/<SHA-256>. Gleiche
+ * Inhalte liegen nur einmal da. Ältere Datensätze mit Inhalt in der Datenbank verschiebt db/migrate.mjs beim Start.
+ * Uploads außerhalb von Studio (Portal, Aktivitäten) sind bis 25 MB groß (KLEIN_MAX).
  * Die Schnittstelle /api/v1 für NAV liefert nur Dateien bis 25 MB (Grenze der Gegenseite).
  */
-export const DB_GRENZE = 25 * 1024 * 1024;
-export const API_GRENZE = DB_GRENZE;
+export const KLEIN_MAX = 25 * 1024 * 1024;
+export const API_GRENZE = KLEIN_MAX;
 /** Höchstgröße einer Datei in Studio, einstellbar mit MEDIUM_MAX_GB (Standard 20 GB, höchstens 50 GB wie in der Datenbank). */
 export const MEDIUM_GROSS_MAX = Math.min(50, Math.max(1, Number(process.env.MEDIUM_MAX_GB) || 20)) * 1024 ** 3;
 
@@ -95,8 +97,9 @@ export const anzeigbar = (mime: string) =>
 
 // ---------------------------------------------------------------- Ablage auf dem Server
 
+/** Ohne DATEI_VERZEICHNIS: Ordner dateien im Projektverzeichnis (wie db/migrate.mjs), nur für Entwicklung und Tests. */
 export function ablageVerzeichnis(env = process.env) {
-  return resolve(env.DATEI_VERZEICHNIS || join(process.cwd(), 'dateien'));
+  return resolve(env.DATEI_VERZEICHNIS || join(__dirname, '..', '..', '..', 'dateien'));
 }
 export const ablagePfad = (sha: string) => {
   if (!/^[0-9a-f]{64}$/.test(sha)) throw new Error('Ungültiger Hash');
@@ -146,11 +149,6 @@ export async function empfangen(req: Request, max: number): Promise<Empfangen> {
   return { pfad, groesse, sha256: hash.digest('hex'), anfang: Buffer.concat(anfang).subarray(0, 64) };
 }
 
-/** Zwischendatei als Puffer (nur für Dateien bis DB_GRENZE) und löschen. */
-export async function einlesen(e: Empfangen): Promise<Buffer> {
-  try { return await readFile(e.pfad); } finally { await rm(e.pfad, { force: true }); }
-}
-
 /** Zwischendatei in die Ablage legen (gleicher Inhalt liegt nur einmal da). */
 export async function ablegen(e: Empfangen) {
   const ziel = ablagePfad(e.sha256);
@@ -161,6 +159,25 @@ export async function ablegen(e: Empfangen) {
 
 export const verwerfen = (e: Empfangen) => rm(e.pfad, { force: true });
 
+/** Datei aus dem Speicher in die Ablage legen (atomar über eine Zwischendatei). Gibt den SHA-256-Wert zurück. */
+export async function pufferAblegen(inhalt: Buffer): Promise<string> {
+  const sha = createHash('sha256').update(inhalt).digest('hex');
+  const ziel = ablagePfad(sha);
+  if (await stat(ziel).then(() => true, () => false)) return sha;
+  const tmp = join(ablageVerzeichnis(), 'tmp');
+  await mkdir(tmp, { recursive: true });
+  const pfad = join(tmp, randomBytes(12).toString('hex'));
+  await writeFile(pfad, inhalt, { mode: 0o600 });
+  await mkdir(join(ziel, '..'), { recursive: true });
+  await rename(pfad, ziel);
+  return sha;
+}
+
+/** Inhalt einer Datei: aus der Datenbank (ältere Datensätze) oder aus der Ablage. */
+export async function dateiInhalt(d: { sha256: string; inhalt?: Buffer | null }, max = KLEIN_MAX): Promise<Buffer> {
+  return d.inhalt ?? ablageLesen(d.sha256, max);
+}
+
 /** Datei aus der Ablage entfernen. */
 export const ablageLoeschen = (sha: string) => rm(ablagePfad(sha), { force: true });
 
@@ -168,7 +185,7 @@ export const ablageLoeschen = (sha: string) => rm(ablagePfad(sha), { force: true
 export async function ablageLesen(sha: string, max: number): Promise<Buffer> {
   const f = await open(ablagePfad(sha), 'r').catch(() => { throw new NotFoundException('Datei fehlt in der Ablage.'); });
   try {
-    if ((await f.stat()).size > max) throw new PayloadTooLargeException('Die Datei ist zu groß für ein ZIP. Bitte einzeln herunterladen.');
+    if ((await f.stat()).size > max) throw new PayloadTooLargeException('Die Datei ist zu groß. Bitte einzeln herunterladen.');
     return await f.readFile();
   } finally { await f.close(); }
 }
@@ -190,7 +207,9 @@ export function mediumSenden(res: Response, d: { datei_name: string; mime_typ: s
 }
 
 /** Nach dem Löschen eines Mediums: Datei aus der Ablage entfernen, wenn kein Medium sie mehr braucht. */
-export async function ablageAufraeumen(db: { system: (sql: string, p: unknown[]) => Promise<{ rows: { benutzt: boolean }[] }> }, sha: string) {
+export async function ablageAufraeumen(db: { system: (sql: string, p: unknown[]) => Promise<{ rows: { benutzt: boolean }[] }> },
+  sha: string | null | undefined) {
+  if (!sha) return;
   const { rows } = await db.system('select app.ablage_benutzt($1) as benutzt', [sha]);
   if (!rows[0]?.benutzt) await ablageLoeschen(sha);
 }
