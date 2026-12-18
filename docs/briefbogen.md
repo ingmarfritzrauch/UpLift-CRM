@@ -15,7 +15,8 @@ rechts die Siegel/Zertifikate. Ohne diese Felder steht der freie Text mittig
   damit sie alle gleich groß wirken. WebP erscheint nur in der Oberfläche, nicht
   im PDF.
 - Tabellen: `app.briefbogen` (Schlüssel Mandant + Gesellschaft),
-  `app.briefbogen_siegel` (Migration 019). Beispieldaten: `db/seed/009_briefbogen.sql`
+  `app.briefbogen_siegel` (Migration 019; die Bilder selbst liegen seit
+  Migration 041 in der Dateiablage, in der Tabelle steht nur die Prüfsumme). Beispieldaten: `db/seed/009_briefbogen.sql`
   (Siegel sind Ausschnitte aus einem Screenshot und sollten durch Originale
   ersetzt werden).
 - API: `GET/PUT /api/briefbogen`, `POST /api/briefbogen/:mandant/siegel`,

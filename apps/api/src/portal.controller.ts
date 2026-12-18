@@ -3,7 +3,7 @@ import {
   HttpException, Injectable, NotFoundException, Param, Patch, Post, Query, Req, Res, UnauthorizedException, UseGuards,
   createParamDecorator, HttpStatus,
 } from '@nestjs/common';
-import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
+import { randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import type { Request, Response } from 'express';
 import { dateiname } from './belege.controller';
@@ -437,17 +437,23 @@ export class PortalController {
     const name = dateiname(req.header('x-dateiname'));
     const typ = (req.header('x-typ') ?? 'application/octet-stream').split(';')[0].trim().slice(0, 100) || 'application/octet-stream';
     const titel = (kopfText(req, 'x-titel', 200) ?? name.replace(/\.[^.]+$/, '')) || name;
-    const r = await this.sys<{ id: string }>('select app.portal_beitrag_einreichen($1, $2, $3, $4, $5, null, null, null, $6, $7, $8, $9) as id',
-      [k.konto_id, id, art, titel, kopfText(req, 'x-text', 10000), name, typ, inhalt, createHash('sha256').update(inhalt).digest('hex')]);
+    // Datei in die Dateiablage, in der Datenbank nur Angaben und Prüfsumme.
+    const sha = await pufferAblegen(inhalt);
+    let r: { id: string }[];
+    try {
+      r = await this.sys<{ id: string }>('select app.portal_beitrag_einreichen($1, $2, $3, $4, $5, null, null, null, $6, $7, $8, $9) as id',
+        [k.konto_id, id, art, titel, kopfText(req, 'x-text', 10000), name, typ, inhalt.length, sha]);
+    } catch (f) { await ablageAufraeumen(this.db, sha); throw f; }
     return (await this.sys<{ id: string }>('select * from app.portal_beitraege($1, $2)', [k.konto_id, id])).find((b) => b.id === r[0].id);
   }
 
   @Get('vorgaenge/:id/beitraege/:beitrag/datei')
   async beitragDatei(@Konto() k: PortalKonto, @Param('id') idRoh: string, @Param('beitrag') bRoh: string, @Res() res: Response) {
-    const r = await this.sys<{ datei_name: string; datei_typ: string; datei_inhalt: Buffer }>(
+    const r = await this.sys<{ datei_name: string; datei_typ: string; datei_sha256: string; datei_inhalt: Buffer | null }>(
       'select * from app.portal_beitrag_datei($1, $2, $3)', [k.konto_id, uuid(idRoh), uuid(bRoh, 'beitrag')]);
     if (!r[0]) throw new NotFoundException('Nicht gefunden.');
-    dateiSenden(res, { datei_name: r[0].datei_name, mime_typ: 'application/octet-stream', inhalt: r[0].datei_inhalt }, 'attachment');
+    const inhalt = await dateiInhalt({ sha256: r[0].datei_sha256, inhalt: r[0].datei_inhalt });
+    dateiSenden(res, { datei_name: r[0].datei_name, mime_typ: 'application/octet-stream', inhalt }, 'attachment');
   }
 
   /** Eigenen Beitrag zurückziehen, solange wir ihn noch nicht freigegeben oder abgelehnt haben. */
