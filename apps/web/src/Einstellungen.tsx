@@ -9,10 +9,11 @@ import { Menue } from './Menue';
 import { Briefbogen } from './Briefbogen';
 import { MailLink } from './Links';
 import { MarkenVerwaltung } from './Marken';
+import { BetreuungRegeln } from './Betreuung';
 
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion fehlgeschlagen');
 const zeit = (s: string | null) => (s ? new Date(s).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–');
-type Reiter = 'shop' | 'einbindung' | 'nutzung' | 'externe' | 'schnittstelle' | 'verkostungen' | 'marken' | 'briefbogen' | 'menue';
+type Reiter = 'shop' | 'einbindung' | 'nutzung' | 'externe' | 'schnittstelle' | 'verkostungen' | 'marken' | 'briefbogen' | 'betreuung' | 'menue';
 
 /**
  * Einstellungen je Mandant: Medien-Shop (Aussehen, Kollektionen, Einbindung in die eigene Website), Nutzungslizenz und Downloads,
@@ -41,6 +42,7 @@ export function Einstellungen({ mandant, melden, onMenueGeaendert }: { mandant: 
     ['shop', 'Medien-Shop'], ['einbindung', 'Einbindung in die Website'], ['nutzung', 'Nutzungslizenz & Downloads'],
     ['externe', 'Externe & Portal'], ...(medien?.rechte.schnittstelle ? [['schnittstelle', 'Schnittstelle (NAV)'] as [Reiter, string]] : []),
     ['verkostungen', 'Verkostungen auf der Website'], ['marken', 'Marken'], ['briefbogen', 'Briefbogen & Fußzeile'],
+    ...(mandant.rolle === 'administrator' ? [['betreuung', 'SaInt'] as [Reiter, string]] : []),
     ...(mandant.rolle === 'mandantenleiter' || mandant.rolle === 'administrator' ? [['menue', 'Menüpunkte, Rechte & Benutzer'] as [Reiter, string]] : []),
   ];
   return (
@@ -49,7 +51,7 @@ export function Einstellungen({ mandant, melden, onMenueGeaendert }: { mandant: 
         <div>
           <h1>Einstellungen</h1>
           <p className="mu">Für {mandant.name}: Medien-Shop gestalten und auf der eigenen Website einbinden, Zugänge für Kunden, Lieferanten,
-            Fotografen und Agenturen, Schnittstelle zu NAV, Menüpunkte je Rolle und Benutzer.</p>
+            Fotografen und Agenturen, Schnittstelle zu NAV, SaInt (Betreuungsstatus), Menüpunkte je Rolle und Benutzer.</p>
         </div>
       </div>
       <Reiterleiste ansicht="einstellungen" aktiv={reiter} onWahl={(k) => setReiter(k as Reiter)}
@@ -64,6 +66,7 @@ export function Einstellungen({ mandant, melden, onMenueGeaendert }: { mandant: 
           {reiter === 'marken' && <MarkenVerwaltung mandantId={mandant.id} kurz={mandant.kurz} melden={melden} />}
           {reiter === 'verkostungen' && <VerkostungenWebsite mandant={mandant} melden={melden} />}
           {reiter === 'briefbogen' && <Briefbogen mandant={mandant} melden={melden} />}
+          {reiter === 'betreuung' && <BetreuungRegeln mandantId={mandant.id} melden={melden} />}
           {reiter === 'menue' && <Menue mandant={mandant} melden={melden} onGeaendert={onMenueGeaendert} />}
         </>}
       </div>

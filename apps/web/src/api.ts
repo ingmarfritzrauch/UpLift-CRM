@@ -21,7 +21,18 @@ export type Benutzer = { id: string; name: string; kuerzel: string | null };
 export type FirmaZeile = {
   id: string; name: string; kategorie: string | null; plz: string | null; ort: string | null; land: string | null;
   telefon: string | null; mandant_id: string; mandant_kurz: string; mandant_farbe: string;
-  betreuer: string | null; freigegeben: boolean;
+  betreuer: string | null; freigegeben: boolean; betreuung: Betreuung | null;
+};
+
+/** Betreuungsstatus (Einstellungen → Betreuungsstatus); null = keine Regel oder abgeschlossen. */
+export type BetreuungStatus = 'gut' | 'mittel' | 'vernachlaessigt';
+export type BetreuungBereich = 'firma' | 'projekt' | 'verkauf';
+export type Betreuung = {
+  status: BetreuungStatus; anzahl: number; tage: number; gut_ab: number; mittel_ab: number; kategorie: string | null; letzte: string | null;
+};
+export type BetreuungRegel = {
+  id: string; mandant_id: string; bereich: BetreuungBereich; kategorie: string | null; zeitraum_tage: number; gut_ab: number; mittel_ab: number;
+  typen: string[]; nur_erledigte: boolean;
 };
 
 export type Person = {
@@ -38,7 +49,7 @@ export type Firma = {
   id: string; mandant_id: string; mandant_kurz: string; mandant_name: string; mandant_farbe: string;
   name: string; kategorie: string | null; strasse: string | null; plz: string | null; ort: string | null;
   land: string | null; telefon: string | null; email: string | null; web: string | null; notiz: string | null;
-  betreuer_id: string | null; betreuer: string | null;
+  betreuer_id: string | null; betreuer: string | null; betreuung: Betreuung | null;
   erstellt_am: string; erstellt_von_name: string | null; geaendert_am: string | null; geaendert_von_name: string | null;
   rechte: { bearbeiten: boolean; loeschen: boolean; freigeben: boolean; personen_anlegen: boolean };
   personen: Person[]; kundenkonten: Kundenkonto[]; freigaben: Freigabe[];
@@ -156,7 +167,7 @@ export type Projekt = {
   start: string | null; ende: string | null; verantwortlich_id: string | null; verantwortlich: string | null;
   budget: Geld | null; notiz: string | null; marketing_budget_id: string | null; marketing_budget: string | null; marketing_jahr: number | null;
   ist: Geld; offen: Geld; geplant: Geld; prognose: Geld; frei: Geld | null;
-  beantragt: Geld; auftraege_beantragt: number; belege_fehlen: number; freigabegrenze: Geld;
+  beantragt: Geld; auftraege_beantragt: number; belege_fehlen: number; freigabegrenze: Geld; betreuung?: Betreuung | null;
   erstellt_am: string; erstellt_von_name: string | null; geaendert_am: string | null; geaendert_von_name: string | null;
   rechte: { bearbeiten: boolean; loeschen: boolean; kosten_freigeben: boolean };
 } & MarkenWerte;
@@ -399,6 +410,7 @@ export type Verkauf = {
   projekt_id: string | null; projekt: string | null; phase: string; status: VerkaufStatus; wahrscheinlichkeit: number | null;
   abschluss_bis: string | null; betrag: Geld | null; umsatz: Geld | null; besitzer_id: string | null; besitzer: string | null;
   verlust_kategorie: string | null; verlust_grund: string | null; notiz: string | null; abgeschlossen_am: string | null; version_basis: number | null;
+  betreuung?: Betreuung | null;
   erstellt_am: string; erstellt_von_name: string | null; geaendert_am: string | null; geaendert_von_name: string | null;
   rechte: { bearbeiten: boolean; loeschen: boolean };
 };

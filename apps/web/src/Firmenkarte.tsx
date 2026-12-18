@@ -7,6 +7,7 @@ import { Reiterleiste, sortiert } from './Reiter';
 import { useBisBildschirmrand } from './AktivitaetenFilter';
 import { MailLink, WebLink } from './Links';
 import { StiftKnopf } from './Stift';
+import { Smiley } from './Betreuung';
 
 type Reiter = 'tagebuch' | 'personen' | 'verkaeufe' | 'anfragen' | 'konten' | 'freigaben' | 'notiz';
 const FIRMA_REITER: Reiter[] = ['tagebuch', 'personen', 'verkaeufe', 'anfragen', 'konten', 'freigaben', 'notiz'];
@@ -96,7 +97,7 @@ export function Firmenkarte({ id, ich, mandant, onZurueck, onGeloescht, melden, 
           <div>
             {bearbeiten
               ? <input className="titel" name="name" defaultValue={firma.name} required aria-label="Name" />
-              : <h1>{firma.name}</h1>}
+              : <h1>{firma.name} <Smiley b={firma.betreuung} groesse={24} /></h1>}
             <div className="chips">
               <span className="mk" style={{ '--c': firma.mandant_farbe } as React.CSSProperties}>{firma.mandant_kurz}</span>
               {!eigen && <span className="chip warn">Freigegeben von {firma.mandant_name}</span>}

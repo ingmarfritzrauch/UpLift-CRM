@@ -8,6 +8,7 @@ import { ProjektAktivitaetenListe } from './Dateiablage';
 import { Externe } from './Externe';
 import { Kennzahl, Kostenbalken, KostenLegende } from './Kostenbalken';
 import { StiftKnopf } from './Stift';
+import { BetreuungFilter, betreuungParameter, Smiley } from './Betreuung';
 
 const STATUS: Record<ProjektStatus, string> = { planung: 'Planung', laufend: 'Laufend', abgeschlossen: 'Abgeschlossen' };
 const AUFTRAG_STATUS: Record<AuftragStatus, string> = {
@@ -46,16 +47,20 @@ export function Projektliste({ mandant, onOeffnen, melden }: {
   const [fehler, setFehler] = useState<string | null>(null);
   const [neu, setNeu] = useState(false);
   const darf = mandant.rolle && mandant.rolle !== 'leser';
+  const [betreuung, setBetreuung] = useState('');
+  const [meine, setMeine] = useState(false);
 
   useEffect(() => {
-    api<Projekt[]>('GET', `/projekte?mandant=${mandant.id}`).then(setZeilen).catch((e) => setFehler(fehlertext(e)));
-  }, [mandant.id]);
+    const p = new URLSearchParams({ mandant: mandant.id, ...betreuungParameter(betreuung, meine) });
+    api<Projekt[]>('GET', `/projekte?${p}`).then(setZeilen).catch((e) => setFehler(fehlertext(e)));
+  }, [mandant.id, betreuung, meine]);
 
   return (
     <section>
       <div className="kopfzeile">
         <div><h1>Projekte</h1><p className="mu">{mandant.name}</p></div>
         <div className="aktionen">
+          <BetreuungFilter status={betreuung} meine={meine} onStatus={setBetreuung} onMeine={setMeine} meineText="Nur Projekte, für die ich verantwortlich bin" />
           {mandant.exportieren && (
             <button className="btn" title="Alle Projekte dieses Mandanten als CSV für Excel"
               onClick={() => exportieren('projekte', mandant.id, `Projekte ${mandant.kurz}.csv`).catch((e) => setFehler(fehlertext(e)))}>
@@ -69,12 +74,13 @@ export function Projektliste({ mandant, onOeffnen, melden }: {
       {zeilen && zeilen.length > 0 && (
         <div className="karte liste tabellenrahmen">
           <table className="karten">
-            <thead><tr><th>Name</th><th>Art</th><th>Status</th><th>Zeitraum</th><th>Marketing-Budget</th>
+            <thead><tr><th className="smiley-sp" title="SaInt"></th><th>Name</th><th>Art</th><th>Status</th><th>Zeitraum</th><th>Marketing-Budget</th>
               <th className="rechts">Budget</th><th className="rechts">Ist + offen</th><th style={{ minWidth: 140 }}>Verbrauch</th></tr></thead>
             <tbody>
               {zeilen.map((p) => (
                 <tr key={p.id} onClick={() => onOeffnen(p.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOeffnen(p.id)}
                   className={p.status === 'abgeschlossen' ? 'aus' : ''}>
+                  <td className="smiley-sp"><Smiley b={p.betreuung} /></td>
                   <td className="kt"><b>{p.name}</b>{p.phase && <div className="mu klein">{p.phase}</div>}</td>
                   <td data-l="Art">{p.projektart}</td>
                   <td data-l="Status">{STATUS[p.status]}</td>
@@ -199,7 +205,7 @@ export function Projektkarte({ id, mandant, onZurueck, onGeloescht, melden }: {
         <div className="kartenkopf">
           <div>
             <div className="mu klein">{p.projektart ?? 'Projekt'}</div>
-            {bearbeiten ? <input className="kt" name="name" defaultValue={p.name} required aria-label="Name" /> : <h1>{p.name}</h1>}
+            {bearbeiten ? <input className="kt" name="name" defaultValue={p.name} required aria-label="Name" /> : <h1>{p.name} <Smiley b={p.betreuung} groesse={24} /></h1>}
             <div className="chips">
               <span className="mk" style={{ '--c': p.mandant_farbe } as React.CSSProperties}>{p.mandant_kurz}</span>
               <span className="chip">{STATUS[p.status]}</span>
