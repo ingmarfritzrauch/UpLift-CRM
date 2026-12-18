@@ -350,7 +350,7 @@ export function Projektkarte({ id, mandant, onZurueck, onGeloescht, melden }: {
         )}
       </div>
 
-      <Externe ziel="projekt" id={p.id} mandantKurz={p.mandant_kurz} melden={melden} onGeaendert={() => setAkt((n) => n + 1)} />
+      <Externe ziel="projekt" id={p.id} mandantId={p.mandant_id} mandantKurz={p.mandant_kurz} melden={melden} onGeaendert={() => setAkt((n) => n + 1)} />
 
       <div className="karte"><ProjektAktivitaetenListe key={akt} projektId={p.id} melden={melden} /></div>
 

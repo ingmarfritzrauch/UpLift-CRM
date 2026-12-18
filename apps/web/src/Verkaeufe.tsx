@@ -328,7 +328,7 @@ export function Verkaufskarte({ id, ich, mandant, onZurueck, onGeloescht, onAnfr
         {v.medien.length > 0 && <><h3 className="kh">Medien aus Studio ({v.medien.length})</h3><MedienKacheln medien={v.medien} /></>}
       </div>
 
-      <Externe ziel="verkauf" id={v.id} mandantKurz={mandant.kurz} melden={melden} onGeaendert={() => void laden()} />
+      <Externe ziel="verkauf" id={v.id} mandantId={v.mandant_id} mandantKurz={mandant.kurz} melden={melden} onGeaendert={() => void laden()} />
 
       <div className="karte">
         <h3 className="kh">Anfragen ({v.anfragen.length})</h3>

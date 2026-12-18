@@ -420,6 +420,9 @@ td.nowrap { white-space: nowrap; }
 .chip.ok { border-color: #9bd3a8; background: #eaf7ee; color: #1c5a2b; }
 .chip.bad { border-color: #e6a3a3; background: #fdeeee; color: #7a1d1d; }
 td.ek small { display: block; color: var(--mu); font-size: 11.5px; }
+.externe .raster2 fieldset.radios { display: grid; gap: 6px; border: 0; padding: 0; margin: 0; }
+.externe .raster2 label.schalter { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.externe .raster2 input:not([type=radio]), .externe .raster2 select, .externe .raster2 textarea { min-height: 36px; padding: 6px 10px; border: 1px solid var(--ln); border-radius: 8px; font: inherit; }
 
 /* Betreuungsstatus: Smileys in Listen und Karten, Filter, Einstellungen */
 .smiley { vertical-align: middle; flex: none; }

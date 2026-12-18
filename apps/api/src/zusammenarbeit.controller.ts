@@ -27,7 +27,7 @@ const BEITRAEGE = `select ${BEITRAG_SPALTEN} from app.extern_beitrag b
   left join app.extern_konto an on an.id = b.an_konto_id`;
 
 const ZUGRIFFE = `select z.id, z.konto_id, z.verkauf_id, z.projekt_id, z.hinweis, z.bis, z.erteilt_am, eb.name as erteilt_von_name,
-    k.name, k.firma, k.email, k.rolle, k.status as konto_status, k.zuletzt_angemeldet,
+    k.name, k.firma, k.email, k.rolle, k.status as konto_status, k.zuletzt_angemeldet, k.firma_id, k.person_id,
     (k.status = 'freigegeben' and (z.bis is null or z.bis >= current_date)) as aktiv
   from app.extern_zugriff z join app.extern_konto k on k.id = z.konto_id left join app.benutzer eb on eb.id = z.erteilt_von`;
 
@@ -107,8 +107,12 @@ export class ZusammenarbeitController {
   }
 
   /**
-   * Vorhandenes Konto einladen ({ konto_id, verkauf_id | projekt_id, hinweis, bis }) oder neues Konto anlegen und einladen
-   * ({ neu: { rolle, name, firma, email }, … }). Bei neuen Konten kommt der Einladungslink (7 Tage) zurück.
+   * Einladen, drei Wege:
+   *   1. Person aus dem CRM ({ person_id, rolle }): Name, Firma und E-Mail kommen aus der Kontaktperson; gibt es zu ihr
+   *      (oder ihrer E-Mail) schon ein Portal-Konto, wird es verwendet, sonst angelegt.
+   *   2. Vorhandenes Portal-Konto ({ konto_id }).
+   *   3. Neu erfassen ({ neu: { rolle, name, firma, email } }).
+   * Dazu { verkauf_id | projekt_id, hinweis, bis }. Bei neuen Konten kommt der Einladungslink (7 Tage) zurück.
    */
   @Post('zugriffe')
   einladen(@BenutzerId() b: string, @Body() body: unknown) {
@@ -119,7 +123,33 @@ export class ZusammenarbeitController {
       const mandant = await mandantVon(c, z);
       let konto: string;
       let link: string | null = null;
-      if (r.neu) {
+      if (r.person_id) {
+        const pid = uuid(r.person_id, 'person_id');
+        const rolle = String(r.rolle ?? (z.spalte === 'verkauf_id' ? 'lieferant' : 'partner'));
+        if (!['lieferant', 'fotograf', 'agentur', 'kunde', 'partner'].includes(rolle)) throw new BadRequestException('rolle ist ungültig.');
+        const p = (await c.query(`select p.id, p.mandant_id, p.firma_id, p.ausgeschieden, lower(btrim(p.email)) as email,
+                                          btrim(concat_ws(' ', p.vorname, p.nachname)) as name, f.name as firma
+                                   from app.kontaktperson p left join app.firma f on f.id = p.firma_id where p.id = $1`, [pid])).rows[0];
+        if (!p) throw new NotFoundException('Kontaktperson nicht gefunden.');
+        if (p.mandant_id !== mandant) throw new BadRequestException('Die Person gehört zu einem anderen Mandanten.');
+        if (p.ausgeschieden) throw new BadRequestException('Die Person ist ausgeschieden.');
+        if (!p.email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.email)) {
+          throw new BadRequestException(`Bei ${p.name} ist keine gültige E-Mail-Adresse hinterlegt. Bitte zuerst an der Person eintragen.`);
+        }
+        const vorh = (await c.query(`select id, status from app.extern_konto where mandant_id = $1 and (person_id = $2 or email = $3)
+                                     order by (person_id = $2) desc limit 1`, [mandant, pid, p.email])).rows[0];
+        if (vorh) {
+          if (vorh.status !== 'freigegeben') throw new ConflictException('Zu dieser Person gibt es ein Portal-Konto, das nicht freigegeben ist. Bitte unter Einstellungen › Externe prüfen.');
+          konto = vorh.id;
+          await c.query('update app.extern_konto set person_id = coalesce(person_id, $2), firma_id = coalesce(firma_id, $3) where id = $1', [konto, pid, p.firma_id]);
+        } else {
+          const k = await c.query(`insert into app.extern_konto (mandant_id, rolle, name, firma, email, status, herkunft, firma_id, person_id)
+                                   values ($1, $2, $3, $4, $5, 'freigegeben', 'intern', $6, $7) returning id`,
+            [mandant, rolle, p.name.slice(0, 200), p.firma ? String(p.firma).slice(0, 200) : null, p.email, p.firma_id, pid]);
+          konto = k.rows[0].id;
+          link = await einladen(c, konto);
+        }
+      } else if (r.neu) {
         const n = felder(r.neu, ['rolle', 'name', 'firma', 'email'], ['rolle', 'name', 'email']);
         const email = String(n.email).toLowerCase();
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new BadRequestException('Bitte eine gültige E-Mail-Adresse angeben.');
