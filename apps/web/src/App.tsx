@@ -13,12 +13,14 @@ import { Verkaufskarte, Verkaufsliste } from './Verkaeufe';
 import { Anfragen } from './Anfragen';
 import { ReiterKontext } from './Reiter';
 import { Hilfe } from './Hilfe';
+import { Verkostungen } from './Verkostungen';
 
 type Ansicht = { art: 'liste' } | { art: 'tagebuch' } | { art: 'firma'; id: string; personId?: string }
   | { art: 'dashboard' } | { art: 'projekte' } | { art: 'projekt'; id: string }
-  | { art: 'belege'; reiter?: 'offen' | 'fehlt' } | { art: 'budget' } | { art: 'studio' } | { art: 'einstellungen' }
+  | { art: 'belege'; reiter?: 'offen' | 'fehlt' } | { art: 'budget' } | { art: 'studio' } | { art: 'verkostungen' } | { art: 'einstellungen'; reiter?: string }
   | { art: 'verkaeufe' } | { art: 'verkauf'; id: string } | { art: 'anfragen' } | { art: 'anfrage'; id: string };
 
+/** Menüpunkte: [Bereich, Name, schon umgesetzt]. Untermenüpunkte stehen in GRUPPEN unter ihrer Überschrift. */
 const NAVIGATOR: [string, string, boolean][] = [
   ['dashboard', 'Dashboard', true],
   ['firma', 'Firma', true],
@@ -29,14 +31,19 @@ const NAVIGATOR: [string, string, boolean][] = [
   ['belege', 'Belege', true],
   ['budget', 'Budget', true],
   ['studio', 'Studio', true],
+  ['verkostungen', 'Verkostungen', true],
   ['anfragen', 'Anfragen', true],
   ['auswahl', 'Auswahl', false],
   ['einstellungen', 'Einstellungen', true],
 ];
 
+/** Überschriften im Menü mit ihren Untermenüpunkten; die Überschrift steht dort, wo der erste Untermenüpunkt stünde. */
+const GRUPPEN: [string, string[]][] = [['Marketing', ['studio', 'verkostungen']]];
+const gruppeVon = (k: string) => GRUPPEN.find(([, ks]) => ks.includes(k));
+
 function ansichtFuer(k: string): Ansicht {
   return k === 'tagebuch' ? { art: 'tagebuch' } : k === 'dashboard' ? { art: 'dashboard' } : k === 'projekt' ? { art: 'projekte' }
-    : k === 'belege' ? { art: 'belege' } : k === 'budget' ? { art: 'budget' } : k === 'studio' ? { art: 'studio' }
+    : k === 'belege' ? { art: 'belege' } : k === 'budget' ? { art: 'budget' } : k === 'studio' ? { art: 'studio' } : k === 'verkostungen' ? { art: 'verkostungen' }
     : k === 'einstellungen' ? { art: 'einstellungen' } : k === 'verkauf' ? { art: 'verkaeufe' } : k === 'anfragen' ? { art: 'anfragen' }
     : { art: 'liste' };
 }
@@ -86,7 +93,7 @@ export function App() {
   const darfAnlegen = mandant?.rolle && mandant.rolle !== 'leser';
   const bereich = ansicht.art === 'tagebuch' ? 'tagebuch' : ansicht.art === 'dashboard' ? 'dashboard'
     : ansicht.art === 'projekte' || ansicht.art === 'projekt' ? 'projekt' : ansicht.art === 'belege' ? 'belege'
-    : ansicht.art === 'budget' ? 'budget' : ansicht.art === 'studio' ? 'studio' : ansicht.art === 'einstellungen' ? 'einstellungen'
+    : ansicht.art === 'budget' ? 'budget' : ansicht.art === 'studio' ? 'studio' : ansicht.art === 'verkostungen' ? 'verkostungen' : ansicht.art === 'einstellungen' ? 'einstellungen'
     : ansicht.art === 'verkaeufe' || ansicht.art === 'verkauf' ? 'verkauf' : ansicht.art === 'anfragen' || ansicht.art === 'anfrage' ? 'anfragen' : 'firma';
   /** Menüpunkte, die der Benutzer im aktiven Mandanten sieht (Rolle und persönliche Ausnahmen, verwaltet unter Einstellungen). */
   const navigator = NAVIGATOR.filter(([k]) => !mandant?.menue || mandant.menue.includes(k));
@@ -139,13 +146,19 @@ export function App() {
 
       <div className="rumpf">
         <nav className="navigator" aria-label="Bereiche">
-          {navigator.map(([k, label, aktiv]) => (
-            <button key={k} disabled={!aktiv} className={k === bereich ? 'an' : ''} aria-current={k === bereich ? 'page' : undefined}
-              title={aktiv ? undefined : 'Kommt in einem späteren Schritt'}
-              onClick={() => aktiv && setAnsicht(ansichtFuer(k))}>
-              {label}
-            </button>
-          ))}
+          {navigator.map(([k, label, aktiv], i) => {
+            const g = gruppeVon(k);
+            const knopf = (
+              <button key={k} disabled={!aktiv} className={(k === bereich ? 'an' : '') + (g ? ' unter' : '')} aria-current={k === bereich ? 'page' : undefined}
+                title={aktiv ? undefined : 'Kommt in einem späteren Schritt'}
+                onClick={() => aktiv && setAnsicht(ansichtFuer(k))}>
+                {label}
+              </button>
+            );
+            // Überschrift vor dem ersten sichtbaren Untermenüpunkt der Gruppe
+            if (!g || (i > 0 && gruppeVon(navigator[i - 1][0]) === g)) return knopf;
+            return [<div key={'g-' + g[0]} className={'navgruppe' + (g[1].includes(bereich) ? ' an' : '')} role="presentation">{g[0]}</div>, knopf];
+          })}
         </nav>
         <main>
           {fehler && <p className="fehler">{fehler}</p>}
@@ -176,7 +189,12 @@ export function App() {
           )}
           {mandant && ansicht.art === 'studio' && <Studio key={`${ich!.id}-${mandant.id}`} ich={ich!} mandant={mandant} melden={melden}
             onEinstellungen={() => setAnsicht({ art: 'einstellungen' })} />}
-          {mandant && ansicht.art === 'einstellungen' && <Einstellungen key={`${ich!.id}-${mandant.id}`} mandant={mandant} melden={melden} onMenueGeaendert={() => void laden()} />}
+          {mandant && ansicht.art === 'einstellungen' && <Einstellungen key={`${ich!.id}-${mandant.id}-${ansicht.reiter ?? ''}`} mandant={mandant} melden={melden}
+            start={ansicht.reiter} onMenueGeaendert={() => void laden()} />}
+          {mandant && ansicht.art === 'verkostungen' && (
+            <Verkostungen key={`${ich!.id}-${mandant.id}`} mandant={mandant} onFirma={(id) => setAnsicht({ art: 'firma', id })}
+              onEinstellungen={!mandant.menue || mandant.menue.includes('einstellungen') ? () => setAnsicht({ art: 'einstellungen', reiter: 'verkostungen' }) : undefined} />
+          )}
           {mandant && ansicht.art === 'verkaeufe' && (
             <Verkaufsliste key={`${ich!.id}-${mandant.id}`} mandant={mandant} melden={melden} onOeffnen={(id) => setAnsicht({ art: 'verkauf', id })} />
           )}

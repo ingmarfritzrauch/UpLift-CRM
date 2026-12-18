@@ -19,9 +19,11 @@ type Reiter = 'shop' | 'einbindung' | 'nutzung' | 'externe' | 'schnittstelle' | 
  * Einstellungen je Mandant: Medien-Shop (Aussehen, Kollektionen, Einbindung in die eigene Website), Nutzungslizenz und Downloads,
  * Konten für Externe (Portal) und die Foto-Schnittstelle für NAV. Ändern dürfen Mandantenleiter und Administratoren.
  */
-export function Einstellungen({ mandant, melden, onMenueGeaendert }: { mandant: Mandant; melden: (s: string) => void; onMenueGeaendert: () => void }) {
+export function Einstellungen({ mandant, melden, onMenueGeaendert, start }: {
+  mandant: Mandant; melden: (s: string) => void; onMenueGeaendert: () => void; start?: string;
+}) {
   const reiterSortiert = useReiterSortierer('einstellungen');
-  const [reiter, setReiter] = useState<Reiter>('shop');
+  const [reiter, setReiter] = useState<Reiter>((start as Reiter | undefined) ?? 'shop');
   const [medien, setMedien] = useState<Medienliste | null>(null);
   const [lizenzen, setLizenzen] = useState<Lizenz[]>([]);
   const [shop, setShop] = useState<ShopVerwaltung | null>(null);

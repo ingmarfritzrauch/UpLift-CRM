@@ -48,11 +48,17 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .navigator button { border: 0; background: none; text-align: start; padding: 10px 12px; border-radius: 10px; cursor: pointer; font-weight: 500; color: var(--mu); }
 .navigator button.an { background: color-mix(in srgb, var(--ac) 12%, transparent); color: var(--ac); }
 .navigator button:disabled { opacity: .45; cursor: default; }
+/* Menü-Überschrift (z. B. Marketing) mit eingerückten Untermenüpunkten */
+.navigator .navgruppe { padding: 12px 12px 2px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--mu); }
+.navigator .navgruppe.an { color: var(--ac); }
+.navigator button.unter { padding-inline-start: 24px; }
 main { padding: 20px clamp(12px, 3vw, 32px) 48px; }
 @media (max-width: 760px) {
   .rumpf { grid-template-columns: minmax(0, 1fr); }
   .navigator { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--ln); }
   .navigator button { flex: none; }
+  .navigator .navgruppe { align-self: center; padding: 0 4px 0 10px; }
+  .navigator button.unter { padding-inline-start: 12px; }
 }
 
 /* Bausteine */
