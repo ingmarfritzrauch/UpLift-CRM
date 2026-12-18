@@ -33,6 +33,10 @@ services:
       MEDIUM_MAX_GB: ${MEDIUM_MAX_GB:-20}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       HILFE_MODELL: ${HILFE_MODELL:-}
+      MS_CLIENT_ID: ${MS_CLIENT_ID:-}
+      MS_CLIENT_SECRET: ${MS_CLIENT_SECRET:-}
+      MS_ANMELDUNG_TENANTS: ${MS_ANMELDUNG_TENANTS:-}
+      OEFFENTLICHE_ADRESSE: ${OEFFENTLICHE_ADRESSE:-}
     volumes:
       # Große Studio-Dateien (über 25 MB, z. B. Filme). Gehört in die Sicherung des Servers (Snapshot), nicht in den pg_dump.
       - dateien:/app/dateien

@@ -26,6 +26,13 @@ export function pruefeKonfiguration(env = process.env): string[] {
   if (env.NODE_ENV === 'production' && env.AUTH_MODUS === 'dev' && !pw) {
     fehler.push('AUTH_MODUS=dev ist im Betrieb nur mit TESTZUGANG_PASSWORT erlaubt: Sonst könnte sich jeder als beliebiger Benutzer ausgeben.');
   }
+  const adresse = env.OEFFENTLICHE_ADRESSE;
+  if (adresse !== undefined && adresse !== '' && !/^https?:\/\/[^/\s]+\/?$/.test(adresse)) {
+    fehler.push('OEFFENTLICHE_ADRESSE muss eine Adresse wie https://uplift.example.com sein (ohne Pfad).');
+  }
+  if (env.NODE_ENV === 'production' && env.MS_ANMELDUNG_TENANTS && !adresse?.startsWith('https://')) {
+    fehler.push('Für die Anmeldung mit Microsoft braucht der Betrieb OEFFENTLICHE_ADRESSE (https://…), die auch in der App-Registrierung steht.');
+  }
   return fehler;
 }
 

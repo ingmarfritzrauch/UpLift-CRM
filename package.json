@@ -10,6 +10,7 @@
   },
   "scripts": {
     "db:migrate": "node --env-file-if-exists=.env db/migrate.mjs",
+    "konto": "node --env-file-if-exists=.env db/konto.mjs",
     "db:seed": "node --env-file-if-exists=.env db/migrate.mjs --seed",
     "test:db": "node --env-file-if-exists=.env --test --test-concurrency=1 db/test/*.test.mjs",
     "dev:api": "npm run dev -w apps/api",

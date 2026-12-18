@@ -143,4 +143,5 @@ Die Tests brauchen eine Datenbank mit Beispieldaten (`npm run db:seed`). Auf Git
 ## Wichtig
 
 - Keine echten Kundendaten einchecken, auch nicht als Testdaten.
+- Anmeldung: eigene Konten mit E-Mail + Passwort und Microsoft 365, siehe [docs/anmeldung.md](docs/anmeldung.md).
 - `AUTH_MODUS=dev` niemals in einer erreichbaren Umgebung mit echten Daten verwenden: Jeder könnte sich als beliebiger Benutzer ausgeben. Im Betrieb startet der Server damit nur hinter einem Testzugang-Passwort.

@@ -7,9 +7,9 @@ Uplift CRM läuft als **ein Container**: Der Server liefert die Oberfläche und 
 | Phase | Anmeldung | Daten | Zweck |
 | --- | --- | --- | --- |
 | Testzugang | gemeinsames Passwort vor der ganzen App, danach Testbenutzer wählbar | nur erfundene Beispieldaten | Bedienung im Browser und auf dem Handy testen, Feedback sammeln |
-| Echtbetrieb | Microsoft 365 (Entra ID), jeder mit eigenem Konto | echte Daten | erst nach Anmeldung, Datenschutzprüfung und Migration |
+| Mit Konten | jeder mit eigenem Konto: E-Mail + Passwort, sobald eingerichtet auch Microsoft 365 | echte Mandanten | Testserver mit echten Mandanten, danach Echtbetrieb |
 
-Im Testzugang kann jeder, der das Passwort kennt, als beliebiger Testbenutzer arbeiten. Deshalb dort **niemals echte Kundendaten** eingeben.
+Im Testzugang kann jeder, der das Passwort kennt, als beliebiger Testbenutzer arbeiten. Deshalb dort **niemals echte Kundendaten** eingeben. Ohne `AUTH_MODUS=dev` zeigt Uplift eine Anmeldeseite, und jeder braucht ein eigenes Konto. Wie man das erste Konto anlegt: [anmeldung.md](anmeldung.md).
 
 ## Einstellungen
 
@@ -19,7 +19,7 @@ Im Testzugang kann jeder, der das Passwort kennt, als beliebiger Testbenutzer ar
 | `APP_DB_PASSWORD` | ja | Langes Zufallspasswort für die Anwendungsrolle `crm_app`. Der Server verbindet sich damit; für sie gilt die Row-Level-Security. |
 | `DATABASE_URL` | nein | Nur falls die Anwendungsrolle über eine andere Adresse erreichbar ist. Sonst wird sie aus `DATABASE_URL_ADMIN` abgeleitet. |
 | `NODE_ENV` | ja | `production` (im Image voreingestellt). |
-| `AUTH_MODUS` | Testzugang | `dev` = Testbenutzer wählbar. Im Betrieb nur zusammen mit `TESTZUGANG_PASSWORT` erlaubt, sonst startet der Server nicht. |
+| `AUTH_MODUS` | Testzugang | `dev` = zusätzlich zur Anmeldeseite Testbenutzer wählbar. Weglassen, sobald echte Daten im Spiel sind. Im Betrieb nur zusammen mit `TESTZUGANG_PASSWORT` erlaubt, sonst startet der Server nicht. |
 | `TESTZUGANG_PASSWORT` | Testzugang | Mindestens 16 Zeichen. Der Browser fragt es beim ersten Aufruf ab (Benutzername beliebig). |
 | `BEISPIELDATEN` | nein | `1` lädt die erfundenen Beispieldaten einmalig. Nur im Testzugang. |
 | `ANTHROPIC_API_KEY` | nein | Schlüssel für die KI-Hilfe (Claude API von Anthropic). Ohne ihn zeigt die Hilfe „noch nicht eingerichtet“; der Rest läuft normal. Siehe [ki-hilfe.md](ki-hilfe.md). |
@@ -27,6 +27,8 @@ Im Testzugang kann jeder, der das Passwort kennt, als beliebiger Testbenutzer ar
 | `DATEI_VERZEICHNIS` | ja | Dateiablage für alle Dateien außer Belegen: Studio-Medien, Dokumente an Aktivitäten, Dateien von Externen, Shop-Bilder, Siegel (im Betrieb `/srv/uplift/data/objects`, im Container eingehängt, beschreibbar für UID 10001). Ohne Angabe: Ordner `dateien` im Anwendungsverzeichnis, nur für Entwicklung. |
 | `MS_CLIENT_ID` | Echtbetrieb | App-Registrierung in Entra ID für die Belege in SharePoint (Berechtigung Sites.Selected). Siehe [belege-sharepoint.md](belege-sharepoint.md). |
 | `MS_CLIENT_SECRET` | Echtbetrieb | Geheimer Schlüssel dieser App-Registrierung. |
+| `MS_ANMELDUNG_TENANTS` | nein | Tenant-IDs (GUIDs, durch Komma getrennt), deren Benutzer sich mit Microsoft 365 anmelden dürfen. Schaltet „Mit Microsoft anmelden“ ein. Siehe [anmeldung.md](anmeldung.md). |
+| `OEFFENTLICHE_ADRESSE` | mit Microsoft | Adresse von Uplift, z. B. `https://uplift-test.rs-europa.com`. Für Einladungslinks und die Rückkehr von Microsoft; im Betrieb Pflicht, sobald `MS_ANMELDUNG_TENANTS` gesetzt ist. |
 | `PORT` | nein | Standard 3000. |
 
 ## Dateien
