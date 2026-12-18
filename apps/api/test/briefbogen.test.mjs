@@ -52,12 +52,15 @@ describe('Briefbogen', { skip: !url && 'DATABASE_URL nicht gesetzt' }, () => {
     assert.equal(rs.body.daten.iban, 'DE49 3604 0039 0425 0239 00');
   });
 
-  it('Vertrieb darf lesen, aber nicht ändern', async () => {
+  it('Vertrieb sieht Einstellungen erst nach Freischaltung, darf dann lesen, aber nicht ändern', async () => {
+    assert.equal((await api(ANNA, 'GET', `/api/briefbogen?mandant=${MS}`)).status, 403);
+    await api(ADMIN, 'PUT', `/api/mandanten/${MS}/menue/rollen/vertrieb`, { aus: [] });
     const g = await api(ANNA, 'GET', `/api/briefbogen?mandant=${MS}`);
     assert.equal(g.status, 200);
     assert.equal(g.body.bearbeiten, false);
     assert.match(g.body.daten.zusatz, /Gesellschaftskapital/);
     const p = await api(ANNA, 'PUT', '/api/briefbogen', { mandant_id: MS, zusatz: 'nein' });
+    await api(ADMIN, 'PUT', `/api/mandanten/${MS}/menue/rollen/vertrieb`, { aus: ['einstellungen'] });
     assert.equal(p.status, 404);
   });
 

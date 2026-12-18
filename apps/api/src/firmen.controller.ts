@@ -4,6 +4,7 @@ import {
 import type { PoolClient } from 'pg';
 import { AuthGuard, BenutzerId } from './auth';
 import { Bereich } from './bereich';
+import { betreuungFilter } from './betreuung.controller';
 import { DbService } from './db.service';
 import { felder, setzen, suchbegriff, uuid } from './eingabe';
 
@@ -28,23 +29,30 @@ export class FirmenController {
   constructor(private readonly db: DbService) {}
 
   @Get('firmen')
-  liste(@BenutzerId() b: string, @Query('mandant') mandant?: string, @Query('suche') suche?: string, @Query('alle') alle?: string) {
+  liste(@BenutzerId() b: string, @Query('mandant') mandant?: string, @Query('suche') suche?: string, @Query('alle') alle?: string,
+    @Query('betreuung') betreuung?: string, @Query('meine') meine?: string, @Query('kategorie') kategorie?: string) {
     const alleM = alle === '1' || alle === 'true';
     const m = alleM ? null : uuid(mandant, 'mandant');
     const q = suchbegriff(suche);
+    const st = betreuungFilter(betreuung);
+    const kat = typeof kategorie === 'string' && kategorie.trim() ? kategorie.trim().slice(0, 100) : null;
     return this.db.alsBenutzer(b, async (c) => {
       const { rows } = await c.query(
-        `select f.id, f.name, f.kategorie, f.plz, f.ort, f.land, f.telefon, f.mandant_id,
-                m.kurz as mandant_kurz, m.farbe as mandant_farbe, bt.name as betreuer,
-                not app.darf_lesen(f.mandant_id) as freigegeben
-         from app.firma f
-         join app.mandant m on m.id = f.mandant_id
-         left join app.benutzer bt on bt.id = f.betreuer_id
-         where ($1::uuid is null or ${IM_MANDANTEN})
-           and ($2::text is null or f.suche @@ to_tsquery('simple', $2))
-         order by f.name
+        `select * from (
+           select f.id, f.name, f.kategorie, f.plz, f.ort, f.land, f.telefon, f.mandant_id, f.betreuer_id,
+                  m.kurz as mandant_kurz, m.farbe as mandant_farbe, bt.name as betreuer,
+                  not app.darf_lesen(f.mandant_id) as freigegeben, app.betreuung('firma', f.id) as betreuung
+           from app.firma f
+           join app.mandant m on m.id = f.mandant_id
+           left join app.benutzer bt on bt.id = f.betreuer_id
+           where ($1::uuid is null or ${IM_MANDANTEN})
+             and ($2::text is null or f.suche @@ to_tsquery('simple', $2))
+             and ($4::text is null or lower(f.kategorie) = lower($4))
+             and (not $5 or f.betreuer_id = app.aktueller_benutzer())) x
+         where ($3::text is null or x.betreuung->>'status' = $3)
+         order by x.name
          limit 500`,
-        [m, q],
+        [m, q, st, kat, meine === '1' || meine === 'true'],
       );
       return rows;
     });
@@ -57,6 +65,7 @@ export class FirmenController {
       const { rows } = await c.query(
         `select f.*, m.kurz as mandant_kurz, m.name as mandant_name, m.farbe as mandant_farbe,
                 bt.name as betreuer, ev.name as erstellt_von_name, gv.name as geaendert_von_name,
+                app.betreuung('firma', f.id) as betreuung,
                 json_build_object(
                   'bearbeiten', app.darf_schreiben(f.mandant_id) or app.freigabe_recht('firma', f.id) = 'bearbeiten',
                   'loeschen', app.darf_loeschen(f.mandant_id),

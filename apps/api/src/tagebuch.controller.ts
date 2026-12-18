@@ -153,6 +153,31 @@ export class TagebuchController {
     });
   }
 
+  /**
+   * Verkostungen (Termine der Terminart „Verkostung“) eines Mandanten, Menü Marketing › Verkostungen.
+   * Ohne Zeitraum: ab 30 Tagen zurück bis ein Jahr voraus; höchstens 2 Jahre.
+   */
+  @Bereich('verkostungen')
+  @Get('verkostungen')
+  verkostungen(@BenutzerId() b: string, @Query('mandant') mandant?: string, @Query('von') von?: string, @Query('bis') bis?: string) {
+    const m = uuid(mandant, 'mandant');
+    const heute = Date.now();
+    const v = von ? datum(von, 'von') : new Date(heute - 30 * 86_400_000).toISOString().slice(0, 10);
+    const bi = bis ? datum(bis, 'bis') : new Date(heute + 365 * 86_400_000).toISOString().slice(0, 10);
+    const tage = (Date.parse(bi) - Date.parse(v)) / 86_400_000;
+    if (tage < 0 || tage > 731) throw new BadRequestException('Der Zeitraum darf höchstens 2 Jahre umfassen.');
+    return this.db.alsBenutzer(b, async (c) => {
+      const { rows } = await c.query(
+        `${AUSWAHL}
+         where a.mandant_id = $1 and a.typ = 'termin' and a.terminart = 'verkostung' and a.datum between $2 and $3
+         order by a.datum, a.beginn nulls first, a.titel
+         limit 1000`,
+        [m, v, bi],
+      );
+      return rows;
+    });
+  }
+
   /** Zeitblöcke, in denen Benutzer durch Einträge belegt sind, die der aktuelle Benutzer nicht sehen darf. */
   @Get('belegung')
   belegung(@BenutzerId() b: string, @Query('von') von?: string, @Query('bis') bis?: string, @Query('benutzer') benutzer?: string) {

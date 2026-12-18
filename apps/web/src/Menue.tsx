@@ -5,7 +5,7 @@ const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion
 
 export const BEREICH_LABEL: Record<string, string> = {
   dashboard: 'Dashboard', firma: 'Firma', kontakt: 'Kontakt', tagebuch: 'Tagebuch', verkauf: 'Verkauf', projekt: 'Projekt',
-  belege: 'Belege', budget: 'Budget', studio: 'Studio', anfragen: 'Anfragen', auswahl: 'Auswahl', einstellungen: 'Einstellungen',
+  belege: 'Belege', budget: 'Budget', studio: 'Marketing › Studio', verkostungen: 'Marketing › Verkostungen', anfragen: 'Anfragen', auswahl: 'Auswahl', einstellungen: 'Einstellungen',
 };
 const RECHT_LABEL: Record<string, string> = { exportieren: 'Daten exportieren' };
 const SPAETER = ['kontakt', 'verkauf', 'anfragen', 'auswahl'];
@@ -14,7 +14,8 @@ const immerSichtbar = (r: Rolle, b: string) => b === 'einstellungen' && (r === '
 
 /**
  * Menüpunkte je Mandant: welche Bereiche jede Rolle sieht, und Ausnahmen für einzelne Benutzer.
- * Ausgeblendete Bereiche sperrt auch der Server. Einstellungen bleiben für Mandantenleiter und Administratoren immer sichtbar.
+ * Ausgeblendete Bereiche sperrt auch der Server. Einstellungen bleiben für Mandantenleiter und Administratoren immer sichtbar;
+ * Leser und Vertrieb sehen sie nur, wenn ihre Rolle (oder eine Ausnahme) sie freischaltet.
  */
 export function Menue({ mandant, melden, onGeaendert }: { mandant: Mandant; melden: (s: string) => void; onGeaendert: () => void }) {
   const [v, setV] = useState<MenueVerwaltung | null>(null);
@@ -60,7 +61,8 @@ export function Menue({ mandant, melden, onGeaendert }: { mandant: Mandant; meld
   return (<>
     <p className="mu" style={{ marginTop: 0 }}>Damit niemand überfordert wird: Legen Sie für {mandant.name} fest, welche Menüpunkte jede Rolle sieht.
       Für einzelne Benutzer können Sie Ausnahmen machen. Ausgeblendete Bereiche sind auch über die Schnittstelle gesperrt.
-      Was Benutzer mit Daten dürfen, regelt weiter die Rolle. Darunter legen Sie fest, wer Daten exportieren darf.</p>
+      Was Benutzer mit Daten dürfen, regelt weiter die Rolle. Darunter legen Sie fest, wer Daten exportieren darf.
+      „Einstellungen“ sehen Mandantenleiter und Administratoren immer; Leser und Vertrieb nur, wenn Sie es hier freischalten.</p>
 
     <h2 className="kh">Menüpunkte je Rolle</h2>
     <div className="tabellenrahmen">

@@ -48,11 +48,17 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .navigator button { border: 0; background: none; text-align: start; padding: 10px 12px; border-radius: 10px; cursor: pointer; font-weight: 500; color: var(--mu); }
 .navigator button.an { background: color-mix(in srgb, var(--ac) 12%, transparent); color: var(--ac); }
 .navigator button:disabled { opacity: .45; cursor: default; }
+/* Menü-Überschrift (z. B. Marketing) mit eingerückten Untermenüpunkten */
+.navigator .navgruppe { padding: 12px 12px 2px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--mu); }
+.navigator .navgruppe.an { color: var(--ac); }
+.navigator button.unter { padding-inline-start: 24px; }
 main { padding: 20px clamp(12px, 3vw, 32px) 48px; }
 @media (max-width: 760px) {
   .rumpf { grid-template-columns: minmax(0, 1fr); }
   .navigator { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--ln); }
   .navigator button { flex: none; }
+  .navigator .navgruppe { align-self: center; padding: 0 4px 0 10px; }
+  .navigator button.unter { padding-inline-start: 12px; }
 }
 
 /* Bausteine */
@@ -423,3 +429,18 @@ td.ek small { display: block; color: var(--mu); font-size: 11.5px; }
 .externe .raster2 fieldset.radios { display: grid; gap: 6px; border: 0; padding: 0; margin: 0; }
 .externe .raster2 label.schalter { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
 .externe .raster2 input:not([type=radio]), .externe .raster2 select, .externe .raster2 textarea { min-height: 36px; padding: 6px 10px; border: 1px solid var(--ln); border-radius: 8px; font: inherit; }
+
+/* Betreuungsstatus: Smileys in Listen und Karten, Filter, Einstellungen */
+.smiley { vertical-align: middle; flex: none; }
+h1 .smiley { vertical-align: -3px; margin-left: 4px; }
+th.smiley-sp, td.smiley-sp { width: 26px; padding-right: 0; text-align: center; }
+.betreuung-filter { display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; }
+.aktionen { flex-wrap: wrap; align-items: center; }
+.betreuung-regeln .betreuung-block { margin: 12px 0; padding: 12px 14px; }
+.betreuung-regeln .betreuung-block h3 { margin: 0 0 8px; }
+.betreuung-regeln table { width: 100%; border-collapse: collapse; }
+.betreuung-regeln th, .betreuung-regeln td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--ln); vertical-align: middle; }
+.betreuung-regeln input.zahl { width: 72px; }
+.betreuung-regeln .typen { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.betreuung-regeln form.zeile { display: flex; gap: 8px; margin-top: 10px; }
+.betreuung-regeln form.zeile input { min-width: 240px; }

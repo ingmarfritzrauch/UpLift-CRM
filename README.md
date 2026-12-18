@@ -30,7 +30,9 @@ Eine Freigabe „bearbeiten“ erlaubt Änderungen, aber kein Löschen; sie gilt
 
 ### Menüpunkte je Rolle und Benutzer
 
-Damit niemand mit Bereichen überfordert wird, die er nicht braucht, legen Mandantenleiter und Administratoren unter **Einstellungen → Menüpunkte, Rechte & Benutzer** je Mandant fest, welche Menüpunkte jede Rolle sieht. Für einzelne Benutzer gibt es Ausnahmen (zusätzlich freischalten oder ausblenden), ebenfalls je Mandant. Ohne Einstellung sieht jeder alles. Ausgeblendete Bereiche sperrt auch die API (Listen und Anlegen im Bereich); was jemand mit Daten darf, regelt weiter die Rolle. „Einstellungen“ bleibt für Mandantenleiter und Administratoren immer sichtbar.
+Damit niemand mit Bereichen überfordert wird, die er nicht braucht, legen Mandantenleiter und Administratoren unter **Einstellungen → Menüpunkte, Rechte & Benutzer** je Mandant fest, welche Menüpunkte jede Rolle sieht. Für einzelne Benutzer gibt es Ausnahmen (zusätzlich freischalten oder ausblenden), ebenfalls je Mandant. Ohne Einstellung sieht jeder alles außer „Einstellungen“. Ausgeblendete Bereiche sperrt auch die API (Listen und Anlegen im Bereich); was jemand mit Daten darf, regelt weiter die Rolle. „Einstellungen“ bleibt für Mandantenleiter und Administratoren immer sichtbar; Leser und Vertrieb sehen sie nur, wenn ihre Rolle oder eine Ausnahme sie freischaltet.
+
+Im Menü stehen **Studio** und **Verkostungen** als Untermenüpunkte unter der Überschrift **Marketing**. Verkostungen listet alle Termine der Terminart „Verkostung“ (`GET /api/verkostungen?mandant=…`).
 
 ### Daten exportieren
 

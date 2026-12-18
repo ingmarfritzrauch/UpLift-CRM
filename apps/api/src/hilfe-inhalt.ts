@@ -15,9 +15,9 @@ mit Schalter „Alle Mandanten“, „+ Firma“, Hilfe „?“). Menü links: D
 Firmenkarte mit Reitern wie Tagebuch, Kontaktpersonen, Kundenkonten, Verkäufe, Anfragen, Freigaben), Tagebuch (Termine, Telefonate,
 Aufgaben, Notizen, Dokumente; Filter nach Art, Datum, Benutzer), Verkauf (Verkäufe mit Stufen, Angebote mit Positionen, Alternativen,
 Versionen und PDF; Externe wie Lieferanten einladen), Projekt (Projekte mit Kosten, Kostenfreigabe, Dokumenten, Externen), Belege
-(Rechnungen zu Projekten), Budget (Marketing-Budgets mit Ist je Monat), Studio (Bilder und Medien mit Artikelnummer und Lizenz,
-Bildrechte an andere Mandanten), Anfragen (wie Tickets: Reklamationen, Leads, Service; beantworten, weiterleiten, Status),
-Einstellungen (je Mandant: Menüpunkte & Benutzer, Portal & Shop, Schnittstelle NAV, Briefbogen & Fußzeile, Marken, Website-Termine).
+(Rechnungen zu Projekten), Budget (Marketing-Budgets mit Ist je Monat), Überschrift Marketing mit den Untermenüpunkten Studio (Bilder und Medien mit
+Artikelnummer und Lizenz, Bildrechte an andere Mandanten) und Verkostungen (Liste der Verkostungstermine), Anfragen (wie Tickets: Reklamationen, Leads, Service; beantworten, weiterleiten, Status),
+Einstellungen (nur Mandantenleiter, Administratoren und Rollen, die dafür freigeschaltet sind; je Mandant: Menüpunkte & Benutzer, Portal & Shop, Schnittstelle NAV, Briefbogen & Fußzeile, Marken, Website-Termine).
 Bearbeiten über den Stift neben dem Favoritenstern. Dateien über „Dateien hochladen“. Einen Datensatz für einen anderen Mandanten
 öffnet man über „Freigeben“. Exportieren dürfen nur Benutzer mit dem Recht „Daten exportieren“. Welche Menüpunkte jemand sieht,
 legt die Rolle fest (Leser, Vertrieb, Mandantenleiter, Administrator).`;
@@ -93,6 +93,12 @@ export const NEUERUNGEN: Neuerung[] = [
     text: t('Hersteller, R&S-Eigenmarke und Kundenmarke lassen sich an Terminen und Projekten angeben.',
       'Produttore, marchio proprio R&S e marchio del cliente si indicano su appuntamenti e progetti.'),
     ziel: 'Zeige in einem Termin- oder Projektformular die Markenfelder und unter Einstellungen die Markenlisten.',
+  },
+  {
+    id: '2026-12-18a', datum: '2026-12-18', titel: t('Neues Menü: Marketing', 'Nuovo menu: Marketing'),
+    text: t('Studio und Verkostungen stehen jetzt unter Marketing. Einstellungen sieht nur, wessen Rolle sie freischaltet.',
+      'Studio e Degustazioni si trovano ora sotto Marketing. Le impostazioni le vede solo chi ha il ruolo abilitato.'),
+    ziel: 'Zeige im Menü links die Überschrift Marketing mit Studio und Verkostungen.',
   },
 ];
 

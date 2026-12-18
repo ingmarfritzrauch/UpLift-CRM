@@ -4,6 +4,7 @@ import {
 import type { PoolClient } from 'pg';
 import { AuthGuard, BenutzerId } from './auth';
 import { Bereich } from './bereich';
+import { betreuungFilter } from './betreuung.controller';
 import { DbService } from './db.service';
 import { felder, setzen, uuid } from './eingabe';
 import { nichtsGetroffen } from './firmen.controller';
@@ -79,7 +80,7 @@ export const AUSWAHL = `
          mb.jahr as marketing_jahr, ${KENNZAHLEN},
          p.herstellermarke_id, mh.name as herstellermarke, p.eigenmarke_id, me.name as eigenmarke, p.kundenmarke_id, mk.name as kundenmarke,
          p.erstellt_am, ev.name as erstellt_von_name, p.geaendert_am, gv.name as geaendert_von_name,
-         m.freigabegrenze,
+         m.freigabegrenze, app.betreuung('projekt', p.id) as betreuung,
          json_build_object('bearbeiten', app.darf_schreiben(p.mandant_id), 'loeschen', app.darf_loeschen(p.mandant_id),
                            'kosten_freigeben', app.darf_kosten_freigeben(p.id)) as rechte
   from app.projekt p
@@ -138,14 +139,18 @@ export class ProjekteController {
 
   /** Projekte eines Mandanten mit Kennzahlen; optional nur die eines Marketing-Budgets. */
   @Get('projekte')
-  liste(@BenutzerId() b: string, @Query('mandant') mandant?: string, @Query('marketing_budget') mb?: string) {
+  liste(@BenutzerId() b: string, @Query('mandant') mandant?: string, @Query('marketing_budget') mb?: string,
+    @Query('betreuung') betreuung?: string, @Query('meine') meine?: string) {
     const m = uuid(mandant, 'mandant');
     const budget = mb ? uuid(mb, 'marketing_budget') : null;
+    const st = betreuungFilter(betreuung);
     return this.db.alsBenutzer(b, async (c) => {
       const { rows } = await c.query(
-        `${AUSWAHL} where p.mandant_id = $1 and ($2::uuid is null or p.marketing_budget_id = $2)
-         order by p.status = 'abgeschlossen', p.start desc nulls last, p.name limit 500`,
-        [m, budget],
+        `select * from (${AUSWAHL} where p.mandant_id = $1 and ($2::uuid is null or p.marketing_budget_id = $2)
+           and (not $4 or p.verantwortlich_id = app.aktueller_benutzer())) x
+         where ($3::text is null or x.betreuung->>'status' = $3)
+         order by x.status = 'abgeschlossen', x.start desc nulls last, x.name limit 500`,
+        [m, budget, st, meine === '1' || meine === 'true'],
       );
       return rows;
     });
