@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, ApiFehler, Ich, Mandant, setzeTestbenutzer, testbenutzer, TESTBENUTZER, Treffer } from './api';
+import { AnmeldeStatus, api, ApiFehler, beiAbmeldung, Ich, Mandant, setzeTestbenutzer, testbenutzer, TESTBENUTZER, Treffer } from './api';
+import { Anmeldeseite, ausAdresse, Einladungsseite, MeinZugangDialog } from './Anmeldung';
 import { Firmenkarte } from './Firmenkarte';
 import { Belege } from './Belege';
 import { Budget } from './Budget';
@@ -48,8 +49,47 @@ function ansichtFuer(k: string): Ansicht {
     : { art: 'liste' };
 }
 
+/** Erst die Anmeldung, dann das CRM. */
 export function App() {
+  const [start] = useState(ausAdresse);
+  const [status, setStatus] = useState<AnmeldeStatus | null>(null);
+  const [einladung, setEinladung] = useState(start.einladung);
+  const [phase, setPhase] = useState<'pruefen' | 'anmelden' | 'drin'>('pruefen');
+  const [stand, setStand] = useState(0);
+
+  const pruefen = useCallback(async () => {
+    let s: AnmeldeStatus | null = null;
+    try { s = await api<AnmeldeStatus>('GET', '/anmeldung'); setStatus(s); } catch { /* Server nicht erreichbar: unten */ }
+    if (s && !s.testbenutzer && testbenutzer()) setzeTestbenutzer('');
+    try { await api('GET', '/ich'); setPhase('drin'); setStand((x) => x + 1); } catch { setPhase('anmelden'); }
+  }, []);
+  useEffect(() => { if (!einladung) void pruefen(); }, [pruefen, einladung]);
+  useEffect(() => beiAbmeldung(() => { setzeTestbenutzer(''); setPhase('anmelden'); }), []);
+  // Einladungslink in einem schon offenen Uplift-Fenster geöffnet: nur die Raute ändert sich.
+  useEffect(() => {
+    const neu = () => { const a = ausAdresse(); if (a.einladung) setEinladung(a.einladung); };
+    window.addEventListener('hashchange', neu);
+    return () => window.removeEventListener('hashchange', neu);
+  }, []);
+
+  if (einladung) {
+    return <Einladungsseite token={einladung} onFertig={() => { setEinladung(undefined); setzeTestbenutzer(''); }} onAbbrechen={() => setEinladung(undefined)} />;
+  }
+  if (phase === 'pruefen') return null;
+  if (phase === 'anmelden') {
+    return <Anmeldeseite status={status} startFehler={start.fehler} onAngemeldet={() => { setzeTestbenutzer(''); void pruefen(); }}
+      onTestbenutzer={(m) => { setzeTestbenutzer(m); void pruefen(); }} />;
+  }
+  return <Crm key={stand} testbetrieb={!!status?.testbenutzer} onAbmelden={async () => {
+    if (testbenutzer()) setzeTestbenutzer('');
+    else await api('POST', '/anmeldung/abmelden').catch(() => undefined);
+    setPhase('anmelden');
+  }} />;
+}
+
+function Crm({ testbetrieb, onAbmelden }: { testbetrieb: boolean; onAbmelden: () => void }) {
   const [ich, setIch] = useState<Ich | null>(null);
+  const [zugang, setZugang] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [mandantId, setMandantId] = useState<string | null>(localStorage.getItem('uplift.mandant'));
   const [ansicht, setAnsicht] = useState<Ansicht>({ art: 'liste' });
@@ -136,12 +176,19 @@ export function App() {
         {darfAnlegen && <button className="btn pri" onClick={() => setNeu(true)}>+ Firma</button>}
         {ich && <Hilfe ichId={ich.id} mandantName={mandant?.name ?? ''}
           bereichName={(NAVIGATOR.find(([k]) => k === bereich)?.[1] ?? bereich) + (ansicht.art === 'firma' || ansicht.art === 'projekt' || ansicht.art === 'verkauf' || ansicht.art === 'anfrage' ? ' (ein Datensatz ist geöffnet)' : '')} />}
-        <label className="testbenutzer" title="Nur im Entwicklungsmodus: als welcher Benutzer arbeiten">
-          <span>Testbenutzer</span>
-          <select value={testbenutzer()} onChange={(e) => benutzerWechseln(e.target.value)}>
-            {TESTBENUTZER.map(([email, label]) => <option key={email} value={email}>{label}</option>)}
-          </select>
-        </label>
+        {testbetrieb && testbenutzer() && (
+          <label className="testbenutzer" title="Nur im Testzugang mit erfundenen Daten: als welcher Benutzer arbeiten">
+            <span>Testbenutzer</span>
+            <select value={testbenutzer()} onChange={(e) => benutzerWechseln(e.target.value)}>
+              {TESTBENUTZER.map(([email, label]) => <option key={email} value={email}>{label}</option>)}
+            </select>
+          </label>
+        )}
+        {ich && (
+          <button className="ichknopf" title={`${ich.name} (${ich.email}): Mein Zugang, Abmelden`} aria-label="Mein Zugang und Abmelden" onClick={() => setZugang(true)}>
+            {ich.kuerzel ?? ich.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 3)}
+          </button>
+        )}
       </header>
 
       <div className="rumpf">
@@ -227,6 +274,7 @@ export function App() {
         <NeueFirma mandant={mandant} onAbbrechen={() => setNeu(false)}
           onAngelegt={(id) => { setNeu(false); setStand((s) => s + 1); melden('Firma angelegt'); setAnsicht({ art: 'firma', id }); }} />
       )}
+      {zugang && <MeinZugangDialog name={ich?.name ?? ''} onSchliessen={() => setZugang(false)} onAbmelden={onAbmelden} melden={melden} />}
       {meldung && <div className="meldung" role="status">{meldung}</div>}
     </div>
     </ReiterKontext.Provider>
