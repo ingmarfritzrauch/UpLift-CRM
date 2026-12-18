@@ -8,6 +8,7 @@ import './einstellungen.css';
 import { Menue } from './Menue';
 import { Briefbogen } from './Briefbogen';
 import { SharePoint } from './SharePoint';
+import { Office365 } from './Office365';
 import { MailLink } from './Links';
 import { MarkenVerwaltung } from './Marken';
 import { BetreuungRegeln } from './Betreuung';
@@ -16,7 +17,8 @@ import './anmeldung.css';
 
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Aktion fehlgeschlagen');
 const zeit = (s: string | null) => (s ? new Date(s).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–');
-type Reiter = 'shop' | 'einbindung' | 'nutzung' | 'externe' | 'schnittstelle' | 'verkostungen' | 'marken' | 'briefbogen' | 'sharepoint' | 'betreuung' | 'menue' | 'konten';
+type Reiter = 'shop' | 'einbindung' | 'nutzung' | 'externe' | 'schnittstelle' | 'verkostungen' | 'marken' | 'briefbogen' | 'sharepoint' | 'betreuung' | 'menue' | 'konten'
+  | 'office365';
 
 /**
  * Einstellungen je Mandant: Medien-Shop (Aussehen, Kollektionen, Einbindung in die eigene Website), Nutzungslizenz und Downloads,
@@ -50,6 +52,7 @@ export function Einstellungen({ mandant, melden, onMenueGeaendert, start }: {
     ...(mandant.rolle === 'administrator' ? [['betreuung', 'SaInt'] as [Reiter, string]] : []),
     ...(mandant.rolle === 'mandantenleiter' || mandant.rolle === 'administrator' ? [['menue', 'Menüpunkte, Rechte & Benutzer'] as [Reiter, string]] : []),
     ...(mandant.rolle === 'administrator' ? [['konten', 'Konten & Anmeldung'] as [Reiter, string]] : []),
+    ['office365', 'Office 365 Sync'],
   ];
   return (
     <section className="einstellungen">
@@ -76,6 +79,7 @@ export function Einstellungen({ mandant, melden, onMenueGeaendert, start }: {
           {reiter === 'betreuung' && <BetreuungRegeln mandantId={mandant.id} melden={melden} />}
           {reiter === 'konten' && <Konten mandant={mandant} melden={melden} />}
           {reiter === 'menue' && <Menue mandant={mandant} melden={melden} onGeaendert={onMenueGeaendert} />}
+          {reiter === 'office365' && <Office365 mandant={mandant} melden={melden} />}
         </>}
       </div>
     </section>

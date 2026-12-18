@@ -27,6 +27,7 @@ Im Testzugang kann jeder, der das Passwort kennt, als beliebiger Testbenutzer ar
 | `DATEI_VERZEICHNIS` | ja | Dateiablage für alle Dateien außer Belegen: Studio-Medien, Dokumente an Aktivitäten, Dateien von Externen, Shop-Bilder, Siegel (im Betrieb `/srv/uplift/data/objects`, im Container eingehängt, beschreibbar für UID 10001). Ohne Angabe: Ordner `dateien` im Anwendungsverzeichnis, nur für Entwicklung. |
 | `MS_CLIENT_ID` | Echtbetrieb | App-Registrierung in Entra ID für die Belege in SharePoint (Berechtigung Sites.Selected). Siehe [belege-sharepoint.md](belege-sharepoint.md). |
 | `MS_CLIENT_SECRET` | Echtbetrieb | Geheimer Schlüssel dieser App-Registrierung. |
+| `O365_SYNC_MINUTEN` | nein | Abstand des Office-365-Syncs für Kontakte und Termine, Standard 10; `0` schaltet den Hintergrund-Lauf ab. Siehe [office365-sync.md](office365-sync.md). |
 | `MS_ANMELDUNG_TENANTS` | nein | Tenant-IDs (GUIDs, durch Komma getrennt), deren Benutzer sich mit Microsoft 365 anmelden dürfen. Schaltet „Mit Microsoft anmelden“ ein. Siehe [anmeldung.md](anmeldung.md). |
 | `OEFFENTLICHE_ADRESSE` | mit Microsoft | Adresse von Uplift, z. B. `https://uplift-test.rs-europa.com`. Für Einladungslinks und die Rückkehr von Microsoft; im Betrieb Pflicht, sobald `MS_ANMELDUNG_TENANTS` gesetzt ist. |
 | `PORT` | nein | Standard 3000. |

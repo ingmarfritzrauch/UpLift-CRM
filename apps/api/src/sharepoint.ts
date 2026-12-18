@@ -24,7 +24,7 @@ const TEIL = 10 * 320 * 1024;
 
 const tokens = new Map<string, { token: string; bis: number }>();
 
-async function token(tenant: string): Promise<string> {
+export async function token(tenant: string): Promise<string> {
   if (!sharepointBereit()) {
     throw new ServiceUnavailableException('SharePoint ist auf dem Server nicht eingerichtet (MS_CLIENT_ID und MS_CLIENT_SECRET fehlen).');
   }

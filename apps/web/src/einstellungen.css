@@ -61,3 +61,6 @@
 
 /* Hinweis-Karte (z. B. SharePoint noch nicht eingerichtet) */
 .einstellungen .karte.warn { border-color: #e6c46a; background: #fff6e0; }
+
+/* Office-365-Sync: Fehlermeldung im Stand */
+.fehlertext { color: var(--rot, #b42318); }
