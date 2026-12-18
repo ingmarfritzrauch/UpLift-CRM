@@ -11,7 +11,7 @@ import { DbService } from './db.service';
 import { uuid } from './eingabe';
 import { nichtsGetroffen } from './firmen.controller';
 import { MEDIEN, MEDIUM_MAX } from './studio.controller';
-import { ablageAufraeumen, mediumTyp, pufferAblegen } from './dateiablage';
+import { ablageAufraeumen, dateiInhalt, mediumTyp, pufferAblegen } from './dateiablage';
 
 /** Dateien für Aktivitäten (Projekt, Firma, Person) kommen immer als application/octet-stream; der eigentliche Typ steht in X-Typ. */
 export const AKTIVITAET_DATEI_TYP = 'application/octet-stream';
@@ -134,8 +134,8 @@ export class AktivitaetDateienController {
     try { medienTyp = mediumTyp(name, typ, inhalt.subarray(0, 64)); } catch { medienTyp = null; }
     const alsMedium = art !== 'anfrage' && q.studio === '1' && !!medienTyp
       && !['application/octet-stream', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(medienTyp);
-    // Medien kommen in die Dateiablage (nicht in die Datenbank); bei Fehlern wird die Datei wieder entfernt.
-    if (alsMedium) await pufferAblegen(inhalt);
+    // Medien und Dokumente kommen in die Dateiablage (nicht in die Datenbank); bei Fehlern wird die Datei wieder entfernt.
+    await pufferAblegen(inhalt);
     try {
       return await this.db.alsBenutzer(b, async (c) => {
         const z = await ziel(c, art, zielId);
@@ -171,15 +171,15 @@ export class AktivitaetDateienController {
         const titel = name.replace(/\.[^.]+$/, '').trim() || name;
         const { rows } = await c.query(
           `insert into app.aktivitaet (mandant_id, typ, titel, datum, erledigt, projekt_id, firma_id, person_id, verkauf_id, anfrage_id,
-                                       datei_name, datei_pfad, datei_typ, datei_groesse, datei_sha256, datei_inhalt, beschreibung)
-           values ($1, 'dokument', $2, current_date, true, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) returning id`,
+                                       datei_name, datei_pfad, datei_typ, datei_groesse, datei_sha256, datei_ablage, beschreibung)
+           values ($1, 'dokument', $2, current_date, true, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, true, $13) returning id`,
           [z.mandant_id, titel.slice(0, 200), z.projekt_id, z.firma_id, z.person_id, z.verkauf_id, z.anfrage_id, name, pfad, typ, inhalt.length,
-            sha, inhalt, pfad ? `Ordner: ${pfad}` : null],
+            sha, pfad ? `Ordner: ${pfad}` : null],
         );
         return { art: 'dokument', id: rows[0].id };
       });
     } catch (f) {
-      if (alsMedium) await ablageAufraeumen(this.db, sha);
+      await ablageAufraeumen(this.db, sha);
       throw f;
     }
   }
@@ -189,16 +189,17 @@ export class AktivitaetDateienController {
   async datei(@BenutzerId() b: string, @Param('id') idRoh: string, @Res() res: Response) {
     const id = uuid(idRoh);
     const d = await this.db.alsBenutzer(b, async (c) => {
-      const { rows } = await c.query('select datei_name, datei_inhalt from app.aktivitaet where id = $1 and datei_inhalt is not null', [id]);
+      const { rows } = await c.query('select datei_name, datei_sha256, datei_inhalt from app.aktivitaet where id = $1 and datei_name is not null', [id]);
       if (!rows[0]) throw new NotFoundException('Datei nicht gefunden.');
       return rows[0];
     });
+    const inhalt = await dateiInhalt({ sha256: d.datei_sha256, inhalt: d.datei_inhalt }, MEDIUM_MAX);
     // Immer als Download und in einer Sandbox: die Datei stammt von Benutzern und kann beliebigen Inhalt haben.
     res.setHeader('Content-Type', 'application/octet-stream');
     res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(d.datei_name)}`);
     res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     res.setHeader('Cache-Control', 'private, no-store');
-    res.send(d.datei_inhalt);
+    res.send(inhalt);
   }
 
   /** Dokument (Aktivität mit Datei) aus dem Projekt löschen. */
@@ -206,12 +207,14 @@ export class AktivitaetDateienController {
   @HttpCode(204)
   async loeschen(@BenutzerId() b: string, @Param('id') idRoh: string) {
     const id = uuid(idRoh);
-    await this.db.alsBenutzer(b, async (c) => {
+    const weg = await this.db.alsBenutzer(b, async (c) => {
       // Das PDF einer abgeschlossenen Angebotsversion bleibt erhalten.
       const v = await c.query('select nummer from app.verkauf_version where aktivitaet_id = $1', [id]);
       if (v.rows[0]) throw new ConflictException(`Das ist das PDF von Angebotsversion ${v.rows[0].nummer} und kann nicht gelöscht werden.`);
-      const r = await c.query("delete from app.aktivitaet where id = $1 and typ = 'dokument'", [id]);
+      const r = await c.query("delete from app.aktivitaet where id = $1 and typ = 'dokument' returning datei_sha256, datei_ablage", [id]);
       if (!r.rowCount) await nichtsGetroffen(c, 'aktivitaet', id);
+      return r.rows[0] as { datei_sha256: string | null; datei_ablage: boolean };
     });
+    if (weg.datei_ablage) await ablageAufraeumen(this.db, weg.datei_sha256);
   }
 }

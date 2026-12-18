@@ -72,7 +72,7 @@ try {
 
 /**
  * Dateien, die noch in der Datenbank liegen (Beispieldaten, ältere Testdaten), in die Dateiablage verschieben:
- * Studio-Medien, Logo und Titelbild des Shops, Belege ohne SharePoint. Erst wird die Datei geschrieben und geprüft, dann der
+ * Studio-Medien, Logo und Titelbild des Shops, Belege ohne SharePoint, Dokumente an Aktivitäten, Dateien von Externen, Siegel. Erst wird die Datei geschrieben und geprüft, dann der
  * Datensatz umgestellt; ein Abbruch lässt also nie einen Verweis ohne Datei zurück. Darf beliebig oft laufen.
  */
 async function dateienUebernehmen() {
@@ -99,6 +99,12 @@ async function dateienUebernehmen() {
       'update app.shop_einstellung set logo = null, logo_sha256 = $2 where mandant_id = $1'],
     ['Shop-Titelbilder', 'select mandant_id as id, null as sha256, hintergrund as inhalt from app.shop_einstellung where hintergrund is not null limit 20',
       'update app.shop_einstellung set hintergrund = null, hintergrund_sha256 = $2 where mandant_id = $1'],
+    ['Dokumente an Aktivitäten', 'select id, datei_sha256 as sha256, datei_inhalt as inhalt from app.aktivitaet where datei_inhalt is not null limit 20',
+      'update app.aktivitaet set datei_inhalt = null, datei_ablage = true where id = $1 and datei_sha256 = $2'],
+    ['Dateien von Externen', 'select id, datei_sha256 as sha256, datei_inhalt as inhalt from app.extern_beitrag where datei_inhalt is not null limit 20',
+      'update app.extern_beitrag set datei_inhalt = null, datei_ablage = true where id = $1 and datei_sha256 = $2'],
+    ['Siegel', 'select id, null as sha256, inhalt from app.briefbogen_siegel where inhalt is not null limit 20',
+      'update app.briefbogen_siegel set inhalt = null, sha256 = $2 where id = $1'],
   ];
   for (const [was, lesen, umstellen] of schritte) {
     let anzahl = 0;

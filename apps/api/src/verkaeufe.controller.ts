@@ -14,7 +14,7 @@ import { MEDIEN } from './studio.controller';
 import { angebotAlsPdf } from './angebot-pdf';
 import { ANFRAGE_KATEGORIEN, ANFRAGE_STATUS, ANFRAGEN, PRIORITAETEN } from './anfragen.controller';
 import { briefbogenLaden } from './briefbogen.controller';
-import { createHash } from 'node:crypto';
+import { pufferAblegen } from './dateiablage';
 
 /** Stufen wie im Prototyp; „verkauft“ und „verloren“ schließen den Verkauf ab. */
 export const PHASEN = ['Anfangsphase', 'Ausarbeitungsphase', 'Angebotsphase', 'Bemusterungsphase', 'Verhandlungsphase', 'mündliche Zusage',
@@ -293,12 +293,14 @@ export class VerkaeufeController {
       const fuss = await briefbogenLaden(c, mandant, ges?.gesellschaft);
       const pdf = await angebotAlsPdf({ ...kopf, fuss, titel: v.titel, version: nummer, basis: v.version_basis, datum: new Date(), alternativen: alts });
       const name = `Angebot ${v.titel} - Version ${nummer}.pdf`.replace(/[\\/:*?"<>|]+/g, ' ');
+      // Das PDF kommt in die Dateiablage, in der Datenbank nur Angaben und Prüfsumme.
+      const pdfSha = await pufferAblegen(pdf);
       const akt = await c.query(
         `insert into app.aktivitaet (mandant_id, typ, titel, datum, erledigt, firma_id, person_id, projekt_id, verkauf_id, datei_name, datei_typ,
-                                     datei_groesse, datei_sha256, datei_inhalt, beschreibung)
-         values ($1, 'dokument', $2, current_date, true, $3, $4, $5, $6, $7, 'application/pdf', $8, $9, $10, $11) returning id`,
+                                     datei_groesse, datei_sha256, datei_ablage, beschreibung)
+         values ($1, 'dokument', $2, current_date, true, $3, $4, $5, $6, $7, 'application/pdf', $8, $9, true, $10) returning id`,
         [mandant, `Angebot ${v.titel} – Version ${nummer} (PDF)`.slice(0, 200), v.firma_id, v.person_id, v.projekt_id, id, name, pdf.length,
-          createHash('sha256').update(pdf).digest('hex'), pdf, v.version_basis ? `Basiert auf Version ${v.version_basis}.` : null]);
+          pdfSha, v.version_basis ? `Basiert auf Version ${v.version_basis}.` : null]);
       await c.query(
         `insert into app.verkauf_version (mandant_id, verkauf_id, nummer, basis, betrag, inhalt, aktivitaet_id)
          values ($1, $2, $3, $4, $5, $6, $7)`,

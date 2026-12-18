@@ -9,6 +9,7 @@ import { DbService } from './db.service';
 import { felder, setzen, uuid } from './eingabe';
 import { einladen } from './extern.controller';
 import { nichtsGetroffen } from './firmen.controller';
+import { ablageAufraeumen, dateiInhalt, KLEIN_MAX } from './dateiablage';
 
 /**
  * Zusammenarbeit mit Externen in Verkäufen und Projekten (intern):
@@ -239,23 +240,26 @@ export class ZusammenarbeitController {
   @HttpCode(204)
   async loeschen(@BenutzerId() b: string, @Param('id') idRoh: string) {
     const id = uuid(idRoh);
-    await this.als(b, async (c) => {
-      const r = await c.query('delete from app.extern_beitrag where id = $1 returning aufgabe_id, status', [id]);
+    const weg = await this.als(b, async (c) => {
+      const r = await c.query('delete from app.extern_beitrag where id = $1 returning aufgabe_id, status, datei_sha256, datei_ablage', [id]);
       if (!r.rowCount) await nichtsGetroffen(c, 'extern_beitrag', id);
       if (r.rows[0].aufgabe_id && r.rows[0].status === 'eingereicht') await c.query('delete from app.aktivitaet where id = $1', [r.rows[0].aufgabe_id]);
+      return r.rows[0] as { datei_sha256: string | null; datei_ablage: boolean };
     });
+    // Datei nur entfernen, wenn sie nichts mehr braucht (ein übernommenes Dokument behält sie).
+    if (weg.datei_ablage) await ablageAufraeumen(this.db, weg.datei_sha256);
   }
 
   @Get('beitraege/:id/datei')
   async datei(@BenutzerId() b: string, @Param('id') idRoh: string, @Res() res: Response) {
     const id = uuid(idRoh);
     const r = await this.als(b, async (c) =>
-      (await c.query('select datei_name, datei_inhalt from app.extern_beitrag where id = $1 and datei_inhalt is not null', [id])).rows[0]);
+      (await c.query('select datei_name, datei_sha256, datei_inhalt from app.extern_beitrag where id = $1 and datei_name is not null', [id])).rows[0]);
     if (!r) throw new NotFoundException('Nicht gefunden.');
     res.setHeader('Content-Type', 'application/octet-stream');
     res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(r.datei_name)}`);
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
-    res.send(r.datei_inhalt);
+    res.send(await dateiInhalt({ sha256: r.datei_sha256, inhalt: r.datei_inhalt }, KLEIN_MAX));
   }
 }

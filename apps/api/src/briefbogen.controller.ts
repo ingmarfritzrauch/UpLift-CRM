@@ -6,6 +6,7 @@ import { Bereich } from './bereich';
 import { DbService } from './db.service';
 import { felder, uuid } from './eingabe';
 import { MEDIUM_TYPEN } from './studio.controller';
+import { ablageAufraeumen, dateiInhalt, pufferAblegen } from './dateiablage';
 
 /**
  * Briefbogen je Mandant: Angaben für die Fußzeile von Briefen und Angeboten (Handelsregister, Geschäftsführung,
@@ -24,9 +25,11 @@ export async function briefbogenLaden(c: PoolClient, mandant: string, gesellscha
   const daten = ((await c.query(
     `select ${BRIEFBOGEN_FELDER.join(', ')} from app.briefbogen where mandant_id = $1 and gesellschaft in ($2, '')
      order by gesellschaft = '' limit 1`, [mandant, gesellschaft ?? ''])).rows[0] ?? {}) as Briefbogen;
-  const siegel = (await c.query('select mime, inhalt from app.briefbogen_siegel where mandant_id = $1 order by reihe, erstellt_am', [mandant]))
-    .rows.filter((r) => r.mime !== 'image/webp') as { mime: string; inhalt: Buffer }[]; // pdfkit kann nur PNG und JPEG
-  return { daten, siegel: siegel.map((s) => s.inhalt) };
+  const siegel = (await c.query('select mime, sha256, inhalt from app.briefbogen_siegel where mandant_id = $1 order by reihe, erstellt_am', [mandant]))
+    .rows.filter((r) => r.mime !== 'image/webp') as { mime: string; sha256: string; inhalt: Buffer | null }[]; // pdfkit kann nur PNG und JPEG
+  // Siegel liegen in der Dateiablage (ältere noch in der Datenbank); fehlt eine Datei, bleibt das Siegel weg statt das PDF zu verhindern.
+  const bilder = await Promise.all(siegel.map((s) => dateiInhalt(s, SIEGEL_MAX).catch(() => null)));
+  return { daten, siegel: bilder.filter((x): x is Buffer => !!x) };
 }
 
 function gesellschaftWert(v: unknown) {
@@ -93,7 +96,7 @@ export class BriefbogenController {
   @Bereich('einstellungen')
   @Post(':mandant/siegel')
   @HttpCode(200)
-  siegelHochladen(@BenutzerId() b: string, @Param('mandant') mRoh: string, @Req() req: Request) {
+  async siegelHochladen(@BenutzerId() b: string, @Param('mandant') mRoh: string, @Req() req: Request) {
     const m = uuid(mRoh, 'mandant');
     const typ = String(req.header('content-type') ?? '').split(';')[0].trim().toLowerCase();
     const inhalt = req.body;
@@ -101,13 +104,15 @@ export class BriefbogenController {
       throw new BadRequestException('Bitte ein Bild (PNG, JPEG oder WebP) hochladen.');
     }
     if (inhalt.length > SIEGEL_MAX) throw new BadRequestException('Das Bild ist größer als 1 MB.');
+    // Bild in die Dateiablage, in der Datenbank nur Prüfsumme und Typ.
+    const sha = await pufferAblegen(inhalt);
     return this.db.alsBenutzer(b, async (c) => {
       await darf(c, m);
       const n = (await c.query('select count(*)::int as n, coalesce(max(reihe), -1) + 1 as naechste from app.briefbogen_siegel where mandant_id = $1', [m])).rows[0];
       if (n.n >= SIEGEL_ANZAHL) throw new BadRequestException(`Höchstens ${SIEGEL_ANZAHL} Siegel je Mandant.`);
-      await c.query('insert into app.briefbogen_siegel (mandant_id, reihe, mime, inhalt) values ($1, $2, $3, $4)', [m, n.naechste, typ, inhalt]);
+      await c.query('insert into app.briefbogen_siegel (mandant_id, reihe, mime, sha256) values ($1, $2, $3, $4)', [m, n.naechste, typ, sha]);
       return ansicht(c, m, '');
-    });
+    }).catch(async (f) => { await ablageAufraeumen(this.db, sha); throw f; });
   }
 
   /** Siegel als Bild (für die Vorschau in den Einstellungen). */
@@ -115,21 +120,24 @@ export class BriefbogenController {
   async siegel(@BenutzerId() b: string, @Param('id') idRoh: string, @Res() res: Response) {
     const id = uuid(idRoh);
     const s = await this.db.alsBenutzer(b, async (c) => {
-      const r = (await c.query('select mime, inhalt from app.briefbogen_siegel where id = $1', [id])).rows[0];
+      const r = (await c.query('select mime, sha256, inhalt from app.briefbogen_siegel where id = $1', [id])).rows[0];
       if (!r) throw new NotFoundException('Siegel nicht gefunden.');
-      return r as { mime: string; inhalt: Buffer };
+      return r as { mime: string; sha256: string; inhalt: Buffer | null };
     });
+    const inhalt = await dateiInhalt(s, SIEGEL_MAX);
     res.set({ 'Content-Type': s.mime, 'Cache-Control': 'private, max-age=300', 'Content-Security-Policy': "default-src 'none'; sandbox" });
-    res.send(s.inhalt);
+    res.send(inhalt);
   }
 
   @Delete('siegel/:id')
-  siegelLoeschen(@BenutzerId() b: string, @Param('id') idRoh: string) {
+  async siegelLoeschen(@BenutzerId() b: string, @Param('id') idRoh: string) {
     const id = uuid(idRoh);
-    return this.db.alsBenutzer(b, async (c) => {
-      const r = await c.query('delete from app.briefbogen_siegel where id = $1 returning mandant_id', [id]);
+    const { sha, ergebnis } = await this.db.alsBenutzer(b, async (c) => {
+      const r = await c.query('delete from app.briefbogen_siegel where id = $1 returning mandant_id, sha256', [id]);
       if (!r.rows[0]) throw new NotFoundException('Siegel nicht gefunden oder keine Berechtigung.');
-      return ansicht(c, r.rows[0].mandant_id, '');
+      return { sha: r.rows[0].sha256 as string | null, ergebnis: await ansicht(c, r.rows[0].mandant_id, '') };
     });
+    await ablageAufraeumen(this.db, sha);
+    return ergebnis;
   }
 }
