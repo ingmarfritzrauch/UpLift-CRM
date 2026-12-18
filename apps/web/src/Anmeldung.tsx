@@ -1,6 +1,48 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, ReactNode, useEffect, useState } from 'react';
 import { api, ApiFehler, AnmeldeStatus, MeinZugang, TESTBENUTZER } from './api';
+import adler from './bilder/uplift-adler.png';
 import './anmeldung.css';
+
+/** Was nach „Lift your …“ wechselt. */
+const WORTE = ['Sales', 'Knowledge', 'Deals', 'Team', 'Business'];
+
+function gruss() {
+  const h = new Date().getHours();
+  return h < 5 ? 'Noch wach?' : h < 11 ? 'Guten Morgen' : h < 14 ? 'Mahlzeit' : h < 18 ? 'Guten Tag' : 'Guten Abend';
+}
+
+/** Wechselndes Wort mit Gleiten nach oben. */
+function Wechselwort() {
+  const [i, setI] = useState(0);
+  useEffect(() => { const t = window.setInterval(() => setI((x) => (x + 1) % WORTE.length), 2400); return () => window.clearInterval(t); }, []);
+  return <span className="lg-wort" aria-live="off"><span key={i}>{WORTE[i]}</span></span>;
+}
+
+/**
+ * Bühne der Anmeldung: links Adler, Slogan und aufsteigende Kurve (Aufwind), rechts die Karte.
+ * abheben: kurz vor dem Wechsel ins CRM steigt alles nach oben weg.
+ */
+function Buehne({ children, abheben }: { children: ReactNode; abheben?: boolean }) {
+  return (
+    <div className={'lg-buehne' + (abheben ? ' abheben' : '')}>
+      <section className="lg-marke" aria-label="Uplift CRM">
+        <svg className="lg-kurve" viewBox="0 0 600 400" preserveAspectRatio="none" aria-hidden="true">
+          <defs><linearGradient id="lgk" x1="0" x2="1"><stop offset="0" stopColor="#e3001b" stopOpacity="0" /><stop offset="1" stopColor="#e3001b" /></linearGradient></defs>
+          <path d="M0 380 C 120 370, 160 330, 230 300 S 340 250, 390 190 S 500 90, 600 20" />
+          <path className="b" d="M0 390 C 140 385, 200 360, 270 330 S 400 270, 460 200 S 560 110, 600 70" />
+        </svg>
+        <div className="lg-funken" aria-hidden="true">{Array.from({ length: 14 }, (_, i) => <i key={i} style={{ '--i': i } as React.CSSProperties} />)}</div>
+        <div className="lg-inhalt">
+          <img className="lg-adler" src={adler} alt="" width={112} height={112} />
+          <div className="lg-wortmarke">Up<b>lift</b> <small>CRM</small></div>
+          <h2 className="lg-slogan">Lift your <Wechselwort /></h2>
+          <p className="lg-unter">Sales &amp; Knowledge mit Aufwind. Kunden, Verkauf und Wissen an einem Ort, damit dein Team höher fliegt.</p>
+        </div>
+      </section>
+      <section className="lg-seite">{children}</section>
+    </div>
+  );
+}
 
 const fehlertext = (e: unknown) => (e instanceof ApiFehler ? e.message : 'Server nicht erreichbar.');
 
@@ -30,6 +72,13 @@ export function Anmeldeseite({ status, startFehler, onAngemeldet, onTestbenutzer
   const [passwort, setPasswort] = useState('');
   const [fehler, setFehler] = useState<string | null>(startFehler ?? null);
   const [laeuft, setLaeuft] = useState(false);
+  const [abheben, setAbheben] = useState(false);
+  const [wackeln, setWackeln] = useState(0);
+  /** Erst kurz abheben lassen, dann ins CRM (ohne Animation sofort). */
+  const los = (fn: () => void) => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { fn(); return; }
+    setAbheben(true); window.setTimeout(fn, 650);
+  };
 
   async function anmelden(e: FormEvent) {
     e.preventDefault();
@@ -37,16 +86,16 @@ export function Anmeldeseite({ status, startFehler, onAngemeldet, onTestbenutzer
     try {
       await api('POST', '/anmeldung/passwort', { email: email.trim(), passwort });
       localStorage.setItem('uplift.email', email.trim());
-      onAngemeldet();
-    } catch (x) { setFehler(fehlertext(x)); setPasswort(''); }
+      los(onAngemeldet);
+    } catch (x) { setFehler(fehlertext(x)); setPasswort(''); setWackeln((w) => w + 1); }
     finally { setLaeuft(false); }
   }
 
   return (
-    <div className="anmeldung">
-      <form className="anmeldekarte" onSubmit={anmelden}>
-        <div className="marke">Up<b>lift</b></div>
-        <h1>Anmelden</h1>
+    <Buehne abheben={abheben}>
+      <form key={wackeln} className={'anmeldekarte' + (wackeln ? ' wackeln' : '')} onSubmit={anmelden}>
+        <p className="lg-gruss">{gruss()}!</p>
+        <h1>Willkommen bei Uplift</h1>
         {status?.microsoft && <>
           <a className="btn ms" href="/api/anmeldung/microsoft"><MicrosoftLogo /> Mit Microsoft anmelden</a>
           <div className="oder"><span>oder mit E-Mail und Passwort</span></div>
@@ -58,19 +107,19 @@ export function Anmeldeseite({ status, startFehler, onAngemeldet, onTestbenutzer
           <input type="password" autoComplete="current-password" required value={passwort} onChange={(e) => setPasswort(e.target.value)} autoFocus={!!email} />
         </label>
         {fehler && <p className="fehler" role="alert">{fehler}</p>}
-        <button className="btn pri" disabled={laeuft}>{laeuft ? 'Anmelden …' : 'Anmelden'}</button>
+        <button className="btn pri lg-los" disabled={laeuft}>{laeuft ? 'Hebt ab …' : <>Abheben <span aria-hidden="true">↗</span></>}</button>
         <p className="mu klein">Noch kein Passwort oder vergessen? Der Administrator deines Mandanten schickt dir einen Link, über den du es setzt.</p>
         {status?.testbenutzer && (
           <details className="testzugang">
             <summary>Testzugang mit erfundenen Daten</summary>
             <p className="mu klein">Nur auf dem Testserver: als Testbenutzer arbeiten, ohne Passwort.</p>
             {TESTBENUTZER.map(([m, label]) => (
-              <button type="button" key={m} className="btn klein" onClick={() => onTestbenutzer(m)}>{label}</button>
+              <button type="button" key={m} className="btn klein" onClick={() => los(() => onTestbenutzer(m))}>{label}</button>
             ))}
           </details>
         )}
       </form>
-    </div>
+    </Buehne>
   );
 }
 
@@ -98,9 +147,9 @@ export function Einladungsseite({ token, onFertig, onAbbrechen }: { token: strin
   }
 
   return (
-    <div className="anmeldung">
+    <Buehne>
       <form className="anmeldekarte" onSubmit={setzen}>
-        <div className="marke">Up<b>lift</b></div>
+        <p className="lg-gruss">Willkommen an Bord!</p>
         <h1>Passwort festlegen</h1>
         {!info && !fehler && <p className="mu">Lädt …</p>}
         {info && <>
@@ -116,7 +165,7 @@ export function Einladungsseite({ token, onFertig, onAbbrechen }: { token: strin
         {info && <button className="btn pri" disabled={laeuft}>{laeuft ? 'Speichern …' : 'Passwort speichern und anmelden'}</button>}
         <button type="button" className="btn" onClick={onAbbrechen}>Zur Anmeldung</button>
       </form>
-    </div>
+    </Buehne>
   );
 }
 
