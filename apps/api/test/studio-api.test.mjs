@@ -4,8 +4,8 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import main from '../dist/main.js';
 
@@ -45,7 +45,8 @@ describe('Studio und Foto-Schnittstelle', { skip: !url && 'DATABASE_URL nicht ge
 
   before(async () => {
     process.env.AUTH_MODUS = 'dev';
-    process.env.DATEI_VERZEICHNIS = mkdtempSync(join(tmpdir(), 'uplift-ablage-'));
+    // Gleiche Ablage wie db/migrate.mjs, damit die Beispielmedien (beim Migrieren aus der Datenbank verschoben) da sind.
+    process.env.DATEI_VERZEICHNIS ??= fileURLToPath(new URL('../../../dateien', import.meta.url));
     app = await main.erstelleApp();
     await app.listen(0);
     basis = (await app.getUrl()).replace('[::1]', 'localhost');
@@ -127,6 +128,7 @@ describe('Studio und Foto-Schnittstelle', { skip: !url && 'DATABASE_URL nicht ge
     assert.equal(up.status, 201);
     medien.push(up.body.id);
     assert.deepEqual(up.body.artikelnummern, ['99001']);
+    assert.equal(up.body.ablage, true, 'auch kleine Dateien liegen in der Dateiablage, nicht in der Datenbank');
     assert.equal(up.body.titel, 'Test Speck');
     assert.equal(up.body.rechte, 'none');
     assert.equal((await api(ADMIN, 'POST', `/api/medien?mandant=${OL}`, Buffer.from('kein png'))).status, 400);

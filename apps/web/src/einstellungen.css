@@ -58,3 +58,6 @@
 .briefbogen .siegel img { width: 52px; height: 52px; object-fit: contain; }
 .briefbogen .siegel .x { position: absolute; top: -8px; right: -8px; width: 22px; height: 22px; border-radius: 50%;
   border: 1px solid var(--ln); background: var(--bg); color: inherit; cursor: pointer; line-height: 1; padding: 0; }
+
+/* Hinweis-Karte (z. B. SharePoint noch nicht eingerichtet) */
+.einstellungen .karte.warn { border-color: #e6c46a; background: #fff6e0; }

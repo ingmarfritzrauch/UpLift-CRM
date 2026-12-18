@@ -12,7 +12,7 @@ import { felder, uuid } from './eingabe';
 import { sha256 } from './schnittstelle.controller';
 import { MEDIUM_MAX, liste } from './studio.controller';
 import { zipErstellen } from './zip';
-import { ablageLesen, mediumSenden, mediumTyp } from './dateiablage';
+import { ablageAufraeumen, ablageLesen, dateiInhalt, mediumSenden, mediumTyp, pufferAblegen } from './dateiablage';
 
 /**
  * Portal für Externe (Version 1):
@@ -139,6 +139,15 @@ function dateiSenden(res: Response, d: { datei_name: string; mime_typ: string; i
   res.send(d.inhalt);
 }
 
+/** Wie dateiSenden, aber für Medien: Inhalt aus der Datenbank (ältere Datensätze) oder aus der Dateiablage. */
+function mediumDateiSenden(res: Response, d: { datei_name: string; mime_typ: string; sha256: string; inhalt: Buffer | null },
+  art: 'inline' | 'attachment') {
+  mediumSenden(res, d, {
+    'Content-Disposition': `${art}; filename*=UTF-8''${encodeURIComponent(d.datei_name)}`,
+    'Cache-Control': 'private, no-store', 'Content-Security-Policy': "default-src 'none'; sandbox",
+  });
+}
+
 /** Öffentlicher Teil: Mandant anzeigen, registrieren, anmelden, Einladung einlösen. */
 @Controller('api/portal')
 export class PortalOeffentlichController {
@@ -162,10 +171,11 @@ export class PortalOeffentlichController {
     if (!/^[A-Za-z0-9]{1,10}$/.test(kurz) || !['logo', 'hintergrund'].includes(art)) throw new NotFoundException('Nicht gefunden.');
     const { rows } = await this.db.system('select b.* from app.portal_mandant($1) m, app.portal_bild(m.id, $2) b', [kurz, art]);
     if (!rows[0]) throw new NotFoundException('Kein Bild.');
+    const inhalt = await dateiInhalt({ sha256: rows[0].sha256, inhalt: rows[0].inhalt });
     res.setHeader('Content-Type', rows[0].mime);
     res.setHeader('Cache-Control', 'public, max-age=300');
     res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
-    res.send(rows[0].inhalt);
+    res.send(inhalt);
   }
 
   /** Stöbern ohne Anmeldung, wenn der Mandant Gäste zulässt. Herunterladen geht nur angemeldet. */
@@ -186,8 +196,8 @@ export class PortalOeffentlichController {
   async gastVorschau(@Param('kurz') kurz: string, @Param('id') idRoh: string, @Res() res: Response) {
     const m = await this.mandantId(kurz);
     const { rows } = await this.db.system('select * from app.portal_gast_vorschau($1, $2)', [m, uuid(idRoh)]);
-    if (!rows[0]?.inhalt) throw new NotFoundException('Keine Vorschau.');
-    dateiSenden(res, { ...rows[0], datei_name: 'vorschau' }, 'inline');
+    if (!rows[0]) throw new NotFoundException('Keine Vorschau.');
+    mediumDateiSenden(res, { ...rows[0], datei_name: 'vorschau' }, 'inline');
   }
 
   private async mandantId(kurz: unknown): Promise<string> {
@@ -318,10 +328,14 @@ export class PortalController {
     const artikel = artAngabe.length ? artAngabe : (name.match(/^(\d{3,})[ _-]/)?.slice(1) ?? []);
     const titel = (kopfText(req, 'x-titel', 200)
       ?? name.replace(/\.[^.]+$/, '').replace(/^\d{3,}[ _-]+/, '').replace(/[_-]+/g, ' ').trim()) || name;
-    const sha = createHash('sha256').update(inhalt).digest('hex');
-    const r = await this.sys<{ id: string }>('select app.portal_hochladen($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) as id',
-      [k.konto_id, titel.slice(0, 200), name, typ, inhalt.length, sha, inhalt, artikel, schlagwoerter,
-        kopfText(req, 'x-urheber', 200), kopfText(req, 'x-beschreibung')]);
+    // Datei zuerst in die Ablage, in der Datenbank nur die Angaben.
+    const sha = await pufferAblegen(inhalt);
+    let r: { id: string }[];
+    try {
+      r = await this.sys<{ id: string }>('select app.portal_hochladen($1, $2, $3, $4, $5, $6, null, $7, $8, $9, $10) as id',
+        [k.konto_id, titel.slice(0, 200), name, typ, inhalt.length, sha, artikel, schlagwoerter,
+          kopfText(req, 'x-urheber', 200), kopfText(req, 'x-beschreibung')]);
+    } catch (f) { await ablageAufraeumen(this.db, sha); throw f; }
     const alle = await this.sys<{ id: string }>('select * from app.portal_meine_medien($1)', [k.konto_id]);
     return alle.find((m) => m.id === r[0].id);
   }
@@ -345,15 +359,19 @@ export class PortalController {
   @Delete('uploads/:id')
   @HttpCode(204)
   async zurueckziehen(@Konto() k: PortalKonto, @Param('id') idRoh: string) {
-    const r = await this.sys<{ ok: boolean }>('select app.portal_medium_zurueckziehen($1, $2) as ok', [k.konto_id, uuid(idRoh)]);
+    const id = uuid(idRoh);
+    const vorher = await this.sys<{ sha256: string }>('select sha256 from app.portal_eigene_datei($1, $2)', [k.konto_id, id]);
+    const r = await this.sys<{ ok: boolean }>('select app.portal_medium_zurueckziehen($1, $2) as ok', [k.konto_id, id]);
     if (!r[0].ok) throw new ConflictException('Nicht gefunden oder schon geprüft.');
+    await ablageAufraeumen(this.db, vorher[0]?.sha256);
   }
 
   @Get('uploads/:id/datei')
   async eigeneDatei(@Konto() k: PortalKonto, @Param('id') idRoh: string, @Res() res: Response) {
-    const r = await this.sys<{ datei_name: string; mime_typ: string; inhalt: Buffer }>('select * from app.portal_eigene_datei($1, $2)', [k.konto_id, uuid(idRoh)]);
+    const r = await this.sys<{ datei_name: string; mime_typ: string; sha256: string; inhalt: Buffer | null }>(
+      'select * from app.portal_eigene_datei($1, $2)', [k.konto_id, uuid(idRoh)]);
     if (!r[0]) throw new NotFoundException('Nicht gefunden.');
-    dateiSenden(res, r[0], 'inline');
+    mediumDateiSenden(res, r[0], 'inline');
   }
 
   // ---------------------------------------------------------------- Zusammenarbeit in Verkäufen und Projekten
@@ -495,9 +513,10 @@ export class PortalController {
 
   @Get('shop/:id/vorschau')
   async vorschau(@Konto() k: PortalKonto, @Param('id') idRoh: string, @Res() res: Response) {
-    const r = await this.sys<{ mime_typ: string; inhalt: Buffer }>('select * from app.portal_shop_vorschau($1, $2)', [k.konto_id, uuid(idRoh)]);
-    if (!r[0]?.inhalt) throw new NotFoundException('Keine Vorschau.');
-    dateiSenden(res, { ...r[0], datei_name: 'vorschau' }, 'inline');
+    const r = await this.sys<{ mime_typ: string; sha256: string; inhalt: Buffer | null }>('select * from app.portal_shop_vorschau($1, $2)',
+      [k.konto_id, uuid(idRoh)]);
+    if (!r[0]) throw new NotFoundException('Keine Vorschau.');
+    mediumDateiSenden(res, { ...r[0], datei_name: 'vorschau' }, 'inline');
   }
 
   /**

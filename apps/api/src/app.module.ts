@@ -23,6 +23,7 @@ import { WebsiteController, WebsiteOeffentlichController } from './website.contr
 import { MarkenController } from './marken.controller';
 import { ZusammenarbeitController } from './zusammenarbeit.controller';
 import { HilfeController } from './hilfe.controller';
+import { SharepointController } from './sharepoint.controller';
 import { BetreuungController } from './betreuung.controller';
 
 @Controller('api')
@@ -36,7 +37,8 @@ class GesundheitController {
 @Module({
   controllers: [BriefbogenController, GesundheitController, StammController, FirmenController, TagebuchController, ProjekteController, AktivitaetDateienController, AnfragenController, VerkaeufeController, MarketingController, BelegeController,
     BudgetController, StudioController, MenueController, ExportController, SchnittstelleDokuController, SchnittstelleController, ExternController, PortalOeffentlichController, PortalController, PortalSeiteController,
-    WebsiteOeffentlichController, WebsiteController, MarkenController, ZusammenarbeitController, HilfeController, BetreuungController],
+    WebsiteOeffentlichController, WebsiteController, MarkenController, ZusammenarbeitController, HilfeController, BetreuungController,
+    SharepointController],
   providers: [DbService, AuthGuard, BereichGuard, ApiSchluesselGuard, PortalGuard],
 })
 export class AppModule {}
