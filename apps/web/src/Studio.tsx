@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Reiterleiste, useReiterSortierer } from './Reiter';
 import {
   api, ApiFehler, EXTERN_ROLLEN, Ich, Lizenz, Mandant, Medienliste, Medium,
-  anzeigbar, API_GRENZE, mediumHochladen, mediumUrl, Projekt, RECHTE, Rechte, STUDIO_ENDUNGEN, tag,
+  anzeigbar, API_GRENZE, mediumHochladen, mediumUrl, PixxioDaten, Projekt, RECHTE, Rechte, STUDIO_ENDUNGEN, tag,
 } from './api';
 import { groesse } from './Dateiablage';
 
@@ -164,6 +164,7 @@ function MediumKarte({ m, lizenzen, ich, projekte, melden, onGeaendert }: {
           {m.mandanten.length > 0 && <span className="chip">auch {m.mandanten.map((x) => ich.mandanten.find((y) => y.id === x)?.kurz ?? '?').join(', ')}</span>}
         </div>
         {m.bildnachweis && <small className="mu">{m.bildnachweis}</small>}
+        {m.pixxio_daten && <PixxioAngaben d={m.pixxio_daten} />}
         {m.pruef_notiz && <small className="mu">Hinweis: {m.pruef_notiz}</small>}
         {m.bearbeiten && m.pruefung === 'offen' && (
           <div className="chips">
@@ -244,7 +245,8 @@ function Lizenzen({ mandant, lizenzen, darf, melden, onGeaendert }: {
         <thead><tr><th>Lizenz</th><th>Rechteinhaber</th><th>Bildnachweis</th><th>Gültig</th><th>Kanäle</th><th className="rechts">Medien</th></tr></thead>
         <tbody>{lizenzen.map((l) => (
           <tr key={l.id}>
-            <td><b>{l.bezeichnung}</b><div><Status r={l.status} /></div></td>
+            <td><b>{l.bezeichnung}</b><div><Status r={l.status} /></div>
+              {l.datei_name && <a className="klein" href={`/api/lizenzen/${l.id}/datei`} target="_blank" rel="noreferrer">📄 {l.datei_name}</a>}</td>
             <td>{l.rechteinhaber ?? '–'}</td><td>{l.bildnachweis ?? '–'}</td>
             <td>{l.gueltig_von ? tag(l.gueltig_von) : 'offen'} – {l.gueltig_bis ? tag(l.gueltig_bis) : 'unbefristet'}</td>
             <td>{l.kanaele.join(', ') || '–'}</td><td className="rechts">{l.medien}</td>
@@ -252,4 +254,24 @@ function Lizenzen({ mandant, lizenzen, darf, melden, onGeaendert }: {
       </table></div>
     )}
   </>);
+}
+
+/** Angaben aus pixx.io, die keine eigene Spalte haben (aufklappbar, damit die Karte kurz bleibt). */
+function PixxioAngaben({ d }: { d: PixxioDaten }) {
+  const zeilen: [string, string][] = [
+    ...(d.ordner ? [['Ordner', d.ordner] as [string, string]] : []),
+    ...(d.kollektionen?.length ? [['Kollektionen', d.kollektionen.join(', ')] as [string, string]] : []),
+    ...Object.entries(d.felder ?? {}).filter(([k]) => k !== 'Artikelnummer'),
+    ...(d.ort?.address ? [['Ort', d.ort.address] as [string, string]] : []),
+    ...(d.bewertung ? [['Bewertung', '★'.repeat(d.bewertung)] as [string, string]] : []),
+    ...(d.model_releases?.length ? [['Model-Releases', d.model_releases.map((r) => r.name + (r.bis ? ` (bis ${r.bis.slice(0, 10)})` : '')).join(', ')] as [string, string]] : []),
+  ];
+  if (!zeilen.length) return null;
+  return (
+    <details className="klein"><summary className="mu">Aus pixx.io ({zeilen.length})</summary>
+      <dl className="mu" style={{ margin: '4px 0', display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '2px 8px' }}>
+        {zeilen.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd style={{ margin: 0 }}>{v}</dd></Fragment>)}
+      </dl>
+    </details>
+  );
 }
