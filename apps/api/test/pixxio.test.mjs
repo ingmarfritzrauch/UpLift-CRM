@@ -61,6 +61,7 @@ function pixxioServer() {
     }
     if (req.headers.authorization !== `Bearer ${SCHLUESSEL}`) return json(401, { success: false, errormessage: 'invalid key' });
     if (u.pathname === '/api/v1/directories') {
+      assert.ok(Number(u.searchParams.get('pageSize')) <= 20, 'pixx.io lehnt größere Seiten ab');
       return json(200, { success: true, quantity: 3, directories: [
         { id: 9, name: 'Wein', path: '/Wein', quantityWithSubdirectories: 1 },
         { id: 5, name: 'Speck', path: '/Produkte/Speck', quantityWithSubdirectories: 3 },
@@ -71,6 +72,7 @@ function pixxioServer() {
       assert.equal(u.searchParams.get('showFiles'), 'true');
       const felder = JSON.parse(u.searchParams.get('responseFields'));
       assert.ok(felder.includes('licenseReleases') && felder.includes('metadataFields') && felder.includes('md5sum'));
+      assert.deepEqual(JSON.parse(u.searchParams.get('licenseReleasesResponseFields')), ['id', 'name', 'license']);
       const filter = u.searchParams.get('filter') ? JSON.parse(u.searchParams.get('filter')) : null;
       let liste = aktuell();
       if (filter) {
@@ -121,6 +123,8 @@ describe('Medien aus pixx.io übernehmen', { skip: !url && 'DATABASE_URL nicht g
     app = await main.erstelleApp();
     await app.listen(0);
     basis = (await app.getUrl()).replace('[::1]', 'localhost');
+    // Einstellung aus früheren Läufen zurücksetzen
+    await api(ADMIN, 'PUT', `/api/mandanten/${MS}/pixxio`, {});
   });
 
   after(async () => {
@@ -128,6 +132,7 @@ describe('Medien aus pixx.io übernehmen', { skip: !url && 'DATABASE_URL nicht g
     for (const l of (await api(ADMIN, 'GET', `/api/lizenzen?mandant=${MS}`)).body) {
       if (l.notiz === 'Aus pixx.io übernommen' || l.id === standard) await api(ADMIN, 'DELETE', `/api/lizenzen/${l.id}`);
     }
+    await api(ADMIN, 'PUT', `/api/mandanten/${MS}/pixxio`, {});
     await app.close();
     px.close();
     for (const k of ['PIXXIO_URL', 'PIXXIO_API_KEY']) delete process.env[k];
@@ -158,8 +163,8 @@ describe('Medien aus pixx.io übernehmen', { skip: !url && 'DATABASE_URL nicht g
     assert.equal(speck.datei_name, 'Bauernspeck_Brett.jpg');
     assert.deepEqual(speck.lizenzen, ['Fotoshooting 2025 (bis 31.01.2030)']);
     assert.equal(speck.schon_da, false);
-    // Leeres Feld: Artikelnummer aus dem Dateinamen
-    assert.deepEqual(p.body.beispiele.find((b) => b.pixxio_id === 102).artikelnummern, ['20001']);
+    // Leeres Feld: keine Artikelnummer (Ziffern im Dateinamen sind in pixx.io oft Bildnummern)
+    assert.deepEqual(p.body.beispiele.find((b) => b.pixxio_id === 102).artikelnummern, []);
     assert.equal((await ausPixxio()).length, 0);
     // Ohne gewähltes Feld schlägt der Probelauf das Artikelnummer-Feld vor
     const v = await api(ADMIN, 'POST', `/api/mandanten/${MS}/pixxio/probelauf`, { ordner_id: 5, ordner_pfad: '/Produkte/Speck', artikel_feld: null });
@@ -198,7 +203,7 @@ describe('Medien aus pixx.io übernehmen', { skip: !url && 'DATABASE_URL nicht g
     assert.ok(datei.roh.equals(inhalte.get(101)), 'Original unverändert');
     const schinken = medien.find((m) => m.datei_name === '20001_schinken.png');
     assert.deepEqual(schinken.lizenzen, [standard]);
-    assert.deepEqual(schinken.artikelnummern, ['20001']);
+    assert.deepEqual(schinken.artikelnummern, []);
     assert.ok((await api(ADMIN, 'GET', `/api/medien/${schinken.id}/datei`)).roh.equals(inhalte.get(102)));
     const lz = (await api(ADMIN, 'GET', `/api/lizenzen?mandant=${MS}`)).body.find((x) => x.bezeichnung === 'Fotoshooting 2025 (bis 31.01.2030)');
     assert.equal(lz.rechteinhaber, 'Foto Huber');

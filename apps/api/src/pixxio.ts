@@ -82,9 +82,10 @@ async function json<T>(pfad: string, p: Record<string, unknown> = {}): Promise<T
 /** Alle Ordner des Mediaspace (für die Auswahl in den Einstellungen). */
 export async function pixxioOrdner(): Promise<PixxioOrdner[]> {
   const aus: PixxioOrdner[] = [];
-  for (let page = 1; page <= 50; page++) {
+  // pixx.io erlaubt hier nur kleine Seiten (20 geht, 50 nicht).
+  for (let page = 1; page <= 200; page++) {
     const d = await json<{ directories?: PixxioOrdner[]; quantity?: number }>('/directories', {
-      page, pageSize: 500, responseFields: ['id', 'name', 'path', 'quantity', 'quantityWithSubdirectories'],
+      page, pageSize: 20, responseFields: ['id', 'name', 'path', 'quantity', 'quantityWithSubdirectories'],
     });
     aus.push(...(d.directories ?? []));
     if (!d.directories?.length || aus.length >= (d.quantity ?? 0)) break;
@@ -97,6 +98,10 @@ export async function pixxioDateien(ordnerId: number | null, cursor: string | nu
   const filter = ordnerId == null ? undefined : { filterType: 'directory', directoryID: ordnerId, includeSubdirectories: true };
   const d = await json<{ files?: PixxioDatei[]; cursor?: string; quantity?: number; quantityType?: string }>('/files', {
     showFiles: true, pageSize, pageCursor: cursor ?? undefined, responseFields: DATEI_FELDER, filter,
+    // Ohne diese Angaben liefert pixx.io bei Ordner und Lizenzfreigabe nur die ID.
+    directoryResponseFields: ['id', 'name', 'path'],
+    licenseReleasesResponseFields: ['id', 'name', 'license'],
+    licensesResponseFields: ['id', 'provider'],
   });
   return { dateien: d.files ?? [], cursor: d.cursor ?? null, anzahl: d.quantity ?? null, ungefaehr: d.quantityType === 'gte' };
 }
@@ -167,10 +172,9 @@ export function dateiName(d: PixxioDatei) {
 /** Wie aus einer pixx.io-Datei ein Studio-Medium wird. */
 export function alsMedium(d: PixxioDatei, artikelFeld: string | null) {
   const name = dateiName(d);
-  const ausFeld = liste(feldWert(d, artikelFeld));
-  // Ohne Feld oder leeres Feld: Artikelnummer am Anfang des Dateinamens wie beim Hochladen („10012_bauernspeck.jpg“).
-  const artikel = ausFeld.length ? ausFeld : (name.match(/^(\d{3,})[ _-]/)?.slice(1) ?? []);
-  const titel = (d.subject ?? '').trim() || name.replace(/\.[^.]+$/, '').replace(/^\d{3,}[ _-]+/, '').replace(/[_-]+/g, ' ').trim() || name;
+  // Nur aus dem gewählten Feld. Ziffern am Anfang des Dateinamens sind in pixx.io oft Bildnummern („898 Fleisch Magazin.jpg“).
+  const artikel = liste(feldWert(d, artikelFeld));
+  const titel = (d.subject ?? '').trim() || name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || name;
   const kurz = (s: string | undefined, n: number) => { const t = (s ?? '').trim(); return t ? t.slice(0, n) : null; };
   return {
     titel: titel.slice(0, 200),
