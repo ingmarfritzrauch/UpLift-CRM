@@ -52,6 +52,9 @@ function ansichtFuer(k: string): Ansicht {
     : { art: 'liste' };
 }
 
+/** Nach einer neuen Anmeldung zählt wieder der Start-Mandant (Domain der E-Mail-Adresse), nicht der zuletzt benutzte. */
+const neuerStart = () => localStorage.removeItem('uplift.mandant');
+
 /** Erst die Anmeldung, dann das CRM. */
 export function App() {
   const [start] = useState(ausAdresse);
@@ -67,7 +70,7 @@ export function App() {
     try { await api('GET', '/ich'); setPhase('drin'); setStand((x) => x + 1); } catch { setPhase('anmelden'); }
   }, []);
   useEffect(() => { if (!einladung) void pruefen(); }, [pruefen, einladung]);
-  useEffect(() => beiAbmeldung(() => { setzeTestbenutzer(''); setPhase('anmelden'); }), []);
+  useEffect(() => beiAbmeldung(() => { setzeTestbenutzer(''); neuerStart(); setPhase('anmelden'); }), []);
   // Einladungslink in einem schon offenen Uplift-Fenster geöffnet: nur die Raute ändert sich.
   useEffect(() => {
     const neu = () => { const a = ausAdresse(); if (a.einladung) setEinladung(a.einladung); };
@@ -81,11 +84,12 @@ export function App() {
   if (phase === 'pruefen') return null;
   if (phase === 'anmelden') {
     return <Anmeldeseite status={status} startFehler={start.fehler} onAngemeldet={() => { setzeTestbenutzer(''); void pruefen(); }}
-      onTestbenutzer={(m) => { setzeTestbenutzer(m); void pruefen(); }} />;
+      onTestbenutzer={(m) => { neuerStart(); setzeTestbenutzer(m); void pruefen(); }} />;
   }
   return <Crm key={stand} testbetrieb={!!status?.testbenutzer} onAbmelden={async () => {
     if (testbenutzer()) setzeTestbenutzer('');
     else await api('POST', '/anmeldung/abmelden').catch(() => undefined);
+    neuerStart();
     setPhase('anmelden');
   }} />;
 }
@@ -119,7 +123,7 @@ function Crm({ testbetrieb, onAbmelden }: { testbetrieb: boolean; onAbmelden: ()
       setFehler(null);
       const RANG = ['leser', 'vertrieb', 'mandantenleiter', 'administrator'];
       const start = [...d.mandanten].sort((x, y) => RANG.indexOf(y.rolle ?? '') - RANG.indexOf(x.rolle ?? ''))[0];
-      setMandantId((m) => (d.mandanten.some((x) => x.id === m) ? m : start?.id ?? null));
+      setMandantId((m) => (d.mandanten.some((x) => x.id === m) ? m : d.start_mandant ?? start?.id ?? null));
     } catch (e) {
       setIch(null);
       setFehler(e instanceof ApiFehler && e.status === 401 ? 'Anmeldung fehlgeschlagen.' : 'Server nicht erreichbar. Läuft die API?');

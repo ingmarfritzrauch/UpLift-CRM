@@ -34,6 +34,23 @@ export function Smiley({ b, groesse = 18 }: { b: Betreuung | null | undefined; g
   );
 }
 
+/** Großer, blasser Smiley als Hintergrund eines Kartenbereichs (z. B. der Felder der Firmenkarte).
+ *  Füllt den Bereich und wächst und schrumpft mit dem Fenster; liegt hinter der Schrift und ist für Screenreader unsichtbar. */
+export function SmileyHintergrund({ b }: { b: Betreuung | null | undefined }) {
+  if (!b) return null;
+  const c = FARBE[b.status];
+  const mund = b.status === 'gut' ? 'M7 13.5 Q12 18 17 13.5' : b.status === 'mittel' ? 'M7.5 15 H16.5' : 'M7 16.5 Q12 12 17 16.5';
+  return (
+    <svg className={`smiley-hg smiley-${b.status}`} viewBox="0 0 24 24" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="12" r="10.5" fill={c} fillOpacity="0.15" stroke={c} strokeWidth="1.8" />
+      <circle cx="8.5" cy="9.5" r="1.4" fill={c} />
+      <circle cx="15.5" cy="9.5" r="1.4" fill={c} />
+      <path d={mund} fill="none" stroke={c} strokeWidth="1.8" strokeLinecap="round" />
+      {b.status === 'vernachlaessigt' && <ellipse cx="7.6" cy="13.2" rx="1" ry="1.5" fill="#3b82f6" />}
+    </svg>
+  );
+}
+
 /** Filter für Listen: Betreuungsstatus und „nur meine“. */
 export function BetreuungFilter({ status, meine, onStatus, onMeine, meineText }: {
   status: string; meine: boolean; onStatus: (s: string) => void; onMeine: (m: boolean) => void; meineText: string;

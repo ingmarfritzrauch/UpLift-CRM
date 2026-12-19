@@ -15,7 +15,8 @@ export type MenueVerwaltung = {
   benutzer: { id: string; name: string; kuerzel: string | null; rolle: Rolle; an: string[]; aus: string[]; rechte: Record<string, boolean> }[];
 };
 /** reiter: eigene Reihenfolge der Reiter je Ansicht (z. B. firma, studio, belege, einstellungen). */
-export type Ich = { id: string; name: string; email: string; kuerzel: string | null; mandanten: Mandant[]; reiter?: Record<string, string[]> };
+/** start_mandant: Mandant zur Domain der E-Mail-Adresse (Einstellungen → Konten & Anmeldung), dort startet man nach der Anmeldung. */
+export type Ich = { id: string; name: string; email: string; kuerzel: string | null; mandanten: Mandant[]; start_mandant?: string | null; reiter?: Record<string, string[]> };
 export type Benutzer = { id: string; name: string; kuerzel: string | null };
 
 export type FirmaZeile = {

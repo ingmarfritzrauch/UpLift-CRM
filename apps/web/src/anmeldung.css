@@ -83,3 +83,7 @@
 .konten .chip { white-space: nowrap; }
 .dialog footer a.btn { text-decoration: none; color: inherit; display: inline-flex; align-items: center; }
 .konten td:first-child { min-width: 170px; }
+.konten .domains { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: end; margin-top: 14px; max-width: 760px; }
+.konten .domains label { display: grid; gap: 4px; font-size: 13px; color: var(--mu); }
+.konten .domains input { color: var(--ink); padding: 7px 10px; border: 1px solid var(--ln); border-radius: 8px; background: var(--bg); }
+.konten .domains small { grid-column: 1 / -1; font-size: 12.5px; }

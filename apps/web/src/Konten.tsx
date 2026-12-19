@@ -18,11 +18,15 @@ function Zugang({ k }: { k: Konto }) {
  * oder Zurücksetzen des Passworts erzeugen und Zugänge sperren.
  */
 export function Konten({ mandant, melden }: { mandant: Mandant; melden: (s: string) => void }) {
-  const [daten, setDaten] = useState<{ konten: Konto[]; microsoft: boolean } | null>(null);
+  const [daten, setDaten] = useState<{ konten: Konto[]; domains: string[]; microsoft: boolean } | null>(null);
+  const [domains, setDomains] = useState<string | null>(null);
   const [neu, setNeu] = useState<{ name: string; email: string; kuerzel: string; rolle: Rolle } | null>(null);
   const [link, setLink] = useState<{ name: string; email: string; link: string; bis: string } | null>(null);
   const laden = useCallback(async () => {
-    try { setDaten(await api('GET', `/mandanten/${mandant.id}/konten`)); } catch (e) { melden(fehlertext(e)); }
+    try {
+      const d = await api<{ konten: Konto[]; domains: string[]; microsoft: boolean }>('GET', `/mandanten/${mandant.id}/konten`);
+      setDaten(d); setDomains((x) => x ?? d.domains.join(', '));
+    } catch (e) { melden(fehlertext(e)); }
   }, [mandant.id, melden]);
   useEffect(() => { void laden(); }, [laden]);
 
@@ -42,6 +46,13 @@ export function Konten({ mandant, melden }: { mandant: Mandant; melden: (s: stri
     if (!window.confirm(`Zugang von ${k.name} sperren? Passwort und Microsoft-Verknüpfung werden gelöscht, alle Sitzungen enden. Mit einem neuen Einladungslink kommt ${k.name} wieder herein.`)) return;
     try { await api('POST', `/mandanten/${mandant.id}/konten/${k.id}/zuruecksetzen`); melden('Zugang gesperrt'); await laden(); }
     catch (e) { melden(fehlertext(e)); }
+  }
+  async function domainsSpeichern(e: FormEvent) {
+    e.preventDefault();
+    try {
+      const r = await api<{ domains: string[] }>('PUT', `/mandanten/${mandant.id}/konten/domains`, { domains: (domains ?? '').split(/[\s,;]+/) });
+      setDomains(r.domains.join(', ')); melden('Domains gespeichert'); await laden();
+    } catch (x) { melden(fehlertext(x)); }
   }
   async function anlegen(e: FormEvent) {
     e.preventDefault();
@@ -69,6 +80,16 @@ export function Konten({ mandant, melden }: { mandant: Mandant; melden: (s: stri
         </p>
         <button className="btn pri" onClick={() => setNeu({ name: '', email: '', kuerzel: '', rolle: 'vertrieb' })}>+ Benutzer</button>
       </div>
+      {daten && (
+        <form className="domains" onSubmit={domainsSpeichern}>
+          <label>E-Mail-Domains von {mandant.name}
+            <input value={domains ?? ''} placeholder="z. B. merano-speck.com, rauch.it" onChange={(e) => setDomains(e.target.value)} />
+          </label>
+          <button className="btn" disabled={(domains ?? '') === daten.domains.join(', ')}>Speichern</button>
+          <small className="mu">Wer eine Adresse mit dieser Domain hat, startet nach der Anmeldung in {mandant.name}, sofern er hier Mitglied ist.
+            Rechte gibt die Domain keine; die kommen weiter aus der Rolle.</small>
+        </form>
+      )}
       {!daten ? <p className="leer">Lädt …</p> : (
         <table className="tabelle">
           <thead><tr><th>Name</th><th>E-Mail</th><th>Rolle</th><th>Zugang</th><th>Zuletzt angemeldet</th><th /></tr></thead>

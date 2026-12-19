@@ -22,7 +22,8 @@ export class StammController {
         [b],
       );
       const reiter = await c.query('select ansicht, reihenfolge from app.benutzer_reiter where benutzer_id = $1', [b]);
-      return { ...ich.rows[0], mandanten: mandanten.rows, reiter: Object.fromEntries(reiter.rows.map((r) => [r.ansicht, r.reihenfolge])) };
+      const start = (await c.query('select app.start_mandant($1) as m', [b])).rows[0].m as string | null;
+      return { ...ich.rows[0], mandanten: mandanten.rows, start_mandant: start, reiter: Object.fromEntries(reiter.rows.map((r) => [r.ansicht, r.reihenfolge])) };
     });
   }
 
